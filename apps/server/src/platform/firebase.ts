@@ -97,6 +97,9 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     async mergePublic(id, data) {
       await db.collection(LIVE_PUBLIC).doc(id).set(data, { merge: true });
     },
+    async replacePublic(id, data) {
+      await db.collection(LIVE_PUBLIC).doc(id).set(data);
+    },
     async getPublic(id) {
       const snap = await db.collection(LIVE_PUBLIC).doc(id).get();
       return snap.exists ? (snap.data() ?? null) : null;

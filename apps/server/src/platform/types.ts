@@ -40,6 +40,8 @@ export interface Store {
    * ser trocado inteiro passa antes por null.
    */
   mergePublic(id: string, data: Record<string, unknown>): Promise<void>;
+  /** Troca o documento inteiro (ao apagar/desligar: não sobra nada da sessão no endereço antigo). */
+  replacePublic(id: string, data: Record<string, unknown>): Promise<void>;
   getPublic(id: string): Promise<Record<string, unknown> | null>;
 }
 

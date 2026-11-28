@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { GUEST_PREFIX, SESSION_EXPIRED_MESSAGE, type AppId, type AuthSession, type LiveKind } from '@smarthub/shared';
 import { currentSession } from '../auth/session';
 import { guestsTable } from '../db';
-import { safeEqual, sha256Hex } from '../lib/crypto';
+import { hmacHex, safeEqual, sha256Hex } from '../lib/crypto';
+import { getAuthSecret } from '../lib/secret';
 import { PublicError } from '../lib/errors';
 import { requireOrgApp } from '../orgs/access';
 import { uuid } from '../lib/ids';
@@ -53,8 +54,11 @@ export async function liveCaller(token: unknown): Promise<LiveCaller> {
   return { session, guest: null };
 }
 
-/** Chave do membro na sessão: opaca (convidados veem a lista de participantes, não os e-mails). */
-export const memberKey = (email: string) => `m${sha256Hex(email.toLowerCase()).slice(0, 16)}`;
+/**
+ * Chave do membro na sessão: HMAC do e-mail com o segredo do servidor e o id da sessão. Opaca (convidados veem a
+ * lista de participantes e não dá para testar e-mails conhecidos contra ela) e diferente em cada sessão.
+ */
+export const memberKey = async (email: string, resourceId: string) => `m${hmacHex(await getAuthSecret(), `live:${resourceId}:${email.toLowerCase()}`).slice(0, 20)}`;
 export const guestKey = (guestId: string) => `g${guestId.replace(/-/g, '')}`;
 
 /**
@@ -72,7 +76,7 @@ export async function participantOf(caller: LiveCaller, kind: LiveKind, app: App
       throw error;
     }
     const email = session.user.email.toLowerCase();
-    return { key: memberKey(email), name: session.user.name || email.split('@')[0]!, guest: false, email, canManage, orgId: res.orgId };
+    return { key: await memberKey(email, res.id), name: session.user.name || email.split('@')[0]!, guest: false, email, canManage, orgId: res.orgId };
   }
   const guest = caller.guest!;
   if (!res.invite || !safeEqual(guest.invite, res.invite)) throw new PublicError(notFound);

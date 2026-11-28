@@ -462,6 +462,6 @@ export async function deleteQuizGame(session: AuthSession, id: string): Promise<
     await quizAnswers.remove(answers);
     await quizPlayers.remove(players);
     await quizGames.remove([again]);
-    if (again.data.live_id) await platform().store.mergePublic(again.data.live_id, { gone: true });
+    if (again.data.live_id) await platform().store.replacePublic(again.data.live_id, { gone: true });
   }, `quiz.${id}`);
 }

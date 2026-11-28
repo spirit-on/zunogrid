@@ -37,9 +37,10 @@ export const api = onCall(
     const email = token?.email && token.email_verified ? token.email : null;
     try {
       const authTime = typeof token?.auth_time === 'number' ? token.auth_time : undefined;
-      // Atrás do balanceador do Google, o IP de quem chamou é o primeiro do X-Forwarded-For.
+      // IP de quem chamou: o último do X-Forwarded-For, acrescentado pelo balanceador do Google (os anteriores vêm do
+      // próprio cliente e podem ser inventados).
       const forwarded = request.rawRequest?.headers['x-forwarded-for'];
-      const ip = (typeof forwarded === 'string' ? forwarded.split(',')[0]!.trim() : '') || request.rawRequest?.ip || undefined;
+      const ip = (typeof forwarded === 'string' ? forwarded.split(',').pop()!.trim() : '') || request.rawRequest?.ip || undefined;
       return await runCall(getPlatform(), email, () => fn(...args), authTime, ip);
     } catch (error) {
       if (error instanceof PublicError) throw new HttpsError('failed-precondition', error.message);

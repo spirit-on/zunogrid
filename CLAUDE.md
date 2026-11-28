@@ -260,19 +260,20 @@ O `viewport` é definido em `apps/web/index.html`.
   `pages/live/`; hoje só o Quiz usa — Poker e Retro ainda no modelo antigo de `live/` + `poll*`):
   - **Visão pública** em `live_pub/{liveId}` (Firestore, `allow get` para qualquer um, sem listar; o id é aleatório
     e só chega por quem abre a sessão pela Function). O servidor monta só o que todos podem ver (sem e-mails: cada
-    participante tem uma **chave opaca**, `m…` para membro e `g…` para convidado) e grava com `mergePublic` (mapas se
+    participante tem uma **chave opaca**: `m…` = HMAC do e-mail com o segredo do servidor e o id da sessão, `g…` para
+    convidado) e grava com `mergePublic` (mapas se
     mesclam; null grava null). `seq` cresce a cada regravação; `gone: true` = apagada ou convite desligado (a tela
     abre de novo). O que é só seu (`me`: chave, se conduz, suas respostas) vem nas respostas da Function.
   - No front, `useLiveView` abre (`open*`), escuta o documento (`watchPublic`) e só chama a Function para agir;
     `pending` dá o carregando dos botões. Sem canal (erro/mock), abre de novo a cada 4 s.
   - **Convite**: quem conduz (ou quem gerencia) liga em "Convidar" (`setLiveShare`): token de 64 hex (link
     `#/ao-vivo/<token>`, com QR) e **PIN de 6 dígitos** (`convites_pin`, id = PIN, vale 12 h; `#/entrar`, também
-    linkado no login; 20 tentativas por IP a cada 10 min). Convidado entra só com **apelido** (`joinAsGuest`, limites
+    linkado no login; 20 tentativas por IP e 300 erros no total a cada 10 min). Convidado entra só com **apelido** (`joinAsGuest`, limites
     por convite e por IP) e recebe uma credencial (`convidados`, segredo só em SHA-256) guardada no navegador
     (`smarthub.live.guest.<convite>`), mandada no 1º argumento: `guest:<convite>:<id>:<segredo>` (`liveCaller` /
-    `participantOf` no servidor). Desligar apaga PIN e convidados e troca o `liveId`. Apps registram como achar a
-    sessão com `registerLiveKind`. `getLiveInvite`, `resolveLivePin` e `joinAsGuest` são públicas. O IP vem do
-    `X-Forwarded-For` (`callerIp`).
+    `participantOf` no servidor). Desligar apaga PIN e convidados e troca o `liveId` (o documento antigo vira só `{ gone: true }`, com `replacePublic`). Apps registram como achar a
+    sessão com `registerLiveKind`. `getLiveInvite`, `resolveLivePin` e `joinAsGuest` são públicas. O IP é o **último** do
+    `X-Forwarded-For` (`callerIp`; os anteriores o cliente inventa).
   - A trava (`withScriptLock`) é **reentrante** dentro da mesma chamada (pedir a mesma chave de novo não espera).
 - **Anexos** (`components/attachments/AttachmentsPanel`, `apps/server/src/attachments`, `storage/files.ts`): até
   10 MB por arquivo, extensões em `ATTACHMENT_EXTENSIONS`, no Cloud Storage em

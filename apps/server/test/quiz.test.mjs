@@ -145,7 +145,7 @@ describe('quiz', () => {
     // Desligar: o documento público muda de endereço e os convidados perdem o acesso.
     const before = (await env.gs.openQuizGame(tokens[HOST], game.id)).liveId;
     same(await env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, false), { enabled: false, token: null, pin: null, pinExpiresAt: null });
-    assert.equal(env.state.pub.get(before).gone, true);
+    same(env.state.pub.get(before), { gone: true }, 'nada da partida fica no endereço antigo');
     assert.notEqual((await env.gs.openQuizGame(tokens[HOST], game.id)).liveId, before);
     await assert.rejects(() => env.gs.openQuizGame(zéArg, game.id), /Partida não encontrada/);
     await assert.rejects(() => env.gs.getLiveInvite(share.token), /não vale mais/);
@@ -190,7 +190,7 @@ describe('quiz', () => {
     await assert.rejects(() => env.gs.deleteQuizGame(tokens[ANA], game.id), /Só quem conduz/);
     const liveId = open.view.liveId;
     await env.gs.deleteQuizGame(tokens[ORG_ADMIN], game.id);
-    assert.equal(env.state.pub.get(liveId).gone, true);
+    same(env.state.pub.get(liveId), { gone: true });
     assert.equal(env.records('quiz_respostas').length + env.records('quiz_jogadores').length, 0);
     await assert.rejects(() => env.gs.deleteQuiz(tokens[BIA], quiz.id), /pode excluí-lo/);
     await env.gs.deleteQuiz(tokens[ANA], quiz.id);

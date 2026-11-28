@@ -83,6 +83,9 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async mergePublic(id, data) {
       pub.set(id, mergeDoc(pub.get(id) ?? {}, data, false, true));
     },
+    async replacePublic(id, data) {
+      pub.set(id, structuredClone(data));
+    },
     async getPublic(id) {
       const d = pub.get(id);
       return d ? structuredClone(d) : null;

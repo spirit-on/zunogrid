@@ -1,6 +1,6 @@
 import { LIVE_LIMITS, nicknameError, type AppId, type AuthSession, type GuestJoin, type LiveInvite, type LiveKind, type LiveShare } from '@smarthub/shared';
 import { findOrgById, guestsTable, pinsTable } from '../db';
-import { cacheIncrement } from '../lib/cache';
+import { cacheGet, cacheIncrement } from '../lib/cache';
 import { randomDigits } from '../lib/crypto';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
@@ -43,6 +43,8 @@ function handler(kind: LiveKind): LiveKindHandler {
 
 const newInvite = () => (uuid() + uuid()).replace(/-/g, ''); // 64 hex
 const PIN_TRIES_PER_IP = 20;
+/** Erros de PIN de todo mundo em 10 min: acima disso, só pelo link (adivinhar entre 900 mil fica inviável). */
+const PIN_FAILURES_GLOBAL = 300;
 const JOINS_PER_INVITE_HOUR = 300;
 const JOINS_PER_IP_HOUR = 40;
 
@@ -110,7 +112,7 @@ export async function setLiveShare(session: AuthSession, kind: LiveKind, id: str
     const liveId = uuid();
     await h.save(id, { invite: '', liveId });
     await h.publish(id);
-    await platform().store.mergePublic(old, { gone: true });
+    await platform().store.replacePublic(old, { gone: true });
   }, `${kind}.${id}`);
   return shareOf((await h.load(id))!);
 }
@@ -134,12 +136,16 @@ export async function getLiveInvite(invite: string): Promise<LiveInvite> {
 }
 
 export async function resolveLivePin(pin: string): Promise<{ invite: string }> {
+  const busy = 'Muitas tentativas. Espere alguns minutos e tente de novo.';
   const tries = await withScriptLock(async () => await cacheIncrement(`pin-ip:${callerIp()}`, 600), 'convites');
-  if (tries > PIN_TRIES_PER_IP) throw new PublicError('Muitas tentativas. Espere alguns minutos e tente de novo.');
+  if (tries > PIN_TRIES_PER_IP) throw new PublicError(busy);
+  if (Number(await cacheGet('pin-falhas')) >= PIN_FAILURES_GLOBAL) throw new PublicError(busy);
   const row = /^\d{6}$/.test(pin) ? await pinsTable().byDocId(pin) : null;
-  if (!row || Date.parse(row.data.expira_em) <= Date.now()) throw new PublicError('PIN não encontrado. Confira os números com quem conduz.');
-  const found = await findByInvite(row.data.convite);
-  if (!found) throw new PublicError('PIN não encontrado. Confira os números com quem conduz.');
+  const found = row && Date.parse(row.data.expira_em) > Date.now() ? await findByInvite(row.data.convite) : null;
+  if (!row || !found) {
+    await withScriptLock(async () => await cacheIncrement('pin-falhas', 600), 'convites');
+    throw new PublicError('PIN não encontrado. Confira os números com quem conduz.');
+  }
   return { invite: row.data.convite };
 }
 
