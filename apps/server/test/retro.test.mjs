@@ -188,3 +188,33 @@ describe('retrospectiva', () => {
     assert.equal((await env.gs.setRetroActionDone(tokens[MEMBER], pending.id, false)).doneAt, '');
   });
 });
+
+describe('retrospectiva: papéis', () => {
+  const asViewer = (env, tokens, org, apps = {}) => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps });
+
+  test('Leitor participa e não cria nem conduz', async () => {
+    const { env, tokens, org, retro } = await setup({ hidden: false });
+    await asViewer(env, tokens, org);
+    const a = (await env.gs.addRetroCard(tokens[MEMBER], retro.id, 'c1', 'Primeiro')).cards[0];
+    await env.gs.updateRetroCard(tokens[MEMBER], a.id, 'Primeiro!');
+    const b = (await env.gs.addRetroCard(tokens[MEMBER], retro.id, 'c1', 'Segundo')).cards.find((c) => c.text === 'Segundo');
+    await env.gs.groupRetroCard(tokens[MEMBER], b.id, a.id);
+    await assert.rejects(() => env.gs.setRetroPhase(tokens[MEMBER], retro.id, 'vote'), /Só quem conduz/);
+    await env.gs.setRetroPhase(tokens[FACILITATOR], retro.id, 'vote');
+    await env.gs.voteRetroCard(tokens[MEMBER], a.id, 1);
+    await env.gs.setRetroPhase(tokens[FACILITATOR], retro.id, 'discuss');
+    const action = (await env.gs.saveRetroAction(tokens[MEMBER], retro.id, null, { text: 'Fazer X', assignee: null, due: '', done: false, cardId: null })).actions[0];
+    await env.gs.setRetroActionDone(tokens[MEMBER], action.id, true);
+    await assert.rejects(() => env.gs.createRetro(tokens[MEMBER], org.id, { title: 'Minha', columns: ['A'], votesPerPerson: 3, hidden: true, anonymous: false }), /não tem permissão/);
+  });
+
+  test('Administrador do app conduz retro alheia; Editor rebaixado a Leitor deixa de conduzir a sua', async () => {
+    const { env, tokens, org, retro, poll } = await setup();
+    await asViewer(env, tokens, org, { retro: 'ADMIN' });
+    assert.equal((await poll(MEMBER)).board.canFacilitate, true);
+    await env.gs.setRetroPhase(tokens[MEMBER], retro.id, 'vote');
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: FACILITATOR, role: 'VIEWER', apps: {} });
+    assert.equal((await poll(FACILITATOR)).board.canFacilitate, false);
+    await assert.rejects(() => env.gs.setRetroPhase(tokens[FACILITATOR], retro.id, 'discuss'), /Só quem conduz/);
+  });
+});

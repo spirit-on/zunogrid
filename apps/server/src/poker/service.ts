@@ -15,14 +15,14 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { liveChannel } from '../lib/live';
 import { withScriptLock } from '../lib/lock';
-import { requireOrgApp, type OrgAccess } from '../orgs/access';
+import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const NOT_FOUND = 'Sala não encontrada.';
 const ITEM_NOT_FOUND = 'História não encontrada.';
 const now = () => new Date().toISOString();
 const live = liveChannel('poker');
 
-type Access = OrgAccess & { email: string };
+type Access = AppAccess & { email: string };
 
 async function access(session: AuthSession, orgId: string): Promise<Access> {
   return { ...await requireOrgApp(session, orgId, 'poker'), email: session.user.email.toLowerCase() };
@@ -36,7 +36,8 @@ function parseJson<T>(json: string, fallback: T): T {
   }
 }
 
-const canFacilitate = (row: PokerRoomRow, who: Access) => who.canManage || row.data.criado_por.toLowerCase() === who.email;
+/** Conduz: Administrador do app, ou quem criou (sendo pelo menos Editor). */
+const canFacilitate = (row: PokerRoomRow, who: Access) => who.appRole === 'ADMIN' || (who.appRole === 'EDITOR' && row.data.criado_por.toLowerCase() === who.email);
 const deckOf = (row: PokerRoomRow): PokerDeckId => (POKER_DECKS.some((d) => d.id === row.data.baralho) ? (row.data.baralho as PokerDeckId) : 'fibonacci');
 const cardsOf = (row: PokerRoomRow) => parseJson<string[]>(row.data.cartas, []);
 const votesOf = (item: PokerItemRow) => parseJson<Record<string, string>>(item.data.votos, {});
@@ -167,6 +168,7 @@ async function insertItems(row: PokerRoomRow, titles: string[], existing: PokerI
 
 export async function createPokerRoom(session: AuthSession, orgId: string, input: PokerRoomInput, titles: string[]): Promise<PokerRoomSummary> {
   const who = await access(session, orgId);
+  requireAppRole(who, 'EDITOR');
   const id = uuid();
   await withScriptLock(async () => {
     await pokerRooms.insert({
@@ -204,7 +206,7 @@ export async function updatePokerRoom(session: AuthSession, id: string, input: P
 
 export async function deletePokerRoom(session: AuthSession, id: string): Promise<void> {
   const { row, who } = await requireRoom(session, id);
-  if (!canFacilitate(row, who)) throw new PublicError('Só quem conduz a sala (ou quem gerencia a organização) pode excluí-la.');
+  if (!canFacilitate(row, who)) throw new PublicError('Só quem conduz a sala (ou administradores deste app) pode excluí-la.');
   await withScriptLock(async () => {
     const again = await pokerRooms.byId(id);
     if (!again) return;

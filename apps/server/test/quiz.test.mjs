@@ -260,3 +260,19 @@ describe('quiz: papéis', () => {
     await assert.rejects(() => env.gs.getQuiz(tokens[ANA], quiz.id), /não tem permissão/);
   });
 });
+
+describe('convite ao vivo: papéis', () => {
+  test('Leitor não liga convite; quem conduz (Editor) e Administrador do app ligam', async () => {
+    const { env, tokens, org, quiz } = await setup();
+    const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: BIA, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.setLiveShare(tokens[BIA], 'quiz', game.id, true), /Só quem conduz/);
+    await env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, true);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ANA, role: 'VIEWER', apps: { quiz: 'ADMIN' } });
+    await env.gs.setLiveShare(tokens[ANA], 'quiz', game.id, false);
+    const view = await env.gs.openQuizGame(tokens[ANA], game.id);
+    assert.equal(view.me.canDelete, true);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: HOST, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, true), /Só quem conduz/);
+  });
+});

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { GUEST_PREFIX, SESSION_EXPIRED_MESSAGE, type AppId, type AuthSession, type LiveKind } from '@smarthub/shared';
+import { GUEST_PREFIX, SESSION_EXPIRED_MESSAGE, type AppId, type AppRole, type AuthSession, type LiveKind } from '@smarthub/shared';
 import { currentSession } from '../auth/session';
 import { guestsTable } from '../db';
 import { hmacHex, safeEqual, sha256Hex } from '../lib/crypto';
@@ -25,8 +25,8 @@ export interface Participant {
   guest: boolean;
   /** E-mail (só membros). */
   email: string | null;
-  /** Gerencia a org (só membros). */
-  canManage: boolean;
+  /** Papel no app da sessão (só membros; convidado: null). */
+  appRole: AppRole | null;
   orgId: string;
 }
 
@@ -68,25 +68,25 @@ export const guestKey = (guestId: string) => `g${guestId.replace(/-/g, '')}`;
 export async function participantOf(caller: LiveCaller, kind: LiveKind, app: AppId, res: LiveResource, notFound: string): Promise<Participant> {
   if (caller.session) {
     const session = caller.session;
-    let canManage: boolean;
+    let appRole: AppRole;
     try {
-      canManage = (await requireOrgApp(session, res.orgId, app)).canManage;
+      appRole = (await requireOrgApp(session, res.orgId, app)).appRole;
     } catch (error) {
       if (error instanceof PublicError && /não encontrada/.test(error.message)) throw new PublicError(notFound);
       throw error;
     }
     const email = session.user.email.toLowerCase();
-    return { key: await memberKey(email, res.id), name: session.user.name || email.split('@')[0]!, guest: false, email, canManage, orgId: res.orgId };
+    return { key: await memberKey(email, res.id), name: session.user.name || email.split('@')[0]!, guest: false, email, appRole, orgId: res.orgId };
   }
   const guest = caller.guest!;
   if (!res.invite || !safeEqual(guest.invite, res.invite)) throw new PublicError(notFound);
   setLockScope(res.orgId); // grava nos dados da org da sessão (trava da org; ver lib/lock)
-  if (!guest.guestId || !guest.secret) return { key: null, name: '', guest: true, email: null, canManage: false, orgId: res.orgId };
+  if (!guest.guestId || !guest.secret) return { key: null, name: '', guest: true, email: null, appRole: null, orgId: res.orgId };
   const row = await guestsTable().byDocId(guest.guestId);
   if (!row || row.data.tipo !== kind || row.data.recurso_id !== res.id || row.data.convite !== res.invite || !safeEqual(row.data.segredo, sha256Hex(guest.secret))) {
     throw new PublicError('Sua entrada como convidado não vale mais. Entre de novo pelo link.');
   }
-  return { key: guestKey(row.data.id), name: row.data.apelido, guest: true, email: null, canManage: false, orgId: res.orgId };
+  return { key: guestKey(row.data.id), name: row.data.apelido, guest: true, email: null, appRole: null, orgId: res.orgId };
 }
 
 /** Exige um participante identificado (convidado que já entrou com apelido, ou membro). */

@@ -97,3 +97,24 @@ describe('planning poker', () => {
     await assert.rejects(() => env.gs.listPokerRooms(tokens[MEMBER], org.id), /não está instalado/);
   });
 });
+
+describe('planning poker: papéis', () => {
+  test('Leitor vota e não cria sala nem revela', async () => {
+    const { env, tokens, org, poll } = await setup();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: {} });
+    const [login] = (await poll(MEMBER)).room.items;
+    await env.gs.votePoker(tokens[MEMBER], login.id, '5');
+    await assert.rejects(() => env.gs.revealPoker(tokens[MEMBER], login.id), /Só quem conduz/);
+    await assert.rejects(() => env.gs.createPokerRoom(tokens[MEMBER], org.id, { title: 'Minha', deck: 'fibonacci', cards: [] }, []), /não tem permissão/);
+  });
+
+  test('Administrador do app conduz sala alheia; Editor rebaixado a Leitor deixa de conduzir', async () => {
+    const { env, tokens, org, poll } = await setup();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { poker: 'ADMIN' } });
+    const first = await poll(MEMBER);
+    assert.equal(first.room.canFacilitate, true);
+    await env.gs.revealPoker(tokens[MEMBER], first.room.items[0].id);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: FACILITATOR, role: 'VIEWER', apps: {} });
+    assert.equal((await poll(FACILITATOR)).room.canFacilitate, false);
+  });
+});

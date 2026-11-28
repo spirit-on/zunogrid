@@ -1,4 +1,4 @@
-import { LIVE_LIMITS, nicknameError, type AppId, type AuthSession, type GuestJoin, type LiveInvite, type LiveKind, type LiveShare } from '@smarthub/shared';
+import { LIVE_LIMITS, nicknameError, type AppId, type AppRole, type AuthSession, type GuestJoin, type LiveInvite, type LiveKind, type LiveShare } from '@smarthub/shared';
 import { findOrgById, guestsTable, pinsTable } from '../db';
 import { cacheGet, cacheIncrement } from '../lib/cache';
 import { randomDigits } from '../lib/crypto';
@@ -63,14 +63,16 @@ async function sessionFor(kind: LiveKind, id: string, session: AuthSession): Pro
   const h = handler(kind);
   const s = await h.load(id);
   if (!s) throw new PublicError(h.notFound);
-  let canManage: boolean;
+  let appRole: AppRole;
   try {
-    canManage = (await requireOrgApp(session, s.orgId, h.app)).canManage;
+    appRole = (await requireOrgApp(session, s.orgId, h.app)).appRole;
   } catch (error) {
     if (error instanceof PublicError && /não encontrada/.test(error.message)) throw new PublicError(h.notFound);
     throw error;
   }
-  if (!canManage && s.createdBy.toLowerCase() !== session.user.email.toLowerCase()) throw new PublicError('Só quem conduz pode convidar gente de fora.');
+  // Quem conduz (criou, sendo pelo menos Editor) ou Administrador do app.
+  const host = appRole === 'EDITOR' && s.createdBy.toLowerCase() === session.user.email.toLowerCase();
+  if (appRole !== 'ADMIN' && !host) throw new PublicError('Só quem conduz pode convidar gente de fora.');
   return { h, s };
 }
 

@@ -27,7 +27,7 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { liveChannel } from '../lib/live';
 import { withScriptLock } from '../lib/lock';
-import { activeMemberNames, requireOrgApp, type OrgAccess } from '../orgs/access';
+import { activeMemberNames, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const NOT_FOUND = 'Retrospectiva não encontrada.';
 const CLOSED = 'Esta retrospectiva já foi concluída.';
@@ -45,7 +45,7 @@ function parseJson<T>(json: string, fallback: T): T {
   }
 }
 
-type Access = OrgAccess & { email: string };
+type Access = AppAccess & { email: string };
 type Settings = Omit<RetroSettings, 'title'>;
 
 async function access(session: AuthSession, orgId: string): Promise<Access> {
@@ -56,7 +56,8 @@ const settingsOf = (row: RetroRow): Settings => {
   const o = parseJson<Partial<Settings>>(row.data.opcoes, {});
   return { votesPerPerson: typeof o.votesPerPerson === 'number' ? o.votesPerPerson : 5, hidden: o.hidden !== false, anonymous: o.anonymous === true };
 };
-const canFacilitate = (row: RetroRow, who: Access) => who.canManage || row.data.criado_por.toLowerCase() === who.email;
+/** Conduz: Administrador do app, ou quem criou (sendo pelo menos Editor). */
+const canFacilitate = (row: RetroRow, who: Access) => who.appRole === 'ADMIN' || (who.appRole === 'EDITOR' && row.data.criado_por.toLowerCase() === who.email);
 
 /** Acha a retro e confere o acesso ("não é sua" = "não existe"). */
 async function requireRetro(session: AuthSession, id: string): Promise<{ row: RetroRow; who: Access }> {
@@ -212,6 +213,7 @@ function summaryOf(row: RetroRow, who: Access, names: Map<string, string>, cardC
 
 export async function createRetro(session: AuthSession, orgId: string, input: RetroInput): Promise<RetroSummary> {
   const who = await access(session, orgId);
+  requireAppRole(who, 'EDITOR');
   const id = uuid();
   const columns: RetroColumn[] = input.columns.map((name, i) => ({ id: `c${i + 1}`, name }));
   await withScriptLock(async () =>
@@ -267,7 +269,7 @@ export async function setRetroTimer(session: AuthSession, id: string, minutes: n
 
 export async function deleteRetro(session: AuthSession, id: string): Promise<void> {
   const { row, who } = await requireRetro(session, id);
-  if (!canFacilitate(row, who)) throw new PublicError('Só quem conduz a retrospectiva (ou quem gerencia a organização) pode excluí-la.');
+  if (!canFacilitate(row, who)) throw new PublicError('Só quem conduz a retrospectiva (ou administradores deste app) pode excluí-la.');
   await withScriptLock(async () => {
     const again = await retros.byId(id);
     if (!again) return;

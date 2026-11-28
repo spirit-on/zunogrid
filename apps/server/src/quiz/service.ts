@@ -153,7 +153,8 @@ export async function deleteQuiz(session: AuthSession, id: string): Promise<void
  * na visão pública; abrir/fechar pergunta e o pódio regravam a visão sob a trava da partida.
  */
 
-const isHost = (row: QuizGameRow, p: Participant) => !!p.email && row.data.criado_por.toLowerCase() === p.email;
+/** Conduz: quem começou a partida, sendo pelo menos Editor do Quiz (rebaixado a Leitor, perde a condução). */
+const isHost = (row: QuizGameRow, p: Participant) => !!p.email && !!p.appRole && p.appRole !== 'VIEWER' && row.data.criado_por.toLowerCase() === p.email;
 const scoresOf = (row: QuizGameRow) => parseJson<Record<string, number>>(row.data.placar, {});
 const playerId = (gameId: string, key: string) => `${gameId}_${key}`;
 const answerId = (gameId: string, index: number, key: string) => `${gameId}_${index}_${key}`;
@@ -274,8 +275,8 @@ async function viewFor(row: QuizGameRow, p: Participant): Promise<QuizView> {
     key: host ? null : p.key,
     name: p.name,
     isHost: host,
-    canDelete: host || p.canManage,
-    canInvite: host || p.canManage,
+    canDelete: host || p.appRole === 'ADMIN',
+    canInvite: host || p.appRole === 'ADMIN',
     guest: p.guest,
     myAnswers,
     organizationId: p.guest ? '' : row.data.org_id,
