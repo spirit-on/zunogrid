@@ -276,3 +276,12 @@ describe('convite ao vivo: papéis', () => {
     await assert.rejects(() => env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, true), /Só quem conduz/);
   });
 });
+
+describe('quiz: quem começou rebaixado', () => {
+  test('não entra como jogador na própria partida', async () => {
+    const { env, tokens, org, quiz } = await setup();
+    const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: HOST, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.joinQuizGame(tokens[HOST], game.id), /Quem começou a partida não joga/);
+  });
+});

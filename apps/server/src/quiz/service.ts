@@ -359,6 +359,8 @@ export async function joinQuizGame(caller: LiveCaller, id: string): Promise<Quiz
   const { row, p } = await requireGame(caller, id);
   const key = requireKey(p);
   if (isHost(row, p)) throw new PublicError('Quem conduz a partida não joga.');
+  // Rebaixado no meio da partida: já viu as respostas, então continua sem jogar.
+  if (p.email && row.data.criado_por.toLowerCase() === p.email) throw new PublicError('Quem começou a partida não joga.');
   if (phaseOf(row.data.fase) === 'podium') throw new PublicError('Esta partida já terminou.');
   if (!(await quizPlayers.byId(playerId(id, key)))) {
     if ((await quizPlayers.countWhere(row.data.org_id, { partida_id: id })) >= QUIZ_LIMITS.players) throw new PublicError(`A partida já tem ${QUIZ_LIMITS.players} pessoas.`);

@@ -210,8 +210,11 @@ async function notifyMember(session: AuthSession, org: OrgRow, user: UserRow): P
 /** Recusa tirar o último admin da org (quem é OWNER/ADMIN global pode: continua enxergando tudo). Chame sob membersLock. */
 async function keepOneAdmin(session: AuthSession, orgId: string, member: MemberRow | null, nextRole: OrgRole | null): Promise<void> {
   if (isGlobalManager(session.user.role) || !member || orgRoleOf(member) !== 'ADMIN' || nextRole === 'ADMIN') return;
-  const admins = (await listOrgMemberRows(orgId)).filter((m) => orgRoleOf(m) === 'ADMIN');
-  if (admins.length <= 1) throw new PublicError('Não dá para tirar o último administrador da organização. Promova outra pessoa antes.');
+  // Só conta admin que consegue entrar: desativado não segura a org.
+  const [rows, users] = await Promise.all([listOrgMemberRows(orgId), listUserRows()]);
+  const active = new Set(users.filter(isUserActive).map((u) => u.data.email.toLowerCase()));
+  const others = rows.filter((m) => orgRoleOf(m) === 'ADMIN' && m.data.email !== member.data.email && active.has(m.data.email.toLowerCase()));
+  if (!others.length) throw new PublicError('Não dá para tirar o último administrador da organização. Promova outra pessoa antes.');
 }
 
 /** Trava dos vínculos da org: a conta de admins e a gravação andam juntas. */

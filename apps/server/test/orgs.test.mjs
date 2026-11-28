@@ -537,3 +537,17 @@ describe('membros pela org: revisão final', () => {
     assert.equal(env.records('usuarios').find((u) => u.email === 'x@exemplo.com').papel, 'ADMIN');
   });
 });
+
+describe('membros pela org: último admin ativo', () => {
+  test('admin desativado não conta como o outro admin da org', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: MEMBER, role: 'ADMIN', apps: {} });
+    setUserField(env, MEMBER, 'ativo', 'NAO');
+    await assert.rejects(
+      () => env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: ORG_ADMIN, role: 'EDITOR', apps: {} }),
+      /último administrador/,
+    );
+    await assert.rejects(() => env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, ORG_ADMIN), /último administrador/);
+    await env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, MEMBER); // tirar o desativado pode
+  });
+});

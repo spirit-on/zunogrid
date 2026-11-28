@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Group,
+  Modal,
   Select,
   Skeleton,
   Stack,
@@ -50,6 +51,9 @@ export function OrgMembersPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [editingRoles, setEditingRoles] = useState<Row | null>(null);
+  /** Admin tirando o próprio papel de Admin: pede confirmação antes (perde a gestão da org). */
+  const [selfDemote, setSelfDemote] = useState<{ member: Row; role: OrgRole; apps: AppRoleExceptions } | null>(null);
+  const [demoting, setDemoting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const form = useForm({
@@ -80,7 +84,37 @@ export function OrgMembersPage() {
     if (member.email === user.email) orgs.reload();
   };
 
+  const isSelfDemote = (member: Row, role: OrgRole) => member.email === user.email && member.role === 'ADMIN' && role !== 'ADMIN';
+
+  /** Salva pela janela de permissões; se for se rebaixar, fecha a janela e pede confirmação. */
+  const requestSave = async (member: Row, role: OrgRole, apps: AppRoleExceptions) => {
+    if (isSelfDemote(member, role)) {
+      setSelfDemote({ member, role, apps });
+      return;
+    }
+    await saveRoles(member, role, apps);
+  };
+
+  const confirmSelfDemote = async () => {
+    if (!selfDemote) return;
+    setDemoting(true);
+    setRowError(null);
+    try {
+      await saveRoles(selfDemote.member, selfDemote.role, selfDemote.apps);
+      setSelfDemote(null);
+    } catch (err) {
+      setSelfDemote(null);
+      setRowError(errorMessage(err));
+    } finally {
+      setDemoting(false);
+    }
+  };
+
   const changeRole = async (member: Row, role: OrgRole) => {
+    if (isSelfDemote(member, role)) {
+      setSelfDemote({ member, role, apps: member.apps });
+      return;
+    }
     setRowError(null);
     setBusy(member.email);
     try {
@@ -341,8 +375,30 @@ export function OrgMembersPage() {
         member={editingRoles}
         apps={org.apps}
         onClose={() => setEditingRoles(null)}
-        onSave={(role, apps) => saveRoles(editingRoles!, role, apps)}
+        onSave={(role, apps) => requestSave(editingRoles!, role, apps)}
       />
+      <Modal
+        opened={!!selfDemote}
+        onClose={() => !demoting && setSelfDemote(null)}
+        title="Deixar de ser Admin da org?"
+        centered
+        radius="sm"
+        closeButtonProps={{ className: 'touch-target', 'aria-label': 'Fechar' }}
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            Você deixa de gerenciar membros e apps de {org.name}. Para voltar, outro admin precisa promover você.
+          </Text>
+          <Group justify="flex-end" gap="sm">
+            <Button variant="default" onClick={() => setSelfDemote(null)} disabled={demoting}>
+              Cancelar
+            </Button>
+            <Button color="red" onClick={() => void confirmSelfDemote()} loading={demoting}>
+              Deixar de ser Admin
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </GridPage>
   );
 }

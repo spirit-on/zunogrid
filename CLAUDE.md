@@ -146,7 +146,7 @@ O `viewport` é definido em `apps/web/index.html`.
   "quem gerencia" quer dizer **Administrador do app**.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
-  é de quem gerencia a org. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo
+  é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo
   (`getContact`). CPF/CNPJ são validados (dígitos verificadores) no front e no servidor e guardados só com dígitos.
   Marcadores vão como **nomes** no `ContactInput`; o servidor reaproveita (sem diferenciar maiúsculas) ou cria.
   O CEP preenche o endereço pela ViaCEP, chamada direto do navegador; se falhar, a pessoa preenche à mão.
@@ -226,7 +226,7 @@ O `viewport` é definido em `apps/web/index.html`.
   consultas que começaram antes dela são descartadas. **O servidor aplica o sigilo**: na escrita com "esconder", o
   texto alheio não sai do servidor; votos totais só aparecem depois da votação; anônima não manda autor (o e-mail
   fica gravado para dar direito a editar). Votos limitados por pessoa, relidos sob lock. Quem conduz (quem criou ou
-  quem gerencia a org) muda etapa, cronômetro (`cronometro_fim`) e opções e exclui; cartão: quem escreveu edita
+  quem gerencia) muda etapa, cronômetro (`cronometro_fim`) e opções e exclui; cartão: quem escreveu edita
   (até concluir), quem escreveu ou quem conduz exclui; ações (texto, responsável membro da org, prazo, cartão de
   origem) a partir da etapa "discutir", excluir é de quem criou ou de quem conduz. Cada busca custa algumas
   leituras no Firestore: pensado para um time (até ~15 pessoas), não para plateias.
