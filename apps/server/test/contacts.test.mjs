@@ -175,3 +175,36 @@ describe('marcadores de contato', () => {
     await assert.rejects(() => env.gs.deleteContactTag(tokens[OUTSIDER], vip.id), /Marcador não encontrado/);
   });
 });
+
+describe('contatos: papéis', () => {
+  const role = (env, tokens, org, r, apps = {}) => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: r, apps });
+
+  test('Leitor vê e não grava', async () => {
+    const { env, tokens, org } = await setup();
+    const c = await env.gs.createContact(tokens[ORG_ADMIN], org.id, person({ tags: ['VIP'] }));
+    await role(env, tokens, org, 'VIEWER');
+    assert.equal((await env.gs.listContacts(tokens[MEMBER], org.id)).length, 1);
+    await env.gs.getContact(tokens[MEMBER], c.id);
+    await env.gs.listContactTags(tokens[MEMBER], org.id);
+    await assert.rejects(() => env.gs.createContact(tokens[MEMBER], org.id, person()), /não tem permissão/);
+    await assert.rejects(() => env.gs.updateContact(tokens[MEMBER], c.id, person({ name: 'Outra' })), /não tem permissão/);
+  });
+
+  test('Leitor no padrão e Editor por exceção grava', async () => {
+    const { env, tokens, org } = await setup();
+    await role(env, tokens, org, 'VIEWER', { contatos: 'EDITOR' });
+    await env.gs.createContact(tokens[MEMBER], org.id, person());
+  });
+
+  test('Administrador do app exclui contato e mexe em marcador; Editor não', async () => {
+    const { env, tokens, org } = await setup();
+    const c = await env.gs.createContact(tokens[MEMBER], org.id, person({ tags: ['VIP'] }));
+    const [tag] = await env.gs.listContactTags(tokens[MEMBER], org.id);
+    await assert.rejects(() => env.gs.deleteContact(tokens[MEMBER], c.id), /administradores deste app/);
+    await assert.rejects(() => env.gs.deleteContactTag(tokens[MEMBER], tag.id), /administradores deste app/);
+    await role(env, tokens, org, 'EDITOR', { contatos: 'ADMIN' });
+    await env.gs.updateContactTag(tokens[MEMBER], tag.id, { name: 'Premium', color: 'yellow' });
+    await env.gs.deleteContact(tokens[MEMBER], c.id);
+    assert.equal((await env.gs.listOrganizations(tokens[MEMBER]))[0].canManage, false, 'não vira admin da org');
+  });
+});

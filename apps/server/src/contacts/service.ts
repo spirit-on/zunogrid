@@ -1,6 +1,7 @@
 import {
   TAG_COLORS,
   isTagColor,
+  type AppRole,
   type AuthSession,
   type Contact,
   type ContactInput,
@@ -27,7 +28,7 @@ import {
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { requireOrgApp } from '../orgs/access';
+import { requireAppRole, requireOrgApp } from '../orgs/access';
 
 const APP = 'contatos';
 const now = () => new Date().toISOString();
@@ -108,12 +109,12 @@ export async function listContacts(session: AuthSession, orgId: string): Promise
 }
 
 /** Acha o contato e confere o acesso à org dele ("não é seu" = "não existe"). */
-async function requireContact(session: AuthSession, id: string): Promise<{ row: ContactRow; orgId: string; canManage: boolean }> {
+async function requireContact(session: AuthSession, id: string): Promise<{ row: ContactRow; orgId: string; appRole: AppRole }> {
   const row = await findContactById(id);
   if (!row) throw new PublicError(NOT_FOUND);
   try {
     const access = await requireOrgApp(session, row.data.org_id, APP);
-    return { row, orgId: row.data.org_id, canManage: access.canManage };
+    return { row, orgId: row.data.org_id, appRole: access.appRole };
   } catch (error) {
     if (error instanceof PublicError && error.message === 'Organização não encontrada.') throw new PublicError(NOT_FOUND);
     throw error;
@@ -186,7 +187,7 @@ async function toColumns(orgId: string, input: ContactInput, selfId?: string): P
 }
 
 export async function createContact(session: AuthSession, orgId: string, input: ContactInput): Promise<Contact> {
-  await requireOrgApp(session, orgId, APP);
+  requireAppRole(await requireOrgApp(session, orgId, APP), 'EDITOR');
   return withScriptLock(async () => {
     const id = uuid();
     const at = now();
@@ -204,7 +205,8 @@ export async function createContact(session: AuthSession, orgId: string, input: 
 }
 
 export async function updateContact(session: AuthSession, id: string, input: ContactInput): Promise<Contact> {
-  const { orgId } = await requireContact(session, id);
+  const { orgId, appRole } = await requireContact(session, id);
+  requireAppRole({ appRole }, 'EDITOR');
   return withScriptLock(async () => {
     const row = await findContactById(id);
     if (!row) throw new PublicError(NOT_FOUND);
@@ -221,8 +223,8 @@ export async function updateContact(session: AuthSession, id: string, input: Con
 }
 
 export async function deleteContact(session: AuthSession, id: string): Promise<void> {
-  const { orgId, canManage } = await requireContact(session, id);
-  if (!canManage) throw new PublicError('Só administradores da organização podem excluir contatos.');
+  const { orgId, appRole } = await requireContact(session, id);
+  requireAppRole({ appRole }, 'ADMIN', 'Só administradores deste app podem excluir contatos.');
   await withScriptLock(async () => {
     const rows = await listContactRows(orgId);
     for (const person of rows.filter((r) => r.data.empresa_id === id)) {
@@ -256,14 +258,14 @@ async function requireTagManager(session: AuthSession, id: string): Promise<Cont
   const row = await findContactTagById(id);
   const notFound = new PublicError('Marcador não encontrado.');
   if (!row) throw notFound;
-  let canManage: boolean;
+  let appRole: AppRole;
   try {
-    canManage = (await requireOrgApp(session, row.data.org_id, APP)).canManage;
+    appRole = (await requireOrgApp(session, row.data.org_id, APP)).appRole;
   } catch (error) {
     if (error instanceof PublicError && error.message === 'Organização não encontrada.') throw notFound;
     throw error;
   }
-  if (!canManage) throw new PublicError('Só administradores da organização podem mudar marcadores.');
+  requireAppRole({ appRole }, 'ADMIN', 'Só administradores deste app podem mudar marcadores.');
   return row;
 }
 

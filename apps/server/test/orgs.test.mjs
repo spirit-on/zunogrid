@@ -200,6 +200,20 @@ describe('membros da organização', () => {
 });
 
 describe('projetos', () => {
+  test('Administrador do app Projetos (sem ser admin da org) cria e edita; Editor e Leitor só veem', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: OUTSIDER, role: 'VIEWER', apps: {} });
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { projetos: 'ADMIN' } });
+    const p = await env.gs.createProject(tokens[MEMBER], org.id, entity('Vendas', 'VEND'));
+    await env.gs.updateProject(tokens[MEMBER], p.id, entity('Vendas 2', 'VEND'));
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: {} });
+    for (const who of [MEMBER, OUTSIDER]) {
+      await assert.rejects(() => env.gs.createProject(tokens[who], org.id, entity('Pirata', 'PIR')), /não tem permissão/);
+      await assert.rejects(() => env.gs.updateProject(tokens[who], p.id, entity('Pirata', 'PIR')), /não tem permissão/);
+      assert.equal((await env.gs.listProjects(tokens[who], org.id)).length, 1);
+    }
+  });
+
   test('admin da org e OWNER/ADMIN global criam projetos; membro só vê', async () => {
     const { env, tokens, org } = await acme();
     const a = await env.gs.createProject(tokens[ORG_ADMIN], org.id, entity('Smart Hub Vendas', 'shv'));

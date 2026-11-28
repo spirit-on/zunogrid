@@ -50,6 +50,7 @@ import {
   memberAppExceptions,
   orgRoleOf,
   requireOrgAccess,
+  requireAppRole,
   requireOrgManager,
   roleToDb,
   type OrgAccess,
@@ -299,7 +300,7 @@ export async function listProjects(session: AuthSession, orgId: string): Promise
 const duplicateProjectKey = (key: string) => new PublicError(`Já existe um projeto com a chave ${key} nesta organização. Escolha outra.`);
 
 export async function createProject(session: AuthSession, orgId: string, input: EntityInput): Promise<Project> {
-  await requireOrgManager(session, orgId);
+  requireAppRole({ appRole: (await requireOrgAccess(session, orgId)).appRoles.projetos }, 'ADMIN');
   return withScriptLock(async () => {
     if (await findProjectByKey(orgId, input.key)) throw duplicateProjectKey(input.key);
     const id = uuid();
@@ -325,7 +326,7 @@ export async function updateProject(session: AuthSession, id: string, input: Ent
   const org = found && (await findOrgById(found.data.org_id));
   const access = org && (await accessFor(session, org));
   if (!found || !access) throw new PublicError('Projeto não encontrado.');
-  if (!access.canManage) throw new PublicError('Você não tem permissão para fazer isso.');
+  requireAppRole({ appRole: access.appRoles.projetos }, 'ADMIN');
   const orgId = found.data.org_id;
   return withScriptLock(async () => {
     const row = (await findProjectById(id))!;
