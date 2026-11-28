@@ -63,7 +63,6 @@ Em breve: Produtos, Financeiro, RH, Documentos e Assinar (já aparecem na loja d
   <img src="docs/screenshots/mobile-apps.png" alt="Apps no celular" width="260">
   &nbsp;&nbsp;
   <img src="docs/screenshots/mobile-crm.png" alt="CRM no celular" width="260">
-  <br><sub>No celular: uma etapa do funil por vez, alvos de toque de 44px e campos que não dão zoom no iPhone.</sub>
 </p>
 
 ## Como funciona
