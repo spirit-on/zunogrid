@@ -12,12 +12,13 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { IconTrash, IconUserPlus } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconMailForward, IconTrash, IconUserPlus } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { OrgMember, OrgRole } from '@smarthub/shared';
+import type { AppRoleExceptions, OrgMember, OrgRole } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { EntityAvatar } from '../../components/EntityAvatar';
@@ -27,12 +28,8 @@ import { initials } from '../../components/UserMenu';
 import { useList } from '../../entities/useList';
 import { useOrganizations } from '../../orgs/OrganizationsProvider';
 import { useOrg } from '../../orgs/OrgLayout';
+import { MemberRolesModal, ROLE_OPTIONS } from './MemberRolesModal';
 
-const ROLE_OPTIONS = [
-  { value: 'EDITOR', label: 'Editor' },
-  { value: 'VIEWER', label: 'Leitor' },
-  { value: 'ADMIN', label: 'Admin da org' },
-];
 
 type Row = OrgMember & { id: string };
 
@@ -52,19 +49,23 @@ export function OrgMembersPage() {
   const [rowError, setRowError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [editingRoles, setEditingRoles] = useState<Row | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const form = useForm({
-    initialValues: { email: '', role: 'EDITOR' as OrgRole },
+    initialValues: { email: '', name: '', role: 'EDITOR' as OrgRole },
     validate: { email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : 'Informe um e-mail válido') },
   });
 
-  const add = form.onSubmit(async ({ email, role }) => {
+  const add = form.onSubmit(async ({ email, name, role }) => {
     setAddError(null);
+    setNotice(null);
     setAdding(true);
     try {
-      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), role, apps: {} });
+      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), name: name.trim(), role, apps: {} });
       members.upsert({ ...member, id: member.email });
       form.reset();
+      setNotice(member.pending ? `Convite enviado para ${member.email}.` : `${member.name} entrou na organização e recebeu um aviso.`);
     } catch (err) {
       setAddError(errorMessage(err));
     } finally {
@@ -72,14 +73,32 @@ export function OrgMembersPage() {
     }
   });
 
+  /** Grava papel padrão e exceções. Quem muda o próprio papel recarrega as permissões (pode perder a gestão). */
+  const saveRoles = async (member: Row, role: OrgRole, apps: AppRoleExceptions) => {
+    const updated = await api.setOrgMember(token, org.id, { email: member.email, role, apps });
+    members.upsert({ ...updated, id: updated.email });
+    if (member.email === user.email) orgs.reload();
+  };
+
   const changeRole = async (member: Row, role: OrgRole) => {
     setRowError(null);
     setBusy(member.email);
     try {
-      const updated = await api.setOrgMember(token, org.id, { email: member.email, role, apps: member.apps });
-      members.upsert({ ...updated, id: updated.email });
-      // Quem se rebaixa perde a gestão: recarrega as permissões.
-      if (member.email === user.email) orgs.reload();
+      await saveRoles(member, role, member.apps);
+    } catch (err) {
+      setRowError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reinvite = async (member: Row) => {
+    setRowError(null);
+    setNotice(null);
+    setBusy(member.email);
+    try {
+      await api.reinviteOrgMember(token, org.id, member.email);
+      setNotice(`Convite reenviado para ${member.email}.`);
     } catch (err) {
       setRowError(errorMessage(err));
     } finally {
@@ -129,7 +148,8 @@ export function OrgMembersPage() {
         <div>
           <Title order={2}>Membros</Title>
           <Text c="dimmed" size="sm" mt={4}>
-            Quem está aqui vê a organização e os projetos dela. Admins também criam projetos e gerenciam membros.
+            Cada pessoa tem um papel padrão nos apps (Editor ou Leitor) e, se precisar, um papel diferente em algum app. Admin da
+            org gerencia membros e apps e pode tudo em todos os apps.
           </Text>
         </div>
 
@@ -151,11 +171,19 @@ export function OrgMembersPage() {
                   style={{ flex: '100 1 220px' }}
                   {...form.getInputProps('email')}
                 />
+                <TextInput
+                  aria-label="Nome (opcional)"
+                  placeholder="Nome (opcional)"
+                  autoComplete="off"
+                  maxLength={80}
+                  style={{ flex: '100 1 180px' }}
+                  {...form.getInputProps('name')}
+                />
                 <Select
                   aria-label="Papel"
                   data={ROLE_OPTIONS}
                   allowDeselect={false}
-                  w={{ base: 'calc(50% - 6px)', xs: 140 }}
+                  w={{ base: 'calc(50% - 6px)', xs: 150 }}
                   {...form.getInputProps('role')}
                 />
                 <Button type="submit" loading={adding} leftSection={<IconUserPlus size={18} />} style={{ flex: '1 0 auto' }}>
@@ -163,11 +191,17 @@ export function OrgMembersPage() {
                 </Button>
               </Group>
               <Text size="xs" c="dimmed">
-                A pessoa precisa estar cadastrada no Zunogrid (aba usuarios).
+                Quem ainda não usa o Zunogrid recebe um e-mail para criar a senha. O nome só vale para quem é novo.
               </Text>
             </Stack>
           </form>
         </Card>
+
+        {notice && (
+          <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => setNotice(null)}>
+            {notice}
+          </Alert>
+        )}
 
         {rowError && (
           <Alert color="red" variant="light" role="alert" withCloseButton onClose={() => setRowError(null)}>
@@ -217,6 +251,16 @@ export function OrgMembersPage() {
                           Inativo
                         </Badge>
                       )}
+                      {member.active && member.pending && (
+                        <Badge size="xs" color="yellow" variant="light">
+                          Convite pendente
+                        </Badge>
+                      )}
+                      {member.role !== 'ADMIN' && Object.keys(member.apps).length > 0 && (
+                        <Badge size="xs" color="brand" variant="outline">
+                          {Object.keys(member.apps).length === 1 ? '1 exceção' : `${Object.keys(member.apps).length} exceções`}
+                        </Badge>
+                      )}
                     </Group>
                     <Text size="sm" c="dimmed" truncate>
                       {member.email}
@@ -235,15 +279,43 @@ export function OrgMembersPage() {
                   </Group>
                 ) : (
                   <Group gap="xs" wrap="nowrap">
+                    {member.active && member.pending && (
+                      <Tooltip label="Reenviar convite" withArrow>
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          size="lg"
+                          className="touch-target"
+                          aria-label={`Reenviar convite para ${member.name}`}
+                          loading={busy === member.email}
+                          onClick={() => void reinvite(member)}
+                        >
+                          <IconMailForward size={18} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
                     <Select
                       aria-label={`Papel de ${member.name}`}
                       data={ROLE_OPTIONS}
                       value={member.role}
                       allowDeselect={false}
-                      w={130}
+                      w={140}
+                      visibleFrom="xs"
                       disabled={busy === member.email}
                       onChange={(value) => value && value !== member.role && changeRole(member, value as OrgRole)}
                     />
+                    <Tooltip label="Permissões por app" withArrow>
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        size="lg"
+                        className="touch-target"
+                        aria-label={`Permissões de ${member.name} por app`}
+                        onClick={() => setEditingRoles(member)}
+                      >
+                        <IconAdjustmentsHorizontal size={18} />
+                      </ActionIcon>
+                    </Tooltip>
                     <ActionIcon
                       variant="subtle"
                       color="red"
@@ -265,6 +337,12 @@ export function OrgMembersPage() {
           OWNER e ADMIN do Zunogrid acessam todas as organizações, mesmo sem estar nesta lista.
         </Text>
       </Stack>
+      <MemberRolesModal
+        member={editingRoles}
+        apps={org.apps}
+        onClose={() => setEditingRoles(null)}
+        onSave={(role, apps) => saveRoles(editingRoles!, role, apps)}
+      />
     </GridPage>
   );
 }
