@@ -109,7 +109,7 @@ describe('organizações', () => {
     const [forAdmin] = await env.gs.listOrganizations(tokens[ORG_ADMIN]);
     assert.deepEqual([forAdmin.key, forAdmin.myRole, forAdmin.canManage], ['ACME', 'ADMIN', true]);
     const [forMember] = await env.gs.listOrganizations(tokens[MEMBER]);
-    assert.deepEqual([forMember.key, forMember.myRole, forMember.canManage], ['ACME', 'MEMBER', false]);
+    assert.deepEqual([forMember.key, forMember.myRole, forMember.canManage], ['ACME', 'EDITOR', false]);
     assert.deepEqual([...await env.gs.listOrganizations(tokens[OUTSIDER])], []);
     await assert.rejects(() => env.gs.listProjects(tokens[OUTSIDER], org.id), /^Error: Organização não encontrada\.$/);
   });
@@ -170,7 +170,7 @@ describe('membros da organização', () => {
     const list = await env.gs.listOrgMembers(tokens[ORG_ADMIN], org.id);
     assert.deepEqual(list.map((m) => [m.email, m.name, m.role, m.active]), [
       [ORG_ADMIN, 'Gerente', 'ADMIN', true],
-      [MEMBER, 'Membro', 'MEMBER', true],
+      [MEMBER, 'Membro', 'EDITOR', true],
     ]);
     await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: OUTSIDER, role: 'MEMBER' });
     assert.equal((await env.gs.listOrganizations(tokens[OUTSIDER])).length, 1, 'quem entra passa a ver a org');
@@ -265,3 +265,95 @@ describe('projetos', () => {
   });
 });
 
+
+describe('papéis por app', () => {
+  const rolesOf = async (env, token, orgId) => (await env.gs.listOrganizations(token)).find((o) => o.id === orgId).appRoles;
+
+  test('padrão EDITOR vale em todo app', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: {} });
+    const roles = await rolesOf(env, tokens[MEMBER], org.id);
+    assert.equal(roles.crm, 'EDITOR');
+    assert.equal(roles.quiz, 'EDITOR');
+  });
+
+  test('exceção sobe e desce', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: { crm: 'ADMIN', quiz: 'VIEWER' } });
+    const roles = await rolesOf(env, tokens[MEMBER], org.id);
+    assert.equal(roles.crm, 'ADMIN');
+    assert.equal(roles.contatos, 'VIEWER');
+    assert.equal(roles.quiz, 'VIEWER');
+    const [org2] = await env.gs.listOrganizations(tokens[MEMBER]);
+    assert.equal(org2.myRole, 'VIEWER');
+    assert.equal(org2.canManage, false);
+  });
+
+  test('exceção pode descer em relação ao padrão', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { crm: 'VIEWER' } });
+    const roles = await rolesOf(env, tokens[MEMBER], org.id);
+    assert.equal(roles.crm, 'VIEWER');
+    assert.equal(roles.contatos, 'EDITOR');
+  });
+
+  test('admin da org é ADMIN em tudo, ignora exceção', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN', apps: { crm: 'VIEWER' } });
+    const roles = await rolesOf(env, tokens[ORG_ADMIN], org.id);
+    assert.equal(roles.crm, 'ADMIN');
+    assert.ok(Object.values(roles).every((r) => r === 'ADMIN'));
+  });
+
+  test('global com vínculo de Leitor é ADMIN em tudo', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ADMIN, role: 'VIEWER', apps: {} });
+    const roles = await rolesOf(env, tokens[ADMIN], org.id);
+    assert.ok(Object.values(roles).every((r) => r === 'ADMIN'));
+    assert.equal(Object.keys(roles).length, 13);
+  });
+
+  test('vínculo antigo (papel vazio) é EDITOR', async () => {
+    const { env, tokens, org } = await acme();
+    const doc = env.mem.collections.get('membros_organizacao').get(`${org.id}_${MEMBER}`);
+    doc.papel = '';
+    delete doc.apps;
+    assert.equal((await rolesOf(env, tokens[MEMBER], org.id)).crm, 'EDITOR');
+    assert.equal((await env.gs.listOrganizations(tokens[MEMBER]))[0].myRole, 'EDITOR');
+    doc.papel = 'admin';
+    assert.equal((await env.gs.listOrganizations(tokens[MEMBER]))[0].myRole, 'ADMIN');
+  });
+
+  test('exceção de app desinstalado volta ao reinstalar', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { crm: 'VIEWER' } });
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['projetos']);
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['projetos', 'crm']);
+    assert.equal((await rolesOf(env, tokens[MEMBER], org.id)).crm, 'VIEWER');
+    const member = (await env.gs.listOrgMembers(tokens[OWNER], org.id)).find((m) => m.email === MEMBER);
+    assert.deepEqual({ ...member.apps }, { crm: 'VIEWER' });
+  });
+
+  test("role 'MEMBER' antigo vira EDITOR", async () => {
+    const { env, tokens, org } = await acme();
+    assert.equal((await env.gs.listOrganizations(tokens[MEMBER]))[0].myRole, 'EDITOR');
+    assert.equal((await env.gs.listOrgMembers(tokens[OWNER], org.id)).find((m) => m.email === MEMBER).role, 'EDITOR');
+  });
+
+  test('exceção gravada à mão com app desconhecido é ignorada', async () => {
+    const { env, tokens, org } = await acme();
+    const doc = env.mem.collections.get('membros_organizacao').get(`${org.id}_${MEMBER}`);
+    doc.apps = '{"crm":"LEITOR","inexistente":"ADMIN","quiz":"chefe"}';
+    const roles = await rolesOf(env, tokens[MEMBER], org.id);
+    assert.equal(roles.crm, 'VIEWER');
+    assert.equal(roles.quiz, 'EDITOR');
+    assert.equal(roles.inexistente, undefined);
+  });
+
+  test('apps com id desconhecido ou papel inválido é recusado', async () => {
+    const { env, tokens, org } = await acme();
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { xyz: 'ADMIN' } }), /apps inválid/);
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { crm: 'DONO' } }), /apps inválid/);
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: [] }), /apps inválid/);
+  });
+});

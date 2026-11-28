@@ -1,4 +1,4 @@
-import { isAppId, type AppId, type OrgMemberInput, type ServerImpl } from '@smarthub/shared';
+import { isAppId, isAppRole, type AppId, type AppRoleExceptions, type OrgMemberInput, type ServerImpl } from '@smarthub/shared';
 import { requireRole, requireSession } from '../auth/guard';
 import { PublicError } from '../lib/errors';
 import * as orgs from '../orgs/service';
@@ -9,10 +9,22 @@ import { requireEmail, requireObject, requireString } from './validate';
 const GLOBAL_MANAGERS = ['OWNER', 'ADMIN'] as const;
 const requireId = (value: unknown, what: string) => requireString(value, `${what} não encontrado(a).`, 100);
 
+function parseAppRoles(value: unknown): AppRoleExceptions {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) throw new PublicError('Lista de apps inválida.');
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 50 || !entries.every(([app, role]) => isAppId(app) && isAppRole(role))) throw new PublicError('Lista de apps inválida.');
+  return Object.fromEntries(entries) as AppRoleExceptions;
+}
+
 function parseMemberInput(value: unknown): OrgMemberInput {
   const data = requireObject(value);
-  if (data.role !== 'ADMIN' && data.role !== 'MEMBER') throw new PublicError('Papel inválido.');
-  return { email: requireEmail(data.email), role: data.role };
+  // 'MEMBER' é o papel de antes (front antigo em cache): vale como Editor.
+  const role = data.role === 'MEMBER' ? 'EDITOR' : data.role;
+  if (!isAppRole(role)) throw new PublicError('Papel inválido.');
+  if (data.name !== undefined && data.name !== null && (typeof data.name !== 'string' || data.name.length > 80)) throw new PublicError('Nome inválido.');
+  const name = typeof data.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : '';
+  return { email: requireEmail(data.email), name, role, apps: parseAppRoles(data.apps) };
 }
 
 function parseApps(value: unknown): AppId[] {

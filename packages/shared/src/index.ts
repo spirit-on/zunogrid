@@ -323,8 +323,22 @@ export const APPS: readonly AppDefinition[] = [
 
 export const isAppId = (value: unknown): value is AppId => typeof value === 'string' && (APP_IDS as readonly string[]).includes(value);
 
-/** Papel dentro de uma organização (aba membros_organizacao). */
-export type OrgRole = 'ADMIN' | 'MEMBER';
+/** Papel num app da organização. No banco: ADMIN, EDITOR, LEITOR. */
+export type AppRole = 'ADMIN' | 'EDITOR' | 'VIEWER';
+export const APP_ROLES: readonly AppRole[] = ['ADMIN', 'EDITOR', 'VIEWER'];
+export const isAppRole = (value: unknown): value is AppRole => typeof value === 'string' && (APP_ROLES as readonly string[]).includes(value);
+export const APP_ROLE_LABELS: Record<AppRole, string> = { ADMIN: 'Administrador', EDITOR: 'Editor', VIEWER: 'Leitor' };
+const APP_ROLE_RANK: Record<AppRole, number> = { VIEWER: 0, EDITOR: 1, ADMIN: 2 };
+/** O papel alcança o mínimo pedido (ADMIN > EDITOR > VIEWER). */
+export const atLeast = (role: AppRole, min: AppRole) => APP_ROLE_RANK[role] >= APP_ROLE_RANK[min];
+
+/**
+ * Papel padrão de quem é membro de uma organização (aba membros_organizacao). ADMIN = admin da org (gerencia
+ * membros e apps e é Administrador em todos os apps); EDITOR/VIEWER valem em todo app sem exceção.
+ */
+export type OrgRole = AppRole;
+/** Exceções por app ao papel padrão. */
+export type AppRoleExceptions = Partial<Record<AppId, AppRole>>;
 
 export interface Organization {
   /** Identificador fixo (use este em vínculos; a chave pode mudar). */
@@ -337,10 +351,12 @@ export interface Organization {
   updatedAt: string;
   /** Papel do usuário logado nesta organização (null: não é membro, mas enxerga por ser OWNER/ADMIN global). */
   myRole: OrgRole | null;
-  /** Se o usuário logado pode criar/editar projetos, gerenciar membros e ligar/desligar apps. */
+  /** Se o usuário logado gerencia a organização: membros e apps (loja). */
   canManage: boolean;
   /** Apps ligados nesta organização, na ordem do catálogo. */
   apps: AppId[];
+  /** Papel efetivo do usuário logado em cada app (padrão + exceção; admin da org e OWNER/ADMIN global: ADMIN). */
+  appRoles: Record<AppId, AppRole>;
 }
 
 export interface Project {
@@ -356,14 +372,22 @@ export interface Project {
 export interface OrgMember {
   email: string;
   name: string;
+  /** Papel padrão. */
   role: OrgRole;
+  /** Exceções por app. */
+  apps: AppRoleExceptions;
   /** false se o usuário foi desativado na aba usuarios (continua na lista, mas não entra). */
   active: boolean;
+  /** Ainda não definiu a senha (convite de primeiro acesso pendente). */
+  pending: boolean;
 }
 
 export interface OrgMemberInput {
   email: string;
+  /** Nome, para quem ainda não está no Zunogrid (vazio: a parte antes do @). */
+  name?: string;
   role: OrgRole;
+  apps: AppRoleExceptions;
 }
 
 export const ENTITY_NAME_MIN_LENGTH = 2;

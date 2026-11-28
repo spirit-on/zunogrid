@@ -29,8 +29,9 @@ import { useOrganizations } from '../../orgs/OrganizationsProvider';
 import { useOrg } from '../../orgs/OrgLayout';
 
 const ROLE_OPTIONS = [
-  { value: 'MEMBER', label: 'Membro' },
-  { value: 'ADMIN', label: 'Admin' },
+  { value: 'EDITOR', label: 'Editor' },
+  { value: 'VIEWER', label: 'Leitor' },
+  { value: 'ADMIN', label: 'Admin da org' },
 ];
 
 type Row = OrgMember & { id: string };
@@ -53,7 +54,7 @@ export function OrgMembersPage() {
   const [confirming, setConfirming] = useState<string | null>(null);
 
   const form = useForm({
-    initialValues: { email: '', role: 'MEMBER' as OrgRole },
+    initialValues: { email: '', role: 'EDITOR' as OrgRole },
     validate: { email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : 'Informe um e-mail válido') },
   });
 
@@ -61,7 +62,7 @@ export function OrgMembersPage() {
     setAddError(null);
     setAdding(true);
     try {
-      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), role });
+      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), role, apps: {} });
       members.upsert({ ...member, id: member.email });
       form.reset();
     } catch (err) {
@@ -75,7 +76,7 @@ export function OrgMembersPage() {
     setRowError(null);
     setBusy(member.email);
     try {
-      const updated = await api.setOrgMember(token, org.id, { email: member.email, role });
+      const updated = await api.setOrgMember(token, org.id, { email: member.email, role, apps: member.apps });
       members.upsert({ ...updated, id: updated.email });
       // Quem se rebaixa perde a gestão: recarrega as permissões.
       if (member.email === user.email) orgs.reload();

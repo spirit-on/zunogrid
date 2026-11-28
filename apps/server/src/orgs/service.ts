@@ -35,14 +35,25 @@ import {
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { accessFor, enabledApps, orgRoleOf, requireOrgAccess, requireOrgManager, type OrgAccess } from './access';
+import {
+  accessFor,
+  appRolesFor,
+  enabledApps,
+  exceptionsToDb,
+  memberAppExceptions,
+  orgRoleOf,
+  requireOrgAccess,
+  requireOrgManager,
+  roleToDb,
+  type OrgAccess,
+} from './access';
 
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'pt-BR');
 const now = () => new Date().toISOString();
 
 /* ------------------------------------------------------------ Organizações */
 
-function toOrganization({ org, role, canManage }: OrgAccess): Organization {
+function toOrganization({ org, role, canManage, appRoles }: OrgAccess): Organization {
   return {
     id: org.data.id,
     key: org.data.chave.toUpperCase(),
@@ -53,6 +64,7 @@ function toOrganization({ org, role, canManage }: OrgAccess): Organization {
     myRole: role,
     canManage,
     apps: enabledApps(org),
+    appRoles,
   };
 }
 
@@ -74,15 +86,16 @@ const isComplete = (row: OrgRow | ProjectRow) => !!(row.data.id && row.data.nome
 
 export async function listOrganizations(session: AuthSession): Promise<Organization[]> {
   const global = isGlobalManager(session.user.role);
-  const mine = new Map((await listMembershipsOf(session.user.email)).map((m) => [m.data.org_id, orgRoleOf(m)] as const));
+  const mine = new Map((await listMembershipsOf(session.user.email)).map((m) => [m.data.org_id, m] as const));
   let rows: OrgRow[];
   if (global) rows = await listOrgRows();
   else rows = (await Promise.all([...mine.keys()].map((id) => findOrgById(id)))).filter((o): o is OrgRow => !!o);
   return rows
     .filter(isComplete)
     .map((org) => {
-      const role = mine.get(org.data.id) ?? null;
-      return toOrganization({ org, role, canManage: global || role === 'ADMIN' });
+      const member = mine.get(org.data.id) ?? null;
+      const role = member ? orgRoleOf(member) : null;
+      return toOrganization({ org, role, canManage: global || role === 'ADMIN', appRoles: appRolesFor(member, global) });
     })
     .sort(byName);
 }
@@ -143,7 +156,9 @@ export async function listOrgMembers(session: AuthSession, orgId: string): Promi
         email,
         name: user?.data.nome || email.split('@')[0]!,
         role: orgRoleOf(m),
+        apps: memberAppExceptions(m),
         active: !!user && isUserActive(user),
+        pending: !!user && user.data.senha_definida !== 'SIM',
       };
     })
     .sort(byName);
@@ -153,11 +168,19 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
   await requireOrgManager(session, orgId);
   const user = await findUserByEmail(input.email);
   if (!user) throw new PublicError('Este e-mail não está cadastrado no Zunogrid. Peça ao administrador para cadastrá-lo.');
-  const papel = input.role === 'ADMIN' ? 'ADMIN' : '';
+  const papel = roleToDb(input.role);
+  const apps = exceptionsToDb(input.apps);
   const existing = await findMember(orgId, input.email);
-  if (existing) await updateMemberRow(existing, { papel });
-  else await insertMember({ org_id: orgId, email: input.email, papel, adicionado_em: now(), adicionado_por: session.user.email });
-  return { email: input.email, name: user.data.nome || input.email.split('@')[0]!, role: input.role, active: isUserActive(user) };
+  if (existing) await updateMemberRow(existing, { papel, apps });
+  else await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
+  return {
+    email: input.email,
+    name: user.data.nome || input.email.split('@')[0]!,
+    role: input.role,
+    apps: input.apps,
+    active: isUserActive(user),
+    pending: user.data.senha_definida !== 'SIM',
+  };
 }
 
 export async function removeOrgMember(session: AuthSession, orgId: string, email: string): Promise<void> {

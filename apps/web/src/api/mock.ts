@@ -1,4 +1,5 @@
 import {
+  APP_IDS,
   APPS,
   TAG_COLORS,
   documentError,
@@ -17,6 +18,9 @@ import {
   type EntityInput,
   type OrgMember,
   type OrgRole,
+  type AppId,
+  type AppRole,
+  type AppRoleExceptions,
   type Organization,
   type Project,
   type ServerApi,
@@ -57,8 +61,15 @@ const KEYS = {
 
 type StoredContact = Omit<Contact, 'companyName'>;
 
-type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps'> & { appsOff?: string[] };
-type StoredMember = { orgId: string; email: string; role: OrgRole };
+type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles'> & { appsOff?: string[] };
+type StoredMember = { orgId: string; email: string; role: OrgRole | 'MEMBER'; apps?: AppRoleExceptions };
+
+/** Vínculo da pessoa na org. E-mail com "leitor" é Leitor em toda org (para ver as telas sem botões no dev). */
+function memberOf(orgId: string, email: string): { role: OrgRole; apps: AppRoleExceptions } | null {
+  const m = load<StoredMember[]>(KEYS.members, []).find((x) => x.orgId === orgId && x.email === email);
+  if (m) return { role: m.role === 'MEMBER' ? 'EDITOR' : m.role, apps: m.apps ?? {} };
+  return email.includes('leitor') ? { role: 'VIEWER', apps: {} } : null;
+}
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -70,7 +81,7 @@ function load<T>(key: string, fallback: T): T {
 const save = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 
 const roleFor = (email: string): UserRole =>
-  email.includes('membro') ? 'MEMBER' : email.includes('admin') ? 'ADMIN' : 'OWNER';
+  email.includes('membro') || email.includes('leitor') ? 'MEMBER' : email.includes('admin') ? 'ADMIN' : 'OWNER';
 
 const nameFromEmail = (email: string) => {
   const local = email.split('@')[0] ?? email;
@@ -104,15 +115,17 @@ const DENIED = 'Você não tem permissão para fazer isso.';
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'pt-BR');
 
 function view(session: AuthSession, org: StoredOrg): Organization | null {
-  const member = load<StoredMember[]>(KEYS.members, []).find((m) => m.orgId === org.id && m.email === session.user.email);
+  const member = memberOf(org.id, session.user.email);
   const global = isGlobalManager(session.user.role);
   if (!member && !global) return null;
   const { appsOff = [], ...data } = org;
+  const all = global || member?.role === 'ADMIN';
   return {
     ...data,
     myRole: member?.role ?? null,
-    canManage: global || member?.role === 'ADMIN',
+    canManage: all,
     apps: APPS.filter((a) => !appsOff.includes(a.id)).map((a) => a.id),
+    appRoles: Object.fromEntries(APP_IDS.map((id) => [id, all ? 'ADMIN' : (member!.apps[id] ?? member!.role)])) as Record<AppId, AppRole>,
   };
 }
 
@@ -397,16 +410,23 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     requireOrg(token, orgId, true);
     return load<StoredMember[]>(KEYS.members, [])
       .filter((m) => m.orgId === orgId)
-      .map((m): OrgMember => ({ email: m.email, name: nameFromEmail(m.email), role: m.role, active: true }))
+      .map((m): OrgMember => ({
+        email: m.email,
+        name: nameFromEmail(m.email),
+        role: m.role === 'MEMBER' ? 'EDITOR' : m.role,
+        apps: m.apps ?? {},
+        active: true,
+        pending: m.email.includes('novo'),
+      }))
       .sort(byName);
   },
-  setOrgMember(token, orgId, { email, role }) {
+  setOrgMember(token, orgId, { email, role, apps }) {
     requireOrg(token, orgId, true);
     const normalized = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) throw new Error('Informe um e-mail válido.');
     const others = load<StoredMember[]>(KEYS.members, []).filter((m) => !(m.orgId === orgId && m.email === normalized));
-    save(KEYS.members, [...others, { orgId, email: normalized, role }]);
-    return { email: normalized, name: nameFromEmail(normalized), role, active: true };
+    save(KEYS.members, [...others, { orgId, email: normalized, role, apps }]);
+    return { email: normalized, name: nameFromEmail(normalized), role, apps, active: true, pending: normalized.includes('novo') };
   },
   removeOrgMember(token, orgId, email) {
     requireOrg(token, orgId, true);
