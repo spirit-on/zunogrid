@@ -25,7 +25,9 @@ export async function cacheRemove(key: string): Promise<void> {
 export async function cacheIncrement(key: string, ttlSeconds: number, delta = 1): Promise<number> {
   const doc = await platform().store.get(COLLECTION, docId(key));
   const alive = doc && Number(doc.data.expira) >= Date.now();
-  const next = (alive ? Number(doc.data.valor) || 0 : 0) + delta;
+  // Devolver (delta < 0) numa janela vencida não abre janela nova, e o contador nunca fica negativo.
+  if (delta < 0 && !alive) return 0;
+  const next = Math.max(0, (alive ? Number(doc.data.valor) || 0 : 0) + delta);
   await platform().store.set(COLLECTION, docId(key), { valor: String(next), expira: alive ? doc.data.expira! : String(Date.now() + ttlSeconds * 1000) });
   return next;
 }
