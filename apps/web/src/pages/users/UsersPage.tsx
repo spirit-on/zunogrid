@@ -1,6 +1,6 @@
 import { Alert, Avatar, Badge, Button, Card, Center, Group, Loader, Modal, Select, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { IconPencil, IconUserPlus } from '@tabler/icons-react';
+import { IconLockOpen, IconPencil, IconUserPlus } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router';
 import { isGlobalManager, USER_LIMITS, type ManagedUser, type UserInput, type UserRole } from '@smarthub/shared';
@@ -13,6 +13,7 @@ import { initials } from '../../components/UserMenu';
 
 const ROLE_LABEL: Record<UserRole, string> = { OWNER: 'Owner', ADMIN: 'Admin', MEMBER: 'Membro' };
 const day = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 /** Quem pode entrar no Zunogrid (#/usuarios). Só OWNER/ADMIN global. */
 export function UsersPage() {
@@ -21,6 +22,7 @@ export function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ManagedUser | 'new' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState<string | null>(null);
   const allowed = isGlobalManager(user.role);
 
   useEffect(() => {
@@ -34,6 +36,20 @@ export function UsersPage() {
     setEditing(null);
     if (created) setNotice(`${u.name} já pode entrar: na tela de login, "Primeiro acesso? Defina sua senha" com ${u.email}.`);
   };
+
+  const unlock = async (u: ManagedUser) => {
+    setUnlocking(u.email);
+    try {
+      const updated = await api.unlockUser(token, u.email);
+      setUsers((list) => (list ?? []).map((x) => (x.email === u.email ? updated : x)));
+      setNotice(`${u.name || u.email} pode tentar entrar de novo.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setUnlocking(null);
+    }
+  };
+  const canTouch = (u: ManagedUser) => u.role !== 'OWNER' || user.role === 'OWNER';
 
   return (
     <GridPage left={<HeaderTitle back={{ to: '/organizacoes', label: 'Organizações' }} icon={<Logo height={24} />} title="Usuários" />}>
@@ -98,14 +114,33 @@ export function UsersPage() {
                           </Badge>
                         )
                       )}
+                      {u.lock && (
+                        <Badge variant="light" radius="sm" color="orange">
+                          {u.lock.total ? 'Bloqueada' : `Bloqueada até ${time.format(new Date(u.lock.until!))}`}
+                        </Badge>
+                      )}
                     </Group>
+                    {u.lock && canTouch(u) && (
+                      <Button
+                        variant="light"
+                        color="orange"
+                        size="compact-md"
+                        className="touch-target"
+                        leftSection={<IconLockOpen size={16} />}
+                        loading={unlocking === u.email}
+                        onClick={() => void unlock(u)}
+                        style={{ alignSelf: 'flex-start' }}
+                      >
+                        Destravar
+                      </Button>
+                    )}
                     {u.lastLoginAt && (
                       <Text size="xs" c="dimmed">
                         Último acesso em {day.format(new Date(u.lastLoginAt))}
                       </Text>
                     )}
                   </Stack>
-                  {u.email !== user.email && (u.role !== 'OWNER' || user.role === 'OWNER') && (
+                  {u.email !== user.email && canTouch(u) && (
                     <Button variant="subtle" size="compact-md" className="touch-target" leftSection={<IconPencil size={16} />} onClick={() => setEditing(u)}>
                       Editar
                     </Button>

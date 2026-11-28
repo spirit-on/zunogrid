@@ -16,7 +16,7 @@ const ROLES: readonly UserRole[] = ['OWNER', 'ADMIN', 'MEMBER'];
  * do Firebase Auth), "primeiro acesso" / "esqueci a senha" (código de 6 dígitos por e-mail) e a sessão (cadastro em
  * `usuarios`).
  */
-export const authApi: Pick<ServerImpl, 'signInWithPassword' | 'requestPasswordReset' | 'resetPassword' | 'getSession' | 'logout' | 'listUsers' | 'saveUser'> = {
+export const authApi: Pick<ServerImpl, 'signInWithPassword' | 'requestPasswordReset' | 'resetPassword' | 'getSession' | 'logout' | 'listUsers' | 'saveUser' | 'unlockUser'> = {
   signInWithPassword: expose('signInWithPassword', async (input) => {
     const data = requireObject(input);
     const email = typeof data.email === 'string' ? data.email.slice(0, 254) : '';
@@ -55,6 +55,8 @@ export const authApi: Pick<ServerImpl, 'signInWithPassword' | 'requestPasswordRe
   logout: expose('logout', async () => {}),
 
   listUsers: expose('listUsers', async (token) => users.listUsers(await requireSession(token))),
+
+  unlockUser: expose('unlockUser', async (token, email) => users.unlockUser(await requireSession(token), requireEmail(email))),
 
   saveUser: expose('saveUser', async (token, input) => {
     const session = await (await requireSession(token));

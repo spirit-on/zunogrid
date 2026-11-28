@@ -1,5 +1,6 @@
 import { isGlobalManager, type AuthSession, type ManagedUser, type UserInput } from '@smarthub/shared';
 import { findUserByEmail, insertUser, isUserActive, listUserRows, updateUser, userRole, type UserRow } from '../db';
+import { activeLocks, clearLock, lockOf, type LoginLock } from '../auth/login';
 import { PublicError } from '../lib/errors';
 import { withScriptLock } from '../lib/lock';
 import { platform } from '../platform/context';
@@ -7,7 +8,7 @@ import { platform } from '../platform/context';
 /** Tela Usuários: quem pode entrar no Zunogrid. Só OWNER/ADMIN global; só OWNER mexe em OWNER. */
 const FORBIDDEN = 'Você não tem permissão para fazer isso.';
 
-function toManaged(row: UserRow): ManagedUser {
+function toManaged(row: UserRow, lock: LoginLock | null): ManagedUser {
   return {
     email: row.data.email,
     name: row.data.nome,
@@ -16,6 +17,7 @@ function toManaged(row: UserRow): ManagedUser {
     passwordSet: row.data.senha_definida === 'SIM',
     createdAt: row.data.criado_em,
     lastLoginAt: row.data.ultimo_login_em,
+    lock,
   };
 }
 
@@ -25,7 +27,8 @@ function requireManager(session: AuthSession) {
 
 export async function listUsers(session: AuthSession): Promise<ManagedUser[]> {
   requireManager(session);
-  return (await listUserRows()).map(toManaged).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR'));
+  const [rows, locks] = await Promise.all([listUserRows(), activeLocks()]);
+  return rows.map((row) => toManaged(row, locks.get(row.data.email.toLowerCase()) ?? null)).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR'));
 }
 
 export async function saveUser(session: AuthSession, input: UserInput): Promise<ManagedUser> {
@@ -55,7 +58,7 @@ export async function saveUser(session: AuthSession, input: UserInput): Promise<
         const account = await platform().auth.getUserByEmail(row.data.email);
         if (account) await platform().auth.setDisplayName(account.uid, input.name);
       }
-      return toManaged((await findUserByEmail(input.email))!);
+      return toManaged((await findUserByEmail(input.email))!, await lockOf(input.email));
     }
     if (input.role === 'OWNER' && !isOwner) throw new PublicError('Só um OWNER pode dar o papel de OWNER.');
     const created = await insertUser({
@@ -67,6 +70,15 @@ export async function saveUser(session: AuthSession, input: UserInput): Promise<
       criado_por: me.email,
       atualizado_em: now,
     });
-    return toManaged(created);
+    return toManaged(created, await lockOf(input.email));
   });
+}
+
+export async function unlockUser(session: AuthSession, email: string): Promise<ManagedUser> {
+  requireManager(session);
+  const row = await findUserByEmail(email);
+  if (!row) throw new PublicError('Usuário não encontrado.');
+  if (userRole(row) === 'OWNER' && session.user.role !== 'OWNER') throw new PublicError('Só um OWNER pode alterar outro OWNER.');
+  await clearLock(email);
+  return toManaged(row, null);
 }

@@ -182,6 +182,7 @@ export const api: AsyncApi = {
   logout: (token) => call('logout', token),
   listUsers: (token) => call('listUsers', token),
   saveUser: (token, input) => call('saveUser', token, input),
+  unlockUser: (token, email) => call('unlockUser', token, email),
   listOrganizations: (token) => call('listOrganizations', token),
   createOrganization: (token, input) => call('createOrganization', token, input),
   updateOrganization: (token, organizationId, input) => call('updateOrganization', token, organizationId, input),

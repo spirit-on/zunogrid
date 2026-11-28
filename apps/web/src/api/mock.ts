@@ -26,6 +26,7 @@ import { createCrmMock, type MockContext } from './mock-crm';
 import { createWheelsMock } from './mock-wheels';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
+import { mockCheckPassword, mockLockOf, mockUnlock } from './mock-login';
 import { createLiveMock } from './mock-live';
 import { createQuizMock } from './mock-quiz';
 
@@ -303,11 +304,11 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   },
 
   loginWithPassword({ email, password }) {
-    if (password !== MOCK_PASSWORD) throw new Error('E-mail ou senha inválidos.');
+    mockCheckPassword(email, password === MOCK_PASSWORD);
     return openSession({ email: email.toLowerCase(), name: nameFromEmail(email) });
   },
   signInWithPassword({ email, password }) {
-    if (password !== MOCK_PASSWORD) throw new Error('E-mail ou senha incorretos.');
+    mockCheckPassword(email, password === MOCK_PASSWORD);
     return { customToken: `mock:${email.trim().toLowerCase()}` };
   },
   requestPasswordReset() {
@@ -328,8 +329,8 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     const session = requireSession(token);
     if (!isGlobalManager(session.user.role)) throw new Error(DENIED);
     const users = load<ManagedUser[]>(KEYS.users, []);
-    const me: ManagedUser = { email: session.user.email, name: session.user.name, role: session.user.role, active: true, passwordSet: true, createdAt: '', lastLoginAt: new Date().toISOString() };
-    return [me, ...users.filter((u) => u.email !== me.email)].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const me: ManagedUser = { email: session.user.email, name: session.user.name, role: session.user.role, active: true, passwordSet: true, createdAt: '', lastLoginAt: new Date().toISOString(), lock: null };
+    return [me, ...users.filter((u) => u.email !== me.email)].map((u) => ({ ...u, lock: mockLockOf(u.email) })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   },
   saveUser(token, input) {
     const session = requireSession(token);
@@ -338,9 +339,18 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     if (input.role === 'OWNER' && session.user.role !== 'OWNER') throw new Error('Só um OWNER pode dar o papel de OWNER.');
     const users = load<ManagedUser[]>(KEYS.users, []);
     const old = users.find((u) => u.email === input.email);
-    const user: ManagedUser = { passwordSet: false, createdAt: new Date().toISOString(), lastLoginAt: '', ...old, ...input, name: input.name.trim() };
+    const user: ManagedUser = { passwordSet: false, createdAt: new Date().toISOString(), lastLoginAt: '', ...old, ...input, name: input.name.trim(), lock: mockLockOf(input.email) };
     save(KEYS.users, [...users.filter((u) => u.email !== input.email), user]);
     return user;
+  },
+  unlockUser(token, email) {
+    const session = requireSession(token);
+    if (!isGlobalManager(session.user.role)) throw new Error(DENIED);
+    const user = load<ManagedUser[]>(KEYS.users, []).find((u) => u.email === email);
+    if (!user) throw new Error('Usuário não encontrado.');
+    if (user.role === 'OWNER' && session.user.role !== 'OWNER') throw new Error('Só um OWNER pode alterar outro OWNER.');
+    mockUnlock(email);
+    return { ...user, lock: null };
   },
 
   listOrganizations(token) {

@@ -156,7 +156,7 @@ describe('usuários (tela Usuários)', () => {
     const env = setup(people);
     await assert.rejects(() => env.gs.listUsers(tok('membro@exemplo.com')), /permissão/);
     const created = await env.gs.saveUser(tok('adm@exemplo.com'), { email: 'Nova@Exemplo.com', name: '  Nova   Pessoa ', role: 'MEMBER', active: true });
-    assert.deepEqual({ ...created, createdAt: '' }, { email: 'nova@exemplo.com', name: 'Nova Pessoa', role: 'MEMBER', active: true, passwordSet: false, createdAt: '', lastLoginAt: '' });
+    assert.deepEqual({ ...created, createdAt: '' }, { email: 'nova@exemplo.com', name: 'Nova Pessoa', role: 'MEMBER', active: true, passwordSet: false, createdAt: '', lastLoginAt: '', lock: null });
     const list = await env.gs.listUsers(tok('dona@exemplo.com'));
     assert.deepEqual(list.map((u) => u.email), ['adm@exemplo.com', 'dona@exemplo.com', 'membro@exemplo.com', 'nova@exemplo.com']);
     // A nova pessoa já pode fazer o primeiro acesso.

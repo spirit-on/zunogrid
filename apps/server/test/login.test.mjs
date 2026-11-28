@@ -158,3 +158,38 @@ describe('quem identifica', () => {
     assert.equal(identityOf(undefined), null);
   });
 });
+
+describe('Destravar (Usuários)', () => {
+  const lockIn = async (env, token, email) => (await env.gs.listUsers(token)).find((u) => u.email === email).lock;
+
+  test('listUsers mostra o bloqueio e OWNER destrava', async () => {
+    const env = await ready();
+    assert.equal(await lockIn(env, `tok:${ANA}`, BIA), null);
+    await fail(env, BIA, 4);
+    await assert.rejects(() => login(env, BIA, 'x'), lockedFor(1));
+    const timed = await lockIn(env, `tok:${ANA}`, BIA);
+    assert.equal(timed.total, false);
+    assert.ok(Date.parse(timed.until) > Date.now());
+    later(env, 2 * MIN);
+    assert.equal(await lockIn(env, `tok:${ANA}`, BIA), null, 'venceu');
+    for (let i = 0; i < 5; i++) {
+      later(env, 13 * MIN);
+      await assert.rejects(() => login(env, BIA, 'x'));
+    }
+    assert.deepEqual(await lockIn(env, `tok:${ANA}`, BIA), { until: null, total: true });
+    const user = await env.gs.unlockUser(`tok:${ANA}`, BIA);
+    assert.equal(user.lock, null);
+    await login(env, BIA, PASS);
+  });
+
+  test('ADMIN global não destrava OWNER; membro não destrava ninguém', async () => {
+    const env = setup([
+      { email: ANA, nome: 'Ana', ativo: 'SIM', papel: 'OWNER' },
+      { email: 'adm@exemplo.com', nome: 'Adm', ativo: 'SIM', papel: 'ADMIN' },
+      { email: BIA, nome: 'Bia', ativo: 'SIM' },
+    ]);
+    await assert.rejects(() => env.gs.unlockUser('tok:adm@exemplo.com', ANA), /Só um OWNER pode alterar outro OWNER/);
+    await assert.rejects(() => env.gs.unlockUser(`tok:${BIA}`, BIA), /não tem permissão/);
+    await env.gs.unlockUser('tok:adm@exemplo.com', BIA);
+  });
+});

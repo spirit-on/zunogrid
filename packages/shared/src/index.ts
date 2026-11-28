@@ -93,6 +93,8 @@ export interface ManagedUser {
   passwordSet: boolean;
   createdAt: string;
   lastLoginAt: string;
+  /** Bloqueio de login vigente (senhas erradas seguidas): `until` = ISO do fim; total = só destrava em Usuários ou redefinindo a senha. */
+  lock: { until: string | null; total: boolean } | null;
 }
 
 export interface UserInput {
@@ -430,6 +432,8 @@ export interface ServerApi {
   listUsers(token: string): ManagedUser[];
   /** Cria ou edita (pelo e-mail). Só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel. */
   saveUser(token: string, input: UserInput): ManagedUser;
+  /** Tira o bloqueio de login (mesmas regras de `saveUser`: OWNER/ADMIN global; só OWNER mexe em OWNER). */
+  unlockUser(token: string, email: string): ManagedUser;
 
   /* Funções protegidas: recebem o token da sessão como 1º argumento. Sessão inválida → SESSION_EXPIRED_MESSAGE. */
 
