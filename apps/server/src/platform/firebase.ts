@@ -15,7 +15,9 @@ const LOCKS = '_travas';
 const asStrings = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v == null ? '' : String(v)]));
 
 export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>): Platform {
-  if (!getApps().length) initializeApp();
+  // Confere o app *padrão* pelo nome: o firebase-functions cria um app próprio ("__FIREBASE_FUNCTIONS_SDK__") ao
+  // conferir o token, e "já existe algum app" faria pular o initializeApp() (erro app/no-app no getFirestore).
+  if (!getApps().some((app) => app.name === '[DEFAULT]')) initializeApp();
   const db = getFirestore();
   const doc = (snap: FirebaseFirestore.DocumentSnapshot): StoredDoc => ({ id: snap.id, data: asStrings(snap.data() ?? {}) });
 
