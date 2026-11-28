@@ -15,3 +15,4 @@ export * from './retro';
 export * from './poker';
 export * from './quiz';
 export * from './live';
+export * from './credentials';

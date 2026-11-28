@@ -18,7 +18,11 @@ describe('primeiro acesso e redefinição de senha', () => {
 
     await env.gs.resetPassword({ email: ANA, code, newPassword: 'senhaforte1' });
     const account = env.state.authUsers.get(ANA);
-    assert.equal(account.password, 'senhaforte1');
+    assert.equal(account.password, '', 'a senha não vai para o Firebase Auth');
+    const [credential] = env.records('credenciais');
+    assert.equal(credential.email, ANA);
+    assert.match(credential.hash, /^scrypt\$16384\$8\$1\$/);
+    assert.equal(credential.hash.includes('senhaforte1'), false, 'guarda o hash, não a senha');
     assert.equal(account.revoked, 1, 'derruba sessões abertas');
     assert.equal(env.records('usuarios')[0].senha_definida, 'SIM');
 
@@ -208,6 +212,7 @@ describe('superfície', () => {
       'contatos',
       'convidados',
       'convites_pin',
+      'credenciais',
       'crm_etapas',
       'crm_historico',
       'crm_marcadores',

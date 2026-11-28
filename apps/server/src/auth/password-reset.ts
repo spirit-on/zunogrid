@@ -1,5 +1,6 @@
 import { RESET_CODE_LENGTH } from '@smarthub/shared';
-import { findResetCode, findUserByEmail, isUserActive, replaceResetCode, updateResetCode, updateUser } from '../db';
+import { findResetCode, findUserByEmail, isUserActive, replaceResetCode, saveCredential, updateResetCode, updateUser } from '../db';
+import { hashPassword } from '../lib/password';
 import { cacheGet, cacheIncrement, cachePut, cacheRemove } from '../lib/cache';
 import { hmacHex, randomDigits, safeEqual, sha256Hex } from '../lib/crypto';
 import { PublicError } from '../lib/errors';
@@ -94,7 +95,7 @@ export async function resetWithCode(email: string, code: string, newPassword: st
 
     const { auth } = platform();
     const account = (await auth.getUserByEmail(email)) ?? (await auth.createUser(email, user.data.nome));
-    await auth.setPassword(account.uid, newPassword);
+    await saveCredential(email, await hashPassword(newPassword));
     if (account.disabled) await auth.setDisabled(account.uid, false);
     await auth.revokeSessions(account.uid);
     await updateUser(user, { senha_definida: 'SIM', sessoes_validas_apos: new Date().toISOString() });
