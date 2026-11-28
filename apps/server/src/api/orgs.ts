@@ -41,6 +41,7 @@ type OrgsApi = Pick<
   | 'listOrgMembers'
   | 'setOrgMember'
   | 'removeOrgMember'
+  | 'reinviteOrgMember'
   | 'listProjects'
   | 'createProject'
   | 'updateProject'
@@ -68,6 +69,10 @@ export const orgsApi: OrgsApi = {
 
   listOrgMembers: expose('listOrgMembers', async (token, orgId) =>
     orgs.listOrgMembers((await requireSession(token)), requireId(orgId, 'Organização')),
+  ),
+
+  reinviteOrgMember: expose('reinviteOrgMember', async (token, orgId, email) =>
+    orgs.reinviteOrgMember((await requireSession(token)), requireId(orgId, 'Organização'), requireEmail(email)),
   ),
 
   setOrgMember: expose('setOrgMember', async (token, orgId, input) =>

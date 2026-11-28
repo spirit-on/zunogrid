@@ -476,6 +476,8 @@ export interface ServerApi {
   /** Adiciona ou muda o papel de um membro. O e-mail precisa estar cadastrado em usuarios. */
   setOrgMember(token: string, organizationId: string, input: OrgMemberInput): OrgMember;
   removeOrgMember(token: string, organizationId: string, email: string): void;
+  /** Reenvia o convite de primeiro acesso a quem ainda não definiu a senha. */
+  reinviteOrgMember(token: string, organizationId: string, email: string): void;
 
   /** Projetos da organização (membros ou OWNER/ADMIN global). */
   listProjects(token: string, organizationId: string): Project[];

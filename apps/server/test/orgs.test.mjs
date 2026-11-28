@@ -190,9 +190,8 @@ describe('membros da organização', () => {
     await assert.rejects(() => env.gs.listProjects(tokens[MEMBER], org.id), /Organização não encontrada/);
   });
 
-  test('só entra quem está cadastrado em usuarios; usuário desativado aparece como inativo', async () => {
+  test('valida e-mail e papel; usuário desativado aparece como inativo', async () => {
     const { env, tokens, org } = await acme();
-    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: 'ninguem@exemplo.com', role: 'MEMBER' }), /não está cadastrado/);
     await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: 'invalido', role: 'MEMBER' }), /e-mail válido/);
     await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'OWNER' }), /Papel inválido/);
     setUserField(env, MEMBER, 'ativo', 'NAO');
@@ -355,5 +354,122 @@ describe('papéis por app', () => {
     await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { xyz: 'ADMIN' } }), /apps inválid/);
     await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { crm: 'DONO' } }), /apps inválid/);
     await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: [] }), /apps inválid/);
+  });
+});
+
+describe('membros pela org', () => {
+  const later = (env, ms) => (env.state.clockOffset += ms);
+  const add = (env, token, orgId, email, extra = {}) => env.gs.setOrgMember(token, orgId, { email, role: 'EDITOR', apps: {}, ...extra });
+
+  test('admin da org adiciona e-mail novo: cria cadastro e manda convite', async () => {
+    const { env, tokens, org } = await acme();
+    const before = env.state.outbox.length;
+    const member = await add(env, tokens[ORG_ADMIN], org.id, 'Novo@Exemplo.com', { name: '  Novo  Fulano ' });
+    assert.equal(member.email, 'novo@exemplo.com');
+    assert.equal(member.pending, true);
+    const user = env.records('usuarios').find((u) => u.email === 'novo@exemplo.com');
+    assert.deepEqual([user.ativo, user.papel, user.nome, user.criado_por], ['SIM', '', 'Novo Fulano', ORG_ADMIN]);
+    const sent = env.state.outbox.slice(before);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, 'novo@exemplo.com');
+    assert.match(sent[0].subject, /Acme Ltda/);
+    assert.match(sent[0].text, /Gerente adicionou você/);
+    assert.match(sent[0].text, /#\/esqueci-senha\?primeiro-acesso=1&email=novo%40exemplo\.com/);
+    const listed = (await env.gs.listOrgMembers(tokens[ORG_ADMIN], org.id)).find((m) => m.email === 'novo@exemplo.com');
+    assert.equal(listed.pending, true);
+    assert.equal((await env.gs.listOrganizations('tok:novo@exemplo.com'))[0].id, org.id, 'já entra na org');
+  });
+
+  test('sem nome, usa a parte antes do @', async () => {
+    const { env, tokens, org } = await acme();
+    await add(env, tokens[ORG_ADMIN], org.id, 'semnome@exemplo.com');
+    assert.equal(env.records('usuarios').find((u) => u.email === 'semnome@exemplo.com').nome, 'semnome');
+  });
+
+  test('já cadastrado recebe aviso, sem convite de senha', async () => {
+    const { env, tokens, org } = await acme();
+    setUserField(env, OUTSIDER, 'senha_definida', 'SIM');
+    const before = env.state.outbox.length;
+    await add(env, tokens[ORG_ADMIN], org.id, OUTSIDER);
+    const sent = env.state.outbox.slice(before);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, OUTSIDER);
+    assert.match(sent[0].text, /https:\/\/zunogrid\.test/);
+    assert.doesNotMatch(sent[0].text, /primeiro-acesso/);
+    assert.equal(env.records('usuarios').find((u) => u.email === OUTSIDER).nome, 'De Fora', 'não troca o nome de quem já existe');
+  });
+
+  test('mudar papel de quem já é membro não manda e-mail', async () => {
+    const { env, tokens, org } = await acme();
+    const before = env.state.outbox.length;
+    await add(env, tokens[ORG_ADMIN], org.id, MEMBER, { role: 'VIEWER' });
+    assert.equal(env.state.outbox.length, before);
+  });
+
+  test('inativo é recusado', async () => {
+    const { env, tokens, org } = await acme();
+    setUserField(env, OUTSIDER, 'ativo', 'NAO');
+    const before = env.state.outbox.length;
+    await assert.rejects(() => add(env, tokens[ORG_ADMIN], org.id, OUTSIDER), /Este usuário está desativado/);
+    assert.equal(env.state.outbox.length, before);
+  });
+
+  test('falha no e-mail não desfaz', async () => {
+    const { env, tokens, org } = await acme();
+    env.mem.platform.mailer.send = async () => {
+      throw new Error('provedor fora');
+    };
+    await add(env, tokens[ORG_ADMIN], org.id, 'novo2@exemplo.com');
+    assert.ok(env.records('membros_organizacao').some((m) => m.email === 'novo2@exemplo.com'));
+  });
+
+  test('limite de 20 cadastros novos por dia por org', async () => {
+    const { env, tokens, org } = await acme();
+    for (let i = 0; i < 20; i++) await add(env, tokens[ORG_ADMIN], org.id, `p${i}@exemplo.com`);
+    await assert.rejects(() => add(env, tokens[ORG_ADMIN], org.id, 'p20@exemplo.com'), /20 pessoas novas hoje/);
+    await add(env, tokens[ORG_ADMIN], org.id, OUTSIDER); // já cadastrado não conta
+    later(env, 25 * 3_600_000);
+    await add(env, tokens[ORG_ADMIN], org.id, 'p20@exemplo.com');
+  });
+
+  test('último Admin da org não se rebaixa nem sai', async () => {
+    const { env, tokens, org } = await acme();
+    await assert.rejects(() => add(env, tokens[ORG_ADMIN], org.id, ORG_ADMIN, { role: 'EDITOR' }), /último administrador/);
+    await assert.rejects(() => env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, ORG_ADMIN), /último administrador/);
+    await add(env, tokens[ORG_ADMIN], org.id, MEMBER, { role: 'ADMIN' });
+    await add(env, tokens[ORG_ADMIN], org.id, ORG_ADMIN, { role: 'EDITOR' });
+    await add(env, tokens[OWNER], org.id, MEMBER, { role: 'EDITOR' }); // global pode deixar a org sem admin
+  });
+
+  test('admin de outra org não mexe aqui; membro comum não adiciona', async () => {
+    const { env, tokens, org } = await acme();
+    const beta = await env.gs.createOrganization(tokens[OWNER], entity('Beta', 'BETA'));
+    await assert.rejects(() => add(env, tokens[ORG_ADMIN], beta.id, 'x@exemplo.com'), /Organização não encontrada/);
+    await assert.rejects(() => env.gs.reinviteOrgMember(tokens[ORG_ADMIN], beta.id, OWNER), /Organização não encontrada/);
+    await assert.rejects(() => add(env, tokens[MEMBER], org.id, 'x@exemplo.com'), /não tem permissão/);
+    assert.ok(!env.records('usuarios').some((u) => u.email === 'x@exemplo.com'));
+  });
+
+  test('reenviar convite', async () => {
+    const { env, tokens, org } = await acme();
+    await add(env, tokens[ORG_ADMIN], org.id, 'novo@exemplo.com');
+    env.state.cache.clear();
+    let before = env.state.outbox.length;
+    await env.gs.reinviteOrgMember(tokens[ORG_ADMIN], org.id, 'novo@exemplo.com');
+    assert.equal(env.state.outbox.length, before + 1);
+    assert.match(env.state.outbox.at(-1).text, /primeiro-acesso=1/);
+    before = env.state.outbox.length;
+    await env.gs.reinviteOrgMember(tokens[ORG_ADMIN], org.id, 'novo@exemplo.com');
+    assert.equal(env.state.outbox.length, before, 'segundo em menos de 30 s não manda');
+    setUserField(env, MEMBER, 'senha_definida', 'SIM');
+    await assert.rejects(() => env.gs.reinviteOrgMember(tokens[ORG_ADMIN], org.id, MEMBER), /já definiu a senha/);
+    await assert.rejects(() => env.gs.reinviteOrgMember(tokens[ORG_ADMIN], org.id, OUTSIDER), /não é membro/);
+    await assert.rejects(() => env.gs.reinviteOrgMember(tokens[MEMBER], org.id, 'novo@exemplo.com'), /não tem permissão/);
+  });
+
+  test('remover tira só o vínculo', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, MEMBER);
+    assert.ok(env.records('usuarios').some((u) => u.email === MEMBER));
   });
 });

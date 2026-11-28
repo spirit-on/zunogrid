@@ -136,3 +136,32 @@ export async function sendResetCodeEmail({ to, name, code, minutes, firstAccess 
 
   await sendEmail({ to, subject: `${code} é o seu código do Zunogrid`, text, html });
 }
+
+interface OrgInviteEmail {
+  to: string;
+  name: string;
+  orgName: string;
+  invitedBy: string;
+  /** Ainda não definiu a senha: o botão leva ao primeiro acesso. */
+  firstAccess: boolean;
+}
+
+/** Aviso de que alguém pôs a pessoa numa organização (com o primeiro acesso, se ela ainda não tem senha). */
+export async function sendOrgInviteEmail({ to, name, orgName, invitedBy, firstAccess }: OrgInviteEmail): Promise<void> {
+  const greeting = name ? `Olá, ${name.split(' ')[0]}!` : 'Olá!';
+  const body = `${invitedBy} adicionou você à organização ${orgName} no Zunogrid.`;
+  const next = firstAccess
+    ? 'Para entrar, crie sua senha: abra o link, confirme o e-mail e use o código que vamos mandar.'
+    : 'Entre com o seu e-mail e senha de sempre.';
+  const url = firstAccess ? `${appUrl()}/#/esqueci-senha?${new URLSearchParams({ 'primeiro-acesso': '1', email: to })}` : appUrl();
+  await sendEmail({
+    to,
+    subject: `Você foi adicionado à ${orgName} no Zunogrid`,
+    text: [greeting, '', body, '', next, '', url].join('\n'),
+    html: emailHtml({
+      title: `Você foi adicionado à ${orgName}`,
+      paragraphs: [greeting, body, next],
+      action: { label: firstAccess ? 'Criar minha senha' : 'Abrir o Zunogrid', url },
+    }),
+  });
+}

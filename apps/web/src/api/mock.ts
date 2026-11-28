@@ -428,6 +428,9 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     save(KEYS.members, [...others, { orgId, email: normalized, role, apps }]);
     return { email: normalized, name: nameFromEmail(normalized), role, apps, active: true, pending: normalized.includes('novo') };
   },
+  reinviteOrgMember(token, orgId) {
+    requireOrg(token, orgId, true);
+  },
   removeOrgMember(token, orgId, email) {
     requireOrg(token, orgId, true);
     save(KEYS.members, load<StoredMember[]>(KEYS.members, []).filter((m) => !(m.orgId === orgId && m.email === email)));

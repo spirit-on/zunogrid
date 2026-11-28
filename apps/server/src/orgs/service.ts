@@ -6,6 +6,7 @@ import {
   type EntityInput,
   type OrgMember,
   type OrgMemberInput,
+  type OrgRole,
   type Organization,
   type Project,
 } from '@smarthub/shared';
@@ -29,11 +30,17 @@ import {
   updateMemberRow,
   updateOrgRow,
   updateProjectRow,
+  insertUser,
+  type MemberRow,
   type OrgRow,
   type ProjectRow,
+  type UserRow,
 } from '../db';
+import { cacheGet, cacheIncrement, cachePut } from '../lib/cache';
+import { sha256Hex } from '../lib/crypto';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
+import { sendOrgInviteEmail } from '../mail';
 import { withScriptLock } from '../lib/lock';
 import {
   accessFor,
@@ -154,7 +161,7 @@ export async function listOrgMembers(session: AuthSession, orgId: string): Promi
       const user = users.get(email);
       return {
         email,
-        name: user?.data.nome || email.split('@')[0]!,
+        name: memberName(user ?? null, email),
         role: orgRoleOf(m),
         apps: memberAppExceptions(m),
         active: !!user && isUserActive(user),
@@ -164,21 +171,84 @@ export async function listOrgMembers(session: AuthSession, orgId: string): Promi
     .sort(byName);
 }
 
+/** Cadastros novos (gente que ainda não estava no Zunogrid) por org por dia. */
+const NEW_USERS_PER_DAY = 20;
+const NEW_USERS_WINDOW_S = 86_400;
+/** Reenvio de convite: mesmos limites do "Esqueci a senha". */
+const REINVITE_COOLDOWN_S = 30;
+const REINVITE_PER_HOUR = 5;
+
+const memberName = (user: UserRow | null, email: string) => user?.data.nome || email.split('@')[0]!;
+
+/** Avisa por e-mail (falha só vai para o log: o vínculo já está gravado). */
+async function notifyMember(session: AuthSession, org: OrgRow, user: UserRow): Promise<void> {
+  try {
+    await sendOrgInviteEmail({
+      to: user.data.email,
+      name: user.data.nome,
+      orgName: org.data.nome,
+      invitedBy: session.user.name || session.user.email,
+      firstAccess: user.data.senha_definida !== 'SIM',
+    });
+  } catch (error) {
+    console.error('[setOrgMember] falha ao avisar por e-mail', error);
+  }
+}
+
+/** Recusa tirar o último admin da org (quem é OWNER/ADMIN global pode: continua enxergando tudo). */
+async function keepOneAdmin(session: AuthSession, orgId: string, member: MemberRow | null, nextRole: OrgRole | null): Promise<void> {
+  if (isGlobalManager(session.user.role) || !member || orgRoleOf(member) !== 'ADMIN' || nextRole === 'ADMIN') return;
+  const admins = (await listOrgMemberRows(orgId)).filter((m) => orgRoleOf(m) === 'ADMIN');
+  if (admins.length <= 1) throw new PublicError('Não dá para tirar o último administrador da organização. Promova outra pessoa antes.');
+}
+
+/**
+ * Põe (ou atualiza) alguém na org. E-mail que ainda não está no Zunogrid ganha cadastro e convite de primeiro acesso
+ * (até 20 por org por dia); quem já existe recebe um aviso. Desativado não entra.
+ */
 export async function setOrgMember(session: AuthSession, orgId: string, input: OrgMemberInput): Promise<OrgMember> {
-  await requireOrgManager(session, orgId);
-  const user = await findUserByEmail(input.email);
-  if (!user) throw new PublicError('Este e-mail não está cadastrado no Zunogrid. Peça ao administrador para cadastrá-lo.');
+  const { org } = await requireOrgManager(session, orgId);
   const papel = roleToDb(input.role);
   const apps = exceptionsToDb(input.apps);
   const existing = await findMember(orgId, input.email);
+  await keepOneAdmin(session, orgId, existing, input.role);
+
+  let user = await findUserByEmail(input.email);
+  if (user && !isUserActive(user)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
+  if (!user) {
+    // Dado de fora da org (o cadastro é do Zunogrid todo): trava própria.
+    user = await withScriptLock(async () => {
+      const again = await findUserByEmail(input.email);
+      if (again) return again;
+      const key = `novos-usuarios:${orgId}`;
+      if (Number((await cacheGet(key)) ?? '0') >= NEW_USERS_PER_DAY) {
+        throw new PublicError(`Esta organização já cadastrou ${NEW_USERS_PER_DAY} pessoas novas hoje. Tente amanhã ou fale com o administrador do Zunogrid.`);
+      }
+      await cacheIncrement(key, NEW_USERS_WINDOW_S);
+      const at = now();
+      return insertUser({
+        email: input.email,
+        nome: input.name || input.email.split('@')[0]!,
+        papel: '',
+        ativo: 'SIM',
+        criado_em: at,
+        criado_por: session.user.email,
+        atualizado_em: at,
+      });
+    }, 'usuarios');
+  }
+
   if (existing) await updateMemberRow(existing, { papel, apps });
-  else await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
+  else {
+    await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
+    await notifyMember(session, org, user);
+  }
   return {
     email: input.email,
-    name: user.data.nome || input.email.split('@')[0]!,
+    name: memberName(user, input.email),
     role: input.role,
     apps: input.apps,
-    active: isUserActive(user),
+    active: true,
     pending: user.data.senha_definida !== 'SIM',
   };
 }
@@ -186,7 +256,25 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
 export async function removeOrgMember(session: AuthSession, orgId: string, email: string): Promise<void> {
   await requireOrgManager(session, orgId);
   const member = await findMember(orgId, email);
+  await keepOneAdmin(session, orgId, member, null);
   if (member) await deleteMemberRows([member]);
+}
+
+/** Reenvia o convite de primeiro acesso (30 s entre envios, 5 por hora; acima disso, ignora em silêncio). */
+export async function reinviteOrgMember(session: AuthSession, orgId: string, email: string): Promise<void> {
+  const { org } = await requireOrgManager(session, orgId);
+  const [member, user] = await Promise.all([findMember(orgId, email), findUserByEmail(email)]);
+  if (!member || !user) throw new PublicError('Esta pessoa não é membro da organização.');
+  if (user.data.senha_definida === 'SIM') throw new PublicError('Esta pessoa já definiu a senha.');
+  if (!isUserActive(user)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
+  const id = sha256Hex(email.toLowerCase());
+  const cooldown = `convite-org:${id}`;
+  const hourly = `convite-org-hora:${id}`;
+  if (await cacheGet(cooldown)) return;
+  if (Number((await cacheGet(hourly)) ?? '0') >= REINVITE_PER_HOUR) return;
+  await cachePut(cooldown, '1', REINVITE_COOLDOWN_S);
+  await cacheIncrement(hourly, 3600);
+  await notifyMember(session, org, user);
 }
 
 /* ---------------------------------------------------------------- Projetos */
