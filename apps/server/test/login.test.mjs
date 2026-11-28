@@ -108,6 +108,31 @@ describe('login com bloqueio escalonado', () => {
     await assert.rejects(() => login(env, ANA, PASS), lockedFor(1));
   });
 
+  test('rajada em paralelo: só 5 senhas são conferidas', async () => {
+    const env = await ready();
+    const store = env.mem.platform.store;
+    const get = store.get.bind(store);
+    let checked = 0;
+    store.get = async (name, id) => {
+      if (name === 'credenciais') checked++;
+      return get(name, id);
+    };
+    const results = await Promise.allSettled(Array.from({ length: 20 }, () => login(env, ANA, 'errada123')));
+    assert.equal(checked, 5, 'a senha guardada só é lida (e conferida) 5 vezes');
+    assert.equal(results.filter((r) => /incorretos/.test(String(r.reason))).length, 4, 'só 4 respostas de senha errada');
+    assert.equal(results.filter((r) => /Conta bloqueada/.test(String(r.reason))).length, 16);
+    assert.equal(env.records('bloqueios_login')[0].erros, '5');
+    await assert.rejects(() => login(env, ANA, PASS), lockedFor(1));
+  });
+
+  test('rede: rajada em paralelo não passa de 30', async () => {
+    const env = await ready();
+    const burst = Array.from({ length: 40 }, (_, i) => login(env, `r${i}@exemplo.com`, 'errada123'));
+    const results = await Promise.allSettled(burst);
+    assert.equal(results.filter((r) => /incorretos/.test(String(r.reason))).length, 30);
+    assert.equal(results.filter((r) => /desta rede/.test(String(r.reason))).length, 10);
+  });
+
   test('rede: 30 erros em 10 min bloqueiam a /24 e a /48 do IPv6', async () => {
     const env = await ready();
     for (let i = 0; i < 30; i++) {

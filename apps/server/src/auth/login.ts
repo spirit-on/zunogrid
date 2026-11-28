@@ -1,5 +1,5 @@
 import { findCredential, findUserByEmail, isUserActive, loginLocksTable, type LoginLockRow } from '../db';
-import { cacheGet, cacheIncrement } from '../lib/cache';
+import { cacheIncrement } from '../lib/cache';
 import { PublicError } from '../lib/errors';
 import { networkOf } from '../lib/ip';
 import { withScriptLock } from '../lib/lock';
@@ -68,13 +68,17 @@ export async function clearLock(email: string): Promise<void> {
   }, lockKey(id));
 }
 
-/** Registra um erro. Devolve o bloqueio que começou agora (se começou) e se virou total agora. */
-async function recordFailure(email: string): Promise<{ lock: LoginLock | null; becameTotal: boolean }> {
+/**
+ * Reserva a tentativa **antes** de conferir a senha (sob a trava da conta): se há bloqueio, recusa; senão já conta
+ * como erro (o acerto zera depois). Assim uma rajada em paralelo não confere mais senhas do que a escala permite.
+ * Devolve o bloqueio que esta tentativa começa (se errar) e se ela leva ao total.
+ */
+async function reserveAttempt(email: string): Promise<{ lock: LoginLock | null; becameTotal: boolean }> {
   return await withScriptLock(async () => {
     const table = loginLocksTable();
     const row = await table.byDocId(email);
     const current = activeLock(row);
-    if (current) return { lock: current, becameTotal: false }; // chegou junto com outra tentativa: não conta
+    if (current) throw new PublicError(lockMessage(current));
     let errors = row ? Number(row.data.erros) || 0 : 0;
     let step = row && row.data.degrau !== '' ? Number(row.data.degrau) : -1;
     if (row && Date.now() - Date.parse(row.data.ultimo_erro) > RESET_AFTER_MS) {
@@ -118,22 +122,29 @@ async function sendTotalLockEmail(email: string): Promise<void> {
 /** Confere e-mail e senha e devolve o custom token do Firebase Auth. */
 export async function signInWithPassword(rawEmail: string, password: string): Promise<{ customToken: string }> {
   const email = rawEmail.trim().toLowerCase();
+  // Rede e conta: reserva antes de conferir (incrementa e compara); o acerto devolve a reserva.
   const network = `login-rede:${networkOf(callerIp())}`;
-  if (Number(await cacheGet(network)) >= NETWORK_ERRORS) throw new PublicError(NETWORK_LOCK);
-
-  const [lockRow, user, credential] = await Promise.all([loginLocksTable().byDocId(email), findUserByEmail(email), findCredential(email)]);
-  const lock = activeLock(lockRow);
-  if (lock) throw new PublicError(lockMessage(lock));
-
-  const usable = user && isUserActive(user) ? (credential?.data.hash ?? null) : null;
-  if (!(await verifyPassword(password, usable))) {
-    await withScriptLock(async () => await cacheIncrement(network, NETWORK_WINDOW_S), 'login-rede');
-    const { lock: started, becameTotal } = await recordFailure(email);
-    if (becameTotal) await sendTotalLockEmail(email);
-    throw new PublicError(started ? lockMessage(started) : WRONG_LOGIN);
+  const networkCount = (delta: number) => withScriptLock(async () => await cacheIncrement(network, NETWORK_WINDOW_S, delta), 'login-rede');
+  if ((await networkCount(1)) > NETWORK_ERRORS) {
+    await networkCount(-1);
+    throw new PublicError(NETWORK_LOCK);
+  }
+  let reserved: Awaited<ReturnType<typeof reserveAttempt>>;
+  try {
+    reserved = await reserveAttempt(email);
+  } catch (error) {
+    await networkCount(-1); // conta bloqueada: a senha nem foi conferida
+    throw error;
   }
 
-  if (lockRow) await clearLock(email);
+  const [user, credential] = await Promise.all([findUserByEmail(email), findCredential(email)]);
+  const usable = user && isUserActive(user) ? (credential?.data.hash ?? null) : null;
+  if (!(await verifyPassword(password, usable))) {
+    if (reserved.becameTotal) await sendTotalLockEmail(email);
+    throw new PublicError(reserved.lock ? lockMessage(reserved.lock) : WRONG_LOGIN);
+  }
+
+  await Promise.all([clearLock(email), networkCount(-1)]);
   const { auth } = platform();
   const account = (await auth.getUserByEmail(email)) ?? (await auth.createUser(email, user!.data.nome));
   return { customToken: await auth.createCustomToken(account.uid) };
