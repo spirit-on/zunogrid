@@ -21,8 +21,7 @@
 ---
 
 O **Zunogrid** organiza o trabalho de pequenas empresas e times em **organizações** com **apps** que se instalam
-conforme a necessidade, no estilo de uma suíte de negócios. Tudo nasce para a tela de 360px e se amplia para o
-computador; nada depende de passar o mouse por cima.
+conforme a necessidade, no estilo de uma suíte de negócios.
 
 ## O que vem dentro
 
