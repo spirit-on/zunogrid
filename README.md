@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>CRM, contatos, formulários e dinâmicas de time num só lugar: feito para o celular, aberto para todos.</b><br>
-  <sub>An open-source, mobile-first business suite (CRM, contacts, forms and team rituals) built on Firebase. Docs in Portuguese.</sub>
+  <b>CRM e ERP de código aberto.</b><br>
+  <sub>An open-source,CRM and ERP built on Firebase. Docs in Portuguese.</sub>
 </p>
 
 <p align="center">
