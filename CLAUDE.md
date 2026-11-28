@@ -116,12 +116,13 @@ O `viewport` é definido em `apps/web/index.html`.
   `LOGIN_NOTICE_UNTIL`), `esqueci-senha` (pede código de 6 dígitos por e-mail) e `redefinir-senha` (código + nova
   senha; o servidor confere o código e grava a senha).
   Não há cadastro aberto: usuários são cadastrados na tela **Usuários** (`#/usuarios`, OWNER/ADMIN global, pelo menu
-  do avatar) e o **primeiro acesso** usa o mesmo fluxo de redefinição (`?primeiro-acesso=1`), que cria a conta no Auth.
+  do avatar) ou por quem gerencia uma org, em Membros (convite por e-mail), e o **primeiro acesso** usa o mesmo fluxo de redefinição (`?primeiro-acesso=1`), que cria a conta no Auth.
 - Sessão: o Firebase Auth guarda o login no navegador; ao abrir, `auth.restoreSession` espera o Auth e chama
   `getSession` (cadastro ativo em `usuarios`). Sem cadastro ativo, desloga.
 - Mock do dev (`src/api/mock.ts`): senha `senha1234` para qualquer e-mail, código `123456`; a mesma escala de
   bloqueio do servidor (`api/mock-login.ts`).
-  Papel pelo e-mail: contém `membro` → MEMBER, contém `admin` → ADMIN, senão OWNER.
+  Papel global pelo e-mail: contém `membro` ou `leitor` → MEMBER, contém `admin` → ADMIN, senão OWNER; e-mail com
+  `leitor` é Leitor em toda org (para ver as telas sem botões).
 - Funções protegidas recebem um "token" como 1º argumento (ignorado pelo servidor). Se o servidor responder `SESSION_EXPIRED_MESSAGE`
   (`packages/shared`), o wrapper de `src/api` avisa o `AuthProvider` (`onSessionExpired`), que desloga e volta ao login.
 
@@ -129,7 +130,8 @@ O `viewport` é definido em `apps/web/index.html`.
 
 - Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Projetos lista
-  os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`.
+  os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`; criar e editar projetos
+  é do Administrador do app Projetos.
   `#/o/:orgKey/membros` gerencia quem participa; `#/o/:orgKey/aplicativos` é a loja de apps. Quem só está em uma org (e não é OWNER/ADMIN global) pula direto
   para ela.
 - **Catálogo de apps** em `packages/shared` (`APPS`: id, nome, descrição, categoria (`APP_CATEGORIES`), texto e
@@ -138,8 +140,10 @@ O `viewport` é definido em `apps/web/index.html`.
 - **Loja de aplicativos** (`#/o/:orgKey/aplicativos`, `apps/AppStorePage`): categorias e filtro instalados/não
   instalados na barra lateral (selects no celular), busca, cards com Instalar/Abrir, "Saiba mais" e ⋮ → Desinstalar.
   Todo membro vê a loja; instalar/desinstalar (`setOrgApps`) é de quem gerencia a org. Desinstalar só tira o app
-  do menu: os dados ficam. Telas de app passam pelo `AppGate` (inexistente ou não instalado → aviso). Por
-  enquanto todo membro vê todos os apps instalados.
+  do menu: os dados ficam (e a exceção de papel do app também). Telas de app passam pelo `AppGate` (inexistente ou
+  não instalado → aviso). Todo membro vê todos os apps instalados; o que faz em cada um vem do papel (acima).
+- **Nas regras dos apps abaixo**, "qualquer membro cria/edita" quer dizer **Editor** (o Leitor só vê, salvo ao vivo) e
+  "quem gerencia" quer dizer **Administrador do app**.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia a org. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo
@@ -296,16 +300,31 @@ O `viewport` é definido em `apps/web/index.html`.
   Chave de org é única no Zunogrid; de projeto, única dentro da org. Vínculos usam o `id` (UUID), não a chave.
 - **Quem vê e quem faz** (servidor em `apps/server/src/orgs/access.ts`, relendo o banco a cada chamada):
 
-  | | Vê a org e seus projetos | Cria/edita projetos e membros | Cria/edita orgs |
-  |---|---|---|---|
-  | OWNER/ADMIN global (`usuarios.papel`) | todas | todas | sim |
-  | ADMIN da org (`membros_organizacao.papel`) | a org | a org | não |
-  | membro da org | a org | não | não |
-  | fora da org | não ("não encontrada") | não | não |
+  | | Vê a org | Membros e loja de apps | Nos apps | Cria/edita orgs |
+  |---|---|---|---|---|
+  | OWNER/ADMIN global (`usuarios.papel`) | todas | todas | Administrador em tudo | sim |
+  | Admin da org (`membros_organizacao.papel = ADMIN`) | a org | a org | Administrador em tudo | não |
+  | Editor/Leitor (papel padrão) | a org | não | o padrão, ou a exceção do app | não |
+  | fora da org | não ("não encontrada") | não | não | não |
 
-  O front recebe `Organization.canManage`/`myRole` já calculados; esconde botões, mas quem manda é o servidor.
-  "Não existe" e "não é seu" dão a mesma mensagem (não revela quais orgs/projetos existem).
-- Membro só entra se o e-mail estiver em `usuarios`; usuário desativado aparece como "Inativo" na lista.
+  **Papéis por app** (`AppRole`: `ADMIN`/`EDITOR`/`VIEWER`; no banco `ADMIN`/`EDITOR`/`LEITOR`, vazio = `EDITOR`):
+  o vínculo guarda o papel padrão e as exceções em `apps` (JSON `{"crm":"LEITOR"}`). **Administrador** do app faz o
+  que é de administrador (excluir de outros, configurar, conduzir qualquer sessão); **Editor** cria e edita e exclui
+  o que criou; **Leitor** só vê, mas **participa ao vivo** (joga o Quiz, vota no Poker, escreve/vota/agrupa e cria
+  ações na Retro) sem criar nem conduzir sessão. Direitos de "quem criou" exigem ser pelo menos Editor. No servidor:
+  `requireOrgApp` devolve `appRole`, e cada ação chama `requireAppRole(access, 'EDITOR' | 'ADMIN')`; `canManage` vale
+  só para gerenciar a org (membros, loja, editar a org), nunca dentro dos apps. O front recebe
+  `Organization.appRoles` (e `canManage`/`myRole`) já calculados e esconde botões com `useAppRole(app)`
+  (`orgs/useAppRole.ts`); a ficha do Leitor fica com os campos num `<fieldset disabled className="read-only-set">`.
+  Quem manda é o servidor. "Não existe" e "não é seu" dão a mesma mensagem (não revela quais orgs/projetos existem).
+- **Membros pela org** (`#/o/:orgKey/membros`, quem gerencia a org): adiciona pelo e-mail (e nome, se for novo). E-mail
+  fora do Zunogrid ganha cadastro em `usuarios` (sem papel global) e convite de primeiro acesso por e-mail
+  (`#/esqueci-senha?primeiro-acesso=1&email=…`); quem já existe recebe um aviso; desativado é recusado. Até **20
+  cadastros novos por org por dia**; avisos por destinatário com 30 s de intervalo e 5 por hora (`reinviteOrgMember`
+  usa o mesmo limite). E-mail de `OWNER_EMAILS` continua nascendo OWNER. A org não fica sem Admin (o último não se
+  rebaixa nem sai; global pode), sob a trava `membros.<org>`. Tirar da org só apaga o vínculo; desativar a conta e
+  papel global continuam na tela Usuários. Usuário desativado aparece como "Inativo"; quem não definiu a senha, como
+  "Convite pendente".
 - Logo: o front recorta em quadrado e reduz no canvas (`entities/logo.ts`, WebP → PNG → JPEG, 256→96 px) e o
   servidor aceita só `data:image/(png|webp|jpeg);base64`, até 45 mil caracteres (fica no próprio documento).
 - **Carregamento**: as telas dos apps são carregadas sob demanda (`lazy: page(...)` em `router.tsx`; login, orgs e o
@@ -330,7 +349,7 @@ O `viewport` é definido em `apps/web/index.html`.
   erros em 10 min → 10 min sem login. E-mail inexistente, inativo ou sem senha: mesma resposta e mesmo tempo.
 - **Usuários**: quem pode entrar é a coleção `usuarios` (id = e-mail):
   `nome`, `ativo` (`SIM`/`NAO`), `papel` (`OWNER`, `ADMIN` ou vazio), `senha_definida`, `ultimo_login_em`. Cadastro
-  pela tela Usuários (`users/service.ts`): só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel;
+  pela tela Usuários (`users/service.ts`, só OWNER/ADMIN global) ou por quem gerencia uma org, em Membros (acima): só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel;
   desativar bloqueia a conta no Auth e derruba as sessões. Os e-mails do parâmetro `OWNER_EMAILS` viram OWNER no
   primeiro acesso (o banco começa vazio). O servidor relê o cadastro a cada chamada: desativar ou trocar o papel vale
   na hora.
