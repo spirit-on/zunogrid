@@ -160,19 +160,34 @@ describe('quiz', () => {
     await assert.rejects(() => env.gs.resolveLivePin('123456'), /Muitas tentativas/);
   });
 
-  test('PIN: muitos erros no total apertam o limite por IP, sem bloquear quem tem o PIN', async () => {
+  test('PIN: muitos erros no total apertam o limite por rede e, no fim, pausam o PIN', async () => {
     const { env, tokens, quiz } = await setup();
     const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
     const share = await env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, true);
     const wrong = share.pin === '999999' ? '999998' : '999999';
-    for (let i = 0; i < 300; i++) {
-      env.state.ip = `10.0.${i >> 8}.${i & 255}`;
-      await assert.rejects(() => env.gs.resolveLivePin(wrong), /PIN não encontrado/);
-    }
-    env.state.ip = '10.9.9.9';
+    const fail = async (n, ipOf) => {
+      for (let i = 0; i < n; i++) {
+        env.state.ip = ipOf(i);
+        await assert.rejects(() => env.gs.resolveLivePin(wrong), /PIN não encontrado/);
+      }
+    };
+    await fail(300, (i) => `10.${i >> 8}.${i & 255}.1`);
+    // Modo estrito: 3 por rede /24 (trocar o último número do IP não ajuda); PIN certo passa.
+    env.state.ip = '172.16.5.1';
     assert.equal((await env.gs.resolveLivePin(share.pin)).invite, share.token, 'PIN certo passa');
-    for (let i = 0; i < 2; i++) await assert.rejects(() => env.gs.resolveLivePin(wrong), /PIN não encontrado/);
-    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'só 3 por IP');
+    await fail(2, (i) => `172.16.5.${10 + i}`);
+    env.state.ip = '172.16.5.99';
+    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'só 3 por rede');
+    env.state.ip = '2001:db8:1:2:aaaa::1';
+    await env.gs.resolveLivePin(share.pin);
+    await fail(2, (i) => `2001:db8:1:2::${i + 5}`);
+    env.state.ip = '2001:0db8:0001:0002:ffff::9';
+    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'IPv6 por /64');
+    // Teto: 1000 erros no total pausam o PIN para todos.
+    await fail(1000 - 304, (i) => `11.${i >> 8}.${i & 255}.1`);
+    env.state.ip = '192.168.0.1';
+    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /pausada/);
+    env.state.ip = undefined;
   });
 
   test('editar, ver respostas e excluir; encerrar o tempo; acesso', async () => {

@@ -42,14 +42,31 @@ function handler(kind: LiveKind): LiveKindHandler {
 }
 
 const newInvite = () => (uuid() + uuid()).replace(/-/g, ''); // 64 hex
-const PIN_TRIES_PER_IP = 20;
 /**
- * Erros de PIN de todo mundo em 10 min. Acima disso (muitos IPs chutando), cada IP passa a ter só
- * `PIN_TRIES_UNDER_ATTACK` tentativas: quem tem o PIN certo continua entrando, e chutar fica bem mais lento. Não
- * bloqueia todo mundo (senão qualquer um derrubaria a entrada por PIN de propósito).
+ * Limites do PIN (janelas de 10 min), em degraus:
+ * - normal: 20 tentativas por IP;
+ * - com 300 erros no total (muitos IPs chutando): 3 por **rede** (/24 no IPv4, /64 no IPv6), para não bastar trocar
+ *   de IP dentro da mesma rede; quem tem o PIN certo continua entrando;
+ * - com 1000 erros no total: a busca por PIN para para todos até a janela virar (o link e o QR seguem valendo).
+ *   Chegar aqui exige centenas de redes diferentes, e o teto limita o total de chutes (~72 mil em 12 h, a validade
+ *   do PIN, entre 900 mil números).
  */
-const PIN_FAILURES_GLOBAL = 300;
-const PIN_TRIES_UNDER_ATTACK = 3;
+const PIN_TRIES_PER_IP = 20;
+const PIN_FAILURES_STRICT = 300;
+const PIN_TRIES_PER_NETWORK_STRICT = 3;
+const PIN_FAILURES_STOP = 1000;
+
+/** Rede do IP: /24 no IPv4, /64 no IPv6. */
+export function networkOf(ip: string): string {
+  const v4 = ip.match(/^(?:::ffff:)?(\d+\.\d+\.\d+)\.\d+$/i);
+  if (v4) return v4[1]!;
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail = ''] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
+}
 const JOINS_PER_INVITE_HOUR = 300;
 const JOINS_PER_IP_HOUR = 40;
 
@@ -142,9 +159,14 @@ export async function getLiveInvite(invite: string): Promise<LiveInvite> {
 
 export async function resolveLivePin(pin: string): Promise<{ invite: string }> {
   const busy = 'Muitas tentativas. Espere alguns minutos e tente de novo.';
-  const tries = await withScriptLock(async () => await cacheIncrement(`pin-ip:${callerIp()}`, 600), 'convites');
-  const underAttack = Number(await cacheGet('pin-falhas')) >= PIN_FAILURES_GLOBAL;
-  if (tries > (underAttack ? PIN_TRIES_UNDER_ATTACK : PIN_TRIES_PER_IP)) throw new PublicError(busy);
+  const ip = callerIp();
+  const [byIp, byNetwork] = await withScriptLock(
+    async () => [await cacheIncrement(`pin-ip:${ip}`, 600), await cacheIncrement(`pin-rede:${networkOf(ip)}`, 600)] as const,
+    'convites',
+  );
+  const failures = Number(await cacheGet('pin-falhas'));
+  if (failures >= PIN_FAILURES_STOP) throw new PublicError('A entrada por PIN está pausada por alguns minutos. Peça o link ou o QR a quem conduz.');
+  if (byIp > PIN_TRIES_PER_IP || (failures >= PIN_FAILURES_STRICT && byNetwork > PIN_TRIES_PER_NETWORK_STRICT)) throw new PublicError(busy);
   const row = /^\d{6}$/.test(pin) ? await pinsTable().byDocId(pin) : null;
   const found = row && Date.parse(row.data.expira_em) > Date.now() ? await findByInvite(row.data.convite) : null;
   if (!row || !found) {
