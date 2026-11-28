@@ -37,3 +37,4 @@ export { runCall, setPlatform } from './platform/context';
 export { declaredTables } from './db';
 export { PublicError } from './lib/errors';
 export { composeQuizGame } from '@smarthub/shared'; // testes
+export { identityOf } from './auth/token'; // functions.ts e testes

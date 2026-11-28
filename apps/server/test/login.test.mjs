@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { identityOf } from '../.test-build/server.mjs';
 import { definePassword, setup } from './helpers.mjs';
 
 const ANA = 'ana@exemplo.com';
@@ -145,5 +146,15 @@ describe('login com bloqueio escalonado', () => {
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, ANA);
     assert.match(sent[0].text, /#\/esqueci-senha/);
+  });
+});
+
+describe('quem identifica', () => {
+  test('só token do nosso login (custom) e com e-mail verificado', () => {
+    const base = { email: 'a@x.com', email_verified: true };
+    assert.equal(identityOf({ ...base, firebase: { sign_in_provider: 'password' } }), null, 'login antigo não vale');
+    assert.equal(identityOf({ ...base, firebase: { sign_in_provider: 'custom' } }), 'a@x.com');
+    assert.equal(identityOf({ email: 'a@x.com', firebase: { sign_in_provider: 'custom' } }), null);
+    assert.equal(identityOf(undefined), null);
   });
 });

@@ -4,7 +4,7 @@
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { handlers, PublicError, runCall } from './index';
+import { handlers, identityOf, PublicError, runCall } from './index';
 import { firebasePlatform } from './platform/firebase';
 import type { Platform } from './platform/types';
 
@@ -32,9 +32,9 @@ export const api = onCall(
     const fn = Object.prototype.hasOwnProperty.call(handlers, name) ? (handlers as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name] : undefined;
     if (!fn) throw new HttpsError('not-found', 'Função desconhecida. Recarregue a página.');
     const args = Array.isArray(data?.args) ? data.args : [];
-    // Só e-mail verificado identifica alguém (contas criadas fora do "primeiro acesso" não valem).
+    // Só o nosso login (custom token) com e-mail verificado identifica alguém (ver auth/token.ts).
     const token = request.auth?.token;
-    const email = token?.email && token.email_verified ? token.email : null;
+    const email = identityOf(token);
     try {
       const authTime = typeof token?.auth_time === 'number' ? token.auth_time : undefined;
       // IP de quem chamou: o último do X-Forwarded-For, acrescentado pelo balanceador do Google (os anteriores vêm do
