@@ -4,7 +4,7 @@
  * Embrulha a Cloud Function `api` (Firebase) em Promises tipadas a partir de ServerApi (packages/shared). No
  * `pnpm dev` usa os mocks (src/api/mock.ts); com VITE_FIREBASE=1 o dev fala com o Firebase de verdade.
  */
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import { signInWithCustomToken, signOut, onAuthStateChanged } from 'firebase/auth';
 import {
   SESSION_EXPIRED_MESSAGE,
   type AuthSession,
@@ -94,11 +94,15 @@ function authError(error: unknown): Error {
 
 const NO_ACCESS = 'Este e-mail não tem acesso ao Zunogrid. Fale com quem administra o sistema.';
 
-/** Login (e-mail e senha) no Firebase Auth; depois, a sessão do Zunogrid (cadastro ativo). */
+/**
+ * Login: o servidor confere e-mail e senha (com bloqueio escalonado) e devolve um token; com ele, o Firebase Auth
+ * guarda a sessão. Depois, a sessão do Zunogrid (cadastro ativo).
+ */
 async function loginWithPassword(input: PasswordLoginInput): Promise<AuthSession> {
   if (useMocks) return mockCall(() => mockServer.loginWithPassword(input));
+  const { customToken } = await call('signInWithPassword', input);
   try {
-    await signInWithEmailAndPassword(firebaseAuth(), input.email, input.password);
+    await signInWithCustomToken(firebaseAuth(), customToken);
   } catch (error) {
     throw authError(error);
   }

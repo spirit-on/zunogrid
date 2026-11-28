@@ -110,14 +110,17 @@ O `viewport` é definido em `apps/web/index.html`.
   (`#/login`, `#/organizacoes`, `#/o/ACME/projetos/SHV`), herança do Apps Script mantida para os links já enviados.
 - **Rota padrão é `#/login`.** `GuestOnly` manda quem já está logado para `#/organizacoes`; `RequireAuth` manda anônimos
   para `#/login`.
-- Telas de auth (`apps/web/src/pages/auth/`): login (só e-mail e senha, no **Firebase Auth**, pelo navegador:
-  `auth.loginWithPassword`; o login com Google foi retirado de propósito), `esqueci-senha` (pede código de 6 dígitos
-  por e-mail) e `redefinir-senha` (código + nova senha; o servidor confere o código e grava a senha no Firebase Auth).
+- Telas de auth (`apps/web/src/pages/auth/`): login (só e-mail e senha, **conferidos pelo servidor**:
+  `auth.loginWithPassword` chama `signInWithPassword`, que devolve um custom token, e entra no Firebase Auth com
+  `signInWithCustomToken`; o login com Google foi retirado de propósito; aviso fixo da mudança até
+  `LOGIN_NOTICE_UNTIL`), `esqueci-senha` (pede código de 6 dígitos por e-mail) e `redefinir-senha` (código + nova
+  senha; o servidor confere o código e grava a senha).
   Não há cadastro aberto: usuários são cadastrados na tela **Usuários** (`#/usuarios`, OWNER/ADMIN global, pelo menu
   do avatar) e o **primeiro acesso** usa o mesmo fluxo de redefinição (`?primeiro-acesso=1`), que cria a conta no Auth.
 - Sessão: o Firebase Auth guarda o login no navegador; ao abrir, `auth.restoreSession` espera o Auth e chama
   `getSession` (cadastro ativo em `usuarios`). Sem cadastro ativo, desloga.
-- Mock do dev (`src/api/mock.ts`): senha `senha1234` para qualquer e-mail, código `123456`.
+- Mock do dev (`src/api/mock.ts`): senha `senha1234` para qualquer e-mail, código `123456`; a mesma escala de
+  bloqueio do servidor (`api/mock-login.ts`).
   Papel pelo e-mail: contém `membro` → MEMBER, contém `admin` → ADMIN, senão OWNER.
 - Funções protegidas recebem um "token" como 1º argumento (ignorado pelo servidor). Se o servidor responder `SESSION_EXPIRED_MESSAGE`
   (`packages/shared`), o wrapper de `src/api` avisa o `AuthProvider` (`onSessionExpired`), que desloga e volta ao login.
@@ -316,7 +319,16 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ### Backend (`apps/server`)
 
-- **Login e usuários**: Firebase Auth (e-mail e senha). Quem pode entrar é a coleção `usuarios` (id = e-mail):
+- **Login** (`auth/login.ts`): a senha é **nossa**, em scrypt na coleção `credenciais` (id = e-mail; separada de
+  `usuarios`), e o provedor "E-mail/senha" do Firebase Auth fica **desligado** no console; o Firebase só guarda a
+  sessão (custom token, assinado pelo IAM: a conta de serviço da Function tem o papel "Service Account Token Creator"
+  sobre ela mesma). `signInWithPassword` (pública) reserva a tentativa antes de conferir (rajada em paralelo não
+  confere mais senhas) e aplica o **bloqueio escalonado** por e-mail (`bloqueios_login`, exista a conta ou não): 5º
+  erro seguido → 1 min; cada erro depois que um bloqueio vence → 3, 6, 9, 12 min; o seguinte → **total** (e-mail
+  avisando). Durante o bloqueio a senha nem é conferida. Zera com login certo, redefinição de senha, **Destravar**
+  (Usuários, `unlockUser`) ou 24 h sem erro (as 24 h não tiram o total). Por rede (/24, /48 no IPv6; `lib/ip`): 30
+  erros em 10 min → 10 min sem login. E-mail inexistente, inativo ou sem senha: mesma resposta e mesmo tempo.
+- **Usuários**: quem pode entrar é a coleção `usuarios` (id = e-mail):
   `nome`, `ativo` (`SIM`/`NAO`), `papel` (`OWNER`, `ADMIN` ou vazio), `senha_definida`, `ultimo_login_em`. Cadastro
   pela tela Usuários (`users/service.ts`): só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel;
   desativar bloqueia a conta no Auth e derruba as sessões. Os e-mails do parâmetro `OWNER_EMAILS` viram OWNER no
@@ -324,13 +336,13 @@ O `viewport` é definido em `apps/web/index.html`.
   na hora.
 - **Primeiro acesso / esqueci a senha** (`auth/password-reset.ts`): código de 6 dígitos por e-mail (HMAC em
   `codigos_redefinicao`, nunca o código; vale 15 min, máx. 5 tentativas, uso único; segredo em `_config/auth`). O
-  servidor cria a conta no Auth se faltar, grava a senha, marca o e-mail como verificado e derruba as outras sessões
+  servidor cria a conta no Auth se faltar, grava a senha em `credenciais` (no Auth fica uma aleatória), marca o
+  e-mail como verificado, zera o bloqueio de login e derruba as outras sessões
   (revoga no Auth e grava `sessoes_validas_apos`: login com `auth_time` anterior deixa de valer na hora, sem esperar
   o token de 1 h vencer).
   `requestPasswordReset` nunca revela se o e-mail existe; reenvio com intervalo de 30 s e no máximo 5 e-mails/hora.
-  Excesso de senhas erradas: proteção do próprio Firebase Auth.
-- **Só e-mail verificado identifica alguém** (`functions.ts`), então uma conta criada fora do primeiro acesso não
-  vale. Mesmo assim, deixe o cadastro pelo navegador desligado no console (Authentication → Configurações).
+- **Só o nosso login identifica alguém** (`auth/token.ts`, `identityOf`: e-mail verificado **e**
+  `sign_in_provider: 'custom'`), então uma conta ou sessão criada direto no Firebase não vale. Mesmo assim, deixe o cadastro pelo navegador desligado no console (Authentication → Configurações).
 - **Banco** (`db/table.ts`): cada antiga aba virou uma coleção, com documentos de campos de texto. `defineTable`
   declara (id do documento = campo `id`, ou `idOf`, ou UUID); `orgRepository` dá o CRUD por `org_id` (consulta
   indexada). Membros: id `<org>_<email>`. Leituras (inclusive por id) ficam em cache durante a chamada; gravar limpa o

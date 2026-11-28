@@ -6,6 +6,10 @@ import { auth, errorMessage } from '../../api';
 import { useAuth } from '../../auth/useAuth';
 import { normalizeEmail, validateEmail } from './validation';
 
+/** Aviso da mudança do login (senhas passaram a ser guardadas pelo Zunogrid; todos redefinem). Some sozinho. */
+const LOGIN_NOTICE_UNTIL = '2027-01-15';
+const showLoginNotice = () => new Date().toISOString().slice(0, 10) < LOGIN_NOTICE_UNTIL;
+
 export function LoginPage() {
   const { signIn, bootError, clearBootError } = useAuth();
   const navigate = useNavigate();
@@ -56,6 +60,11 @@ export function LoginPage() {
 
       <form onSubmit={handleSubmit} noValidate>
         <Stack gap="md">
+          {showLoginNotice() && (
+            <Alert color="brand" variant="light">
+              Mudamos o login. Se é seu primeiro acesso depois da atualização, use "Esqueci a senha".
+            </Alert>
+          )}
           {error && (
             <Alert color="red" variant="light" role="alert">
               {error}
