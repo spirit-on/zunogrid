@@ -16,8 +16,13 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async all(name) {
       return [...coll(name)].map(([id, data]) => copy(id, data));
     },
-    async where(name, field, value) {
-      return [...coll(name)].filter(([, d]) => d[field] === value).map(([id, data]) => copy(id, data));
+    async where(name, filters) {
+      const entries = Object.entries(filters);
+      return [...coll(name)].filter(([, d]) => entries.every(([field, value]) => d[field] === value)).map(([id, data]) => copy(id, data));
+    },
+    async count(name, filters) {
+      const entries = Object.entries(filters);
+      return [...coll(name)].filter(([, d]) => entries.every(([field, value]) => d[field] === value)).length;
     },
     async get(name, id) {
       const d = coll(name).get(id);

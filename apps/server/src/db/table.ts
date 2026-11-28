@@ -6,7 +6,8 @@ import { clearCache, context, platform } from '../platform/context';
  * das antigas abas da planilha). Só `db/` usa isto.
  *
  * - O id do documento é o campo `id` (quando a tabela tem) ou `idOf(data)` (quando declarado) ou um UUID.
- * - Leituras ficam em cache durante a chamada (ver platform/context); gravar numa coleção limpa o cache dela.
+ * - Leituras (inclusive por id) ficam em cache durante a chamada (ver platform/context); gravar numa coleção limpa o
+ *   cache dela.
  */
 export interface TableRow<C extends string> {
   /** Id do documento. */
@@ -18,6 +19,10 @@ export interface Table<C extends string> {
   all(): Promise<TableRow<C>[]>;
   /** Igualdade num campo (consulta no Firestore; não lê a coleção inteira). */
   where(field: C, value: string): Promise<TableRow<C>[]>;
+  /** Quantos registros têm estes campos (sem ler os registros). */
+  count(filters: Partial<Record<C, string>>): Promise<number>;
+  /** Igualdade em vários campos ao mesmo tempo (o Firestore só devolve o que bate em todos). */
+  whereAll(filters: Partial<Record<C, string>>): Promise<TableRow<C>[]>;
   find(predicate: (row: Record<C, string>) => boolean): Promise<TableRow<C> | null>;
   byDocId(id: string): Promise<TableRow<C> | null>;
   insert(data: Partial<Record<C, string>>): Promise<TableRow<C>>;
@@ -48,12 +53,22 @@ function openTable<C extends string>(name: string, columns: readonly C[], idOf?:
   const all = () => cached(name, () => store().all(name));
   return {
     all,
-    where: (field, value) => cached(`${name}|${field}=${value}`, () => store().where(name, field, value)),
+    where: (field, value) => cached(`${name}|${field}=${value}`, () => store().where(name, { [field]: value })),
+    count: (filters) => store().count(name, filters as Record<string, string>),
+    whereAll: (filters) => {
+      const clean = Object.fromEntries(Object.entries(filters).sort(([a], [b]) => a.localeCompare(b))) as Record<string, string>;
+      const key = Object.entries(clean).map(([f, v]) => `${f}=${v}`).join('&');
+      return cached(`${name}|${key}`, () => store().where(name, clean));
+    },
     find: async (predicate) => (await all()).find((row) => predicate(row.data)) ?? null,
     async byDocId(id) {
       if (!id || id.includes('/')) return null;
-      const doc = await store().get(name, id);
-      return doc ? toRow(doc) : null;
+      // Mesmo cache da chamada (a sessão, o acesso e o serviço costumam reler o mesmo documento).
+      const [doc] = await cached(`${name}|#${id}`, async () => {
+        const found = await store().get(name, id);
+        return found ? [found] : [];
+      });
+      return doc ?? null;
     },
     async insert(data) {
       const record = normalize(data);

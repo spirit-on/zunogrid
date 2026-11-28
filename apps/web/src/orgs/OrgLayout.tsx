@@ -45,7 +45,7 @@ export function OrgLayout() {
 
 function OrgScope({ org, hasOrgSwitch }: { org: Organization; hasOrgSwitch: boolean }) {
   const { token } = useSession();
-  const projects = useList(() => api.listProjects(token, org.id), [token, org.id]);
+  const projects = useList(() => api.listProjects(token, org.id), [token, org.id], `projects.${org.id}`);
   return (
     <OrgContext.Provider value={{ org, projects, hasOrgSwitch }}>
       <Outlet />

@@ -1,32 +1,7 @@
+import type { ComponentType } from 'react';
 import { createHashRouter, Navigate, Outlet, useParams } from 'react-router';
 import { readPublicFormBoot } from './api';
-import { AppStorePage } from './apps/AppStorePage';
-import { ComingSoonPage } from './apps/ComingSoonPage';
-import { ContactFormPage } from './apps/contacts/ContactFormPage';
-import { CrmBoardPage } from './apps/crm/CrmBoardPage';
-import { CrmLayout } from './apps/crm/CrmLayout';
-import { CrmTasksPage } from './apps/crm/CrmTasksPage';
-import { FormEditorPage } from './apps/forms/FormEditorPage';
-import { FormsLayout } from './apps/forms/FormsLayout';
-import { FormsListPage } from './apps/forms/FormsListPage';
-import { DealPage } from './apps/crm/DealPage';
-import { ContactsLayout } from './apps/contacts/ContactsLayout';
-import { ContactsListPage } from './apps/contacts/ContactsListPage';
 import { OrgHomePage } from './apps/OrgHomePage';
-import { RetroBoardPage } from './apps/retro/RetroBoardPage';
-import { RetroLayout } from './apps/retro/RetroLayout';
-import { QuizEditorPage } from './apps/quiz/QuizEditorPage';
-import { QuizGamePage } from './apps/quiz/QuizGamePage';
-import { QuizLayout } from './apps/quiz/QuizLayout';
-import { QuizListPage } from './apps/quiz/QuizListPage';
-import { PokerLayout } from './apps/poker/PokerLayout';
-import { PokerListPage } from './apps/poker/PokerListPage';
-import { PokerRoomPage } from './apps/poker/PokerRoomPage';
-import { RetroActionsPage } from './apps/retro/RetroActionsPage';
-import { RetroListPage } from './apps/retro/RetroListPage';
-import { WheelLayout } from './apps/wheel/WheelLayout';
-import { WheelListPage } from './apps/wheel/WheelListPage';
-import { WheelPage } from './apps/wheel/WheelPage';
 import { GuestOnly, RequireAuth } from './auth/guards';
 import { OrganizationsProvider } from './orgs/OrganizationsProvider';
 import { OrgLayout } from './orgs/OrgLayout';
@@ -34,12 +9,7 @@ import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
-import { OrgMembersPage } from './pages/org/OrgMembersPage';
-import { OrgProjectsPage } from './pages/org/OrgProjectsPage';
 import { OrganizationsPage } from './pages/orgs/OrganizationsPage';
-import { UsersPage } from './pages/users/UsersPage';
-import { ProjectShell } from './pages/project/ProjectShell';
-import { PublicFormPage } from './pages/public/PublicFormPage';
 
 /*
  * Hash router: a navegação fica no fragmento (#/...). Vem da época do Apps Script (iframe de URL fixa) e continua
@@ -53,10 +23,18 @@ import { PublicFormPage } from './pages/public/PublicFormPage';
 const publicFormToken = readPublicFormBoot();
 if (publicFormToken) window.location.hash = `#/formulario/${publicFormToken}`;
 
+/**
+ * Telas carregadas sob demanda: cada app vira um arquivo próprio, baixado só quando aberto (o login e a lista de
+ * organizações não esperam o código do CRM, dos Formulários etc.). O Vite já pré-carrega os arquivos que um pedaço usa.
+ */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return async () => ({ Component: (await load())[name] });
+}
+
 export const router = createHashRouter([
   { index: true, element: <Navigate to="/login" replace /> },
   // Fora dos guardas: o cliente não tem conta.
-  { path: 'formulario/:token', element: <PublicFormPage /> },
+  { path: 'formulario/:token', lazy: page(() => import('./pages/public/PublicFormPage'), 'PublicFormPage') },
   {
     element: <GuestOnly />,
     children: [
@@ -81,79 +59,79 @@ export const router = createHashRouter([
         ),
         children: [
           { path: 'organizacoes', element: <OrganizationsPage /> },
-          { path: 'usuarios', element: <UsersPage /> },
+          { path: 'usuarios', lazy: page(() => import('./pages/users/UsersPage'), 'UsersPage') },
           {
             path: 'o/:orgKey',
             element: <OrgLayout />,
             children: [
               { index: true, element: <OrgHomePage /> },
-              { path: 'membros', element: <OrgMembersPage /> },
-              { path: 'aplicativos', element: <AppStorePage /> },
-              { path: 'projetos', element: <OrgProjectsPage /> },
-              { path: 'projetos/:projectKey', element: <ProjectShell /> },
+              { path: 'membros', lazy: page(() => import('./pages/org/OrgMembersPage'), 'OrgMembersPage') },
+              { path: 'aplicativos', lazy: page(() => import('./apps/AppStorePage'), 'AppStorePage') },
+              { path: 'projetos', lazy: page(() => import('./pages/org/OrgProjectsPage'), 'OrgProjectsPage') },
+              { path: 'projetos/:projectKey', lazy: page(() => import('./pages/project/ProjectShell'), 'ProjectShell') },
               { path: 'p/:projectKey', element: <OldProjectRoute /> },
               {
                 path: 'crm',
-                element: <CrmLayout />,
+                lazy: page(() => import('./apps/crm/CrmLayout'), 'CrmLayout'),
                 children: [
-                  { index: true, element: <CrmBoardPage /> },
-                  { path: 'tarefas', element: <CrmTasksPage /> },
-                  { path: ':dealId', element: <DealPage /> },
+                  { index: true, lazy: page(() => import('./apps/crm/CrmBoardPage'), 'CrmBoardPage') },
+                  { path: 'tarefas', lazy: page(() => import('./apps/crm/CrmTasksPage'), 'CrmTasksPage') },
+                  { path: ':dealId', lazy: page(() => import('./apps/crm/DealPage'), 'DealPage') },
                 ],
               },
               {
                 path: 'formularios',
-                element: <FormsLayout />,
+                lazy: page(() => import('./apps/forms/FormsLayout'), 'FormsLayout'),
                 children: [
-                  { index: true, element: <FormsListPage /> },
-                  { path: ':formId', element: <FormEditorPage /> },
+                  { index: true, lazy: page(() => import('./apps/forms/FormsListPage'), 'FormsListPage') },
+                  { path: ':formId', lazy: page(() => import('./apps/forms/FormEditorPage'), 'FormEditorPage') },
                 ],
               },
               {
                 path: 'contatos',
-                element: <ContactsLayout />,
+                lazy: page(() => import('./apps/contacts/ContactsLayout'), 'ContactsLayout'),
                 children: [
-                  { index: true, element: <ContactsListPage /> },
-                  { path: ':contactId', element: <ContactFormPage /> },
+                  { index: true, lazy: page(() => import('./apps/contacts/ContactsListPage'), 'ContactsListPage') },
+                  { path: ':contactId', lazy: page(() => import('./apps/contacts/ContactFormPage'), 'ContactFormPage') },
                 ],
               },
               {
                 path: 'roleta',
-                element: <WheelLayout />,
+                lazy: page(() => import('./apps/wheel/WheelLayout'), 'WheelLayout'),
                 children: [
-                  { index: true, element: <WheelListPage /> },
-                  { path: ':wheelId', element: <WheelPage /> },
+                  { index: true, lazy: page(() => import('./apps/wheel/WheelListPage'), 'WheelListPage') },
+                  { path: ':wheelId', lazy: page(() => import('./apps/wheel/WheelPage'), 'WheelPage') },
                 ],
               },
               {
                 path: 'retro',
-                element: <RetroLayout />,
+                lazy: page(() => import('./apps/retro/RetroLayout'), 'RetroLayout'),
                 children: [
-                  { index: true, element: <RetroListPage /> },
-                  { path: 'acoes', element: <RetroActionsPage /> },
-                  { path: ':retroId', element: <RetroBoardPage /> },
+                  { index: true, lazy: page(() => import('./apps/retro/RetroListPage'), 'RetroListPage') },
+                  { path: 'acoes', lazy: page(() => import('./apps/retro/RetroActionsPage'), 'RetroActionsPage') },
+                  { path: ':retroId', lazy: page(() => import('./apps/retro/RetroBoardPage'), 'RetroBoardPage') },
                 ],
               },
               {
                 path: 'poker',
-                element: <PokerLayout />,
+                lazy: page(() => import('./apps/poker/PokerLayout'), 'PokerLayout'),
                 children: [
-                  { index: true, element: <PokerListPage /> },
-                  { path: ':roomId', element: <PokerRoomPage /> },
+                  { index: true, lazy: page(() => import('./apps/poker/PokerListPage'), 'PokerListPage') },
+                  { path: ':roomId', lazy: page(() => import('./apps/poker/PokerRoomPage'), 'PokerRoomPage') },
                 ],
               },
               {
                 path: 'quiz',
-                element: <QuizLayout />,
+                lazy: page(() => import('./apps/quiz/QuizLayout'), 'QuizLayout'),
                 children: [
-                  { index: true, element: <QuizListPage /> },
-                  { path: 'novo', element: <QuizEditorPage /> },
-                  { path: 'partida/:gameId', element: <QuizGamePage /> },
-                  { path: ':quizId/editar', element: <QuizEditorPage /> },
+                  { index: true, lazy: page(() => import('./apps/quiz/QuizListPage'), 'QuizListPage') },
+                  { path: 'novo', lazy: page(() => import('./apps/quiz/QuizEditorPage'), 'QuizEditorPage') },
+                  { path: 'partida/:gameId', lazy: page(() => import('./apps/quiz/QuizGamePage'), 'QuizGamePage') },
+                  { path: ':quizId/editar', lazy: page(() => import('./apps/quiz/QuizEditorPage'), 'QuizEditorPage') },
                 ],
               },
               // Apps ainda sem tela própria (o AppGate recusa ids fora do catálogo).
-              { path: ':appId', element: <ComingSoonPage /> },
+              { path: ':appId', lazy: page(() => import('./apps/ComingSoonPage'), 'ComingSoonPage') },
             ],
           },
         ],

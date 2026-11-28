@@ -7,7 +7,6 @@
  */
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { browserLocalPersistence, getAuth, initializeAuth, type Auth } from 'firebase/auth';
-import { doc, getFirestore, onSnapshot, type Firestore } from 'firebase/firestore';
 import { getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 
 const config = {
@@ -24,7 +23,8 @@ export const REGION = 'southamerica-east1';
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let functions: Functions | null = null;
-let firestore: Firestore | null = null;
+// O SDK do Firestore é o maior pedaço do Firebase e só as telas ao vivo usam: carrega na primeira escuta.
+let firestore: Promise<{ db: import('firebase/firestore').Firestore; sdk: typeof import('firebase/firestore') }> | null = null;
 
 function firebaseApp(): FirebaseApp {
   return (app ??= initializeApp(config));
@@ -50,10 +50,25 @@ export async function callFunction(name: string, args: unknown[]): Promise<unkno
 
 /** Escuta um documento "ao vivo" (live/{key}); devolve a função que para de escutar. */
 export function watchLive(key: string, onChange: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
-  firestore ??= getFirestore(firebaseApp());
-  return onSnapshot(
-    doc(firestore, 'live', key),
-    (snap) => onChange(snap.exists() ? (snap.data() as Record<string, unknown>) : null),
-    () => onError(),
+  firestore ??= import('firebase/firestore').then((sdk) => ({ sdk, db: sdk.getFirestore(firebaseApp()) }));
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  firestore.then(
+    ({ sdk, db }) => {
+      if (stopped) return;
+      stop = sdk.onSnapshot(
+        sdk.doc(db, 'live', key),
+        (snap) => onChange(snap.exists() ? (snap.data() as Record<string, unknown>) : null),
+        () => onError(),
+      );
+    },
+    () => {
+      firestore = null; // tenta de novo na próxima escuta
+      if (!stopped) onError();
+    },
   );
+  return () => {
+    stopped = true;
+    stop?.();
+  };
 }

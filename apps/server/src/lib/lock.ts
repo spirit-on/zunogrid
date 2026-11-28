@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { clearCache, platform } from '../platform/context';
+import { clearCache, lockScope, platform } from '../platform/context';
 import { PublicError } from './errors';
 
 const TTL_MS = 30_000;
@@ -7,10 +7,16 @@ const WAIT_MS = 20_000;
 
 /**
  * Executa fn com uma trava (aluguel num documento, adquirido por transação): gravações concorrentes não se apagam.
- * Dentro da trava, as leituras são frescas (o cache da chamada é limpo). `key` separa travas independentes; o
- * padrão é uma trava só (como o LockService do Apps Script).
+ * Dentro da trava, as leituras são frescas (o cache da chamada é limpo). `key` separa travas independentes.
+ *
+ * Sem `key`, a trava é a da organização da chamada (`org.<id>`, marcada ao conferir o acesso: orgs/access e o
+ * formulário público), já que os dados de uma org não se misturam com os de outra. Sem org conhecida (ou com mais de
+ * uma), é a global. Por isso a trava padrão só serve para dados *da* org; o que é de todas (usuários, chaves de
+ * organização) usa uma chave explícita.
  */
-export async function withScriptLock<T>(fn: () => Promise<T> | T, key = 'global'): Promise<T> {
+export async function withScriptLock<T>(fn: () => Promise<T> | T, key?: string): Promise<T> {
+  const scope = lockScope();
+  key ??= scope ? `org.${scope}` : 'global';
   const { store } = platform();
   const holder = randomUUID();
   const deadline = Date.now() + WAIT_MS;

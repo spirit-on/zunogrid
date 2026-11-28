@@ -37,8 +37,8 @@ export function ContactsLayout() {
 function ContactsData() {
   const { token } = useSession();
   const { org } = useOrg();
-  const contacts = useList(() => api.listContacts(token, org.id), [token, org.id]);
-  const tags = useList(() => api.listContactTags(token, org.id), [token, org.id]);
+  const contacts = useList(() => api.listContacts(token, org.id), [token, org.id], `contacts.${org.id}`);
+  const tags = useList(() => api.listContactTags(token, org.id), [token, org.id], `contactTags.${org.id}`);
   return (
     <ContactsContext.Provider value={{ contacts, tags }}>
       <Outlet />

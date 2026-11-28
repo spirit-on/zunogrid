@@ -41,7 +41,7 @@ const deckOf = (row: PokerRoomRow): PokerDeckId => (POKER_DECKS.some((d) => d.id
 const cardsOf = (row: PokerRoomRow) => parseJson<string[]>(row.data.cartas, []);
 const votesOf = (item: PokerItemRow) => parseJson<Record<string, string>>(item.data.votos, {});
 const itemsOf = async (row: PokerRoomRow) =>
-  (await pokerItems.list(row.data.org_id, (i) => i.sala_id === row.data.id)).sort((a, b) => Number(a.data.ordem) - Number(b.data.ordem) || a.data.criado_em.localeCompare(b.data.criado_em));
+  (await pokerItems.listWhere(row.data.org_id, { sala_id: row.data.id })).sort((a, b) => Number(a.data.ordem) - Number(b.data.ordem) || a.data.criado_em.localeCompare(b.data.criado_em));
 
 /** Cartas que valem para o baralho escolhido (no "livre", as que a pessoa mandou). */
 const deckCards = (input: PokerRoomInput) => (input.deck === 'livre' ? input.cards : POKER_DECKS.find((d) => d.id === input.deck)!.cards);

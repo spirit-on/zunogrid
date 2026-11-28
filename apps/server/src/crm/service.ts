@@ -187,15 +187,17 @@ interface Lookups {
 }
 
 async function lookups(orgId: string): Promise<Lookups> {
+  // Leituras independentes vão juntas (cada ida ao Firestore custa dezenas de ms).
+  const [taskRows, stageRows, contactRows] = await Promise.all([crmTasks.list(orgId), ensureStages(orgId), listContactRows(orgId)]);
   const tasks = new Map<string, CrmTaskRow[]>();
-  for (const row of (await crmTasks.list(orgId))) {
+  for (const row of taskRows) {
     const list = tasks.get(row.data.oportunidade_id);
     if (list) list.push(row);
     else tasks.set(row.data.oportunidade_id, [row]);
   }
   return {
-    stages: new Map((await ensureStages(orgId)).map((s) => [s.id, s] as const)),
-    contacts: new Map((await listContactRows(orgId)).map((c) => [c.data.id, c.data.nome] as const)),
+    stages: new Map(stageRows.map((s) => [s.id, s] as const)),
+    contacts: new Map(contactRows.map((c) => [c.data.id, c.data.nome] as const)),
     tasks,
   };
 }
@@ -239,8 +241,8 @@ function toSummary(row: CrmDealRow, { stages, contacts, tasks }: Lookups): DealS
 
 
 async function people(orgId: string, extra: string[] = []): Promise<CrmPerson[]> {
-  const names = await userNames();
-  const emails = new Set([...(await listOrgMembers(orgId)).map((m) => m.data.email.toLowerCase()), ...extra]);
+  const [names, members] = await Promise.all([userNames(), listOrgMembers(orgId)]);
+  const emails = new Set([...members.map((m) => m.data.email.toLowerCase()), ...extra]);
   return [...emails]
     .map((email) => ({ email, name: names.get(email) || email.split('@')[0]! }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -255,13 +257,12 @@ const distinct = (values: string[]) =>
 
 export async function getCrmBoard(session: AuthSession, orgId: string): Promise<CrmBoard> {
   await requireOrgApp(session, orgId, APP);
-  const look = await lookups(orgId);
-  const rows = await crmDeals.list(orgId);
+  const [look, rows, tagRows] = await Promise.all([lookups(orgId), crmDeals.list(orgId), crmTags.list(orgId)]);
   const deals = rows.map((row) => toSummary(row, look)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return {
     stages: [...look.stages.values()],
     deals,
-    tags: (await crmTags.list(orgId))
+    tags: tagRows
       .filter((t) => t.data.nome)
       .map(toTag)
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
@@ -307,7 +308,7 @@ async function toDeal(row: CrmDealRow, look: Lookups): Promise<Deal> {
     source: d.origem,
     referredById: d.indicado_por && look.contacts.has(d.indicado_por) ? d.indicado_por : null,
     referredByName: (d.indicado_por && look.contacts.get(d.indicado_por)) || null,
-    history: (await crmHistory.list(d.org_id, (h) => h.oportunidade_id === d.id))
+    history: (await crmHistory.listWhere(d.org_id, { oportunidade_id: d.id }))
       .map((h) => toHistory(h, names))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     attachments: await listAttachmentInfos(d.org_id, APP, d.id),
@@ -513,7 +514,7 @@ export async function moveDeal(session: AuthSession, id: string, input: DealMove
  */
 async function applyStageTasks(orgId: string, dealId: string, stage: CrmStage, owners: string[], session: AuthSession): Promise<void> {
   if (!stage.tasks.length || stage.kind === 'WON' || stage.kind === 'LOST') return;
-  const open = await crmTasks.list(orgId, (t) => t.oportunidade_id === dealId && t.etapa_id === stage.id && !t.feita_em);
+  const open = (await crmTasks.listWhere(orgId, { oportunidade_id: dealId, etapa_id: stage.id })).filter((t) => !t.data.feita_em);
   const already = new Set(open.map((t) => t.data.titulo.toLowerCase()));
   const today = todayInBrazil();
   const at = now();
@@ -541,8 +542,8 @@ export async function deleteDeal(session: AuthSession, id: string): Promise<void
   if (!access.canManage) throw new PublicError('Só quem gerencia a organização pode excluir oportunidades.');
   const orgId = row.data.org_id;
   await withScriptLock(async () => {
-    await crmHistory.remove(await crmHistory.list(orgId, (h) => h.oportunidade_id === id));
-    await crmTasks.remove(await crmTasks.list(orgId, (t) => t.oportunidade_id === id));
+    await crmHistory.remove(await crmHistory.listWhere(orgId, { oportunidade_id: id }));
+    await crmTasks.remove(await crmTasks.listWhere(orgId, { oportunidade_id: id }));
     await removeDealForms(orgId, id);
     await removeAllAttachments(orgId, APP, id);
     const again = await crmDeals.byId(id);
@@ -629,7 +630,7 @@ export async function addDealTask(session: AuthSession, dealId: string, input: D
   const { row } = await requireDeal(session, dealId);
   const orgId = row.data.org_id;
   return withScriptLock(async () => {
-    if ((await crmTasks.list(orgId, (t) => t.oportunidade_id === dealId)).length >= CRM_LIMITS.dealTasks) {
+    if ((await crmTasks.listWhere(orgId, { oportunidade_id: dealId })).length >= CRM_LIMITS.dealTasks) {
       throw new PublicError(`No máximo ${CRM_LIMITS.dealTasks} tarefas por oportunidade.`);
     }
     await crmTasks.insert({

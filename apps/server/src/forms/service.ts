@@ -43,6 +43,7 @@ import { cacheIncrement } from '../lib/cache';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
+import { setLockScope } from '../platform/context';
 import { appUrl, emailHtml, sendEmail } from '../mail';
 import { requireOrgAccess, type OrgAccess } from '../orgs/access';
 
@@ -91,10 +92,10 @@ function toForm(row: FormRow, access: OrgAccess & { email: string }, names: Map<
 
 const themeOf = (json: string): FormTheme => ({ ...DEFAULT_FORM_THEME, ...parseJson<Partial<FormTheme>>(json, {}) });
 
-async function responseCounts(orgId: string): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
-  for (const r of (await formResponses.list(orgId))) counts.set(r.data.formulario_id, (counts.get(r.data.formulario_id) ?? 0) + 1);
-  return counts;
+/** Respostas por formulário: uma contagem no Firestore por formulário, em paralelo (não lê as respostas). */
+async function responseCounts(orgId: string, formIds: string[]): Promise<Map<string, number>> {
+  const counts = await Promise.all(formIds.map((id) => formResponses.countWhere(orgId, { formulario_id: id })));
+  return new Map(formIds.map((id, i) => [id, counts[i]!] as const));
 }
 
 const formRows = async (orgId: string) => (await forms.list(orgId)).sort((a, b) => a.data.nome.localeCompare(b.data.nome, 'pt-BR'));
@@ -117,7 +118,8 @@ async function requireForm(session: AuthSession, id: string): Promise<{ row: For
 }
 
 async function formFor(session: AuthSession, row: FormRow): Promise<FormTemplate> {
-  return toForm(row, await orgAccess(session, row.data.org_id), await userNames(), await responseCounts(row.data.org_id));
+  const [access, names, counts] = await Promise.all([orgAccess(session, row.data.org_id), userNames(), responseCounts(row.data.org_id, [row.data.id])]);
+  return toForm(row, access, names, counts);
 }
 
 export async function listFormTemplates(session: AuthSession, orgId: string): Promise<FormTemplate[]> {
@@ -148,8 +150,7 @@ export async function listFormTemplates(session: AuthSession, orgId: string): Pr
       return await formRows(orgId);
     });
   }
-  const names = await userNames();
-  const counts = await responseCounts(orgId);
+  const [names, counts] = await Promise.all([userNames(), responseCounts(orgId, rows.map((r) => r.data.id))]);
   return rows.map((row) => toForm(row, access, names, counts));
 }
 
@@ -195,7 +196,7 @@ export async function deleteFormTemplate(session: AuthSession, id: string): Prom
   await withScriptLock(async () => {
     const again = await forms.byId(id);
     if (!again) return;
-    await formResponses.remove(await formResponses.list(orgId, (r) => r.formulario_id === id));
+    await formResponses.remove(await formResponses.listWhere(orgId, { formulario_id: id }));
     await removeAllAttachments(orgId, FORMS_OWNER, id);
     await forms.remove([again]);
   });
@@ -218,7 +219,7 @@ export async function listFormResponses(session: AuthSession, id: string): Promi
   const { row } = await requireForm(session, id);
   const orgId = row.data.org_id;
   const deals = new Map((await crmDeals.list(orgId)).map((d) => [d.data.id, d.data.titulo] as const));
-  return (await formResponses.list(orgId, (r) => r.formulario_id === id))
+  return (await formResponses.listWhere(orgId, { formulario_id: id }))
     .map((r) => toResponse(r, deals))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
 }
@@ -268,14 +269,14 @@ function toLink(row: FormLinkRow, names: Map<string, string>): DealFormLink {
 
 /** Links da oportunidade, do mais novo para o mais antigo (usado por getDeal). */
 export async function listDealForms(orgId: string, dealId: string, names: Map<string, string>): Promise<DealFormLink[]> {
-  return (await formLinks.list(orgId, (l) => l.oportunidade_id === dealId))
+  return (await formLinks.listWhere(orgId, { oportunidade_id: dealId }))
     .map((row) => toLink(row, names))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Ao excluir a oportunidade (dentro do lock). Os anexos enviados pelo link saem com os da oportunidade. */
 export async function removeDealForms(orgId: string, dealId: string): Promise<void> {
-  await formLinks.remove(await formLinks.list(orgId, (l) => l.oportunidade_id === dealId));
+  await formLinks.remove(await formLinks.listWhere(orgId, { oportunidade_id: dealId }));
 }
 
 export async function createDealFormLink(session: AuthSession, dealId: string, templateId: string, days: number): Promise<Deal> {
@@ -330,10 +331,10 @@ type Target = { kind: 'link'; row: FormLinkRow } | { kind: 'form'; row: FormRow 
 
 async function findTarget(token: string): Promise<Target> {
   const link = await formLinks.findBy('token', token);
-  if (link) return { kind: 'link', row: link };
-  const form = await forms.findBy('token', token);
-  if (form) return { kind: 'form', row: form };
-  throw new PublicError(NOT_FOUND);
+  const target: Target | null = link ? { kind: 'link', row: link } : await forms.findBy('token', token).then((form) => (form ? { kind: 'form', row: form } : null));
+  if (!target) throw new PublicError(NOT_FOUND);
+  setLockScope(target.row.data.org_id); // grava na org do formulário (trava da org; ver lib/lock)
+  return target;
 }
 
 const fieldsOf = (target: Target) => parseJson<FormField[]>(target.row.data.campos, []);
@@ -421,10 +422,10 @@ export async function uploadPublicFormFile(token: string, upload: PublicFormUplo
 async function unclaimedFormFiles(form: FormRow): Promise<LinkFile[]> {
   const orgId = form.data.org_id;
   const claimed = new Set(
-    (await formResponses.list(orgId, (r) => r.formulario_id === form.data.id && !r.link_id))
+    (await formResponses.listWhere(orgId, { formulario_id: form.data.id })).filter((r) => !r.data.link_id)
       .flatMap((r) => parseJson<FormAnswer[]>(r.data.respostas, []).flatMap((a) => (a.files ?? []).map((f) => f.id))),
   );
-  return (await attachmentsTable.list(orgId, (a) => a.dono === FORMS_OWNER && a.registro_id === form.data.id && !claimed.has(a.id)))
+  return (await attachmentsTable.listWhere(orgId, { dono: FORMS_OWNER, registro_id: form.data.id })).filter((a) => !claimed.has(a.data.id))
     .map((a) => ({ id: a.data.id, fieldId: '', name: a.data.nome, size: Number(a.data.tamanho) }));
 }
 

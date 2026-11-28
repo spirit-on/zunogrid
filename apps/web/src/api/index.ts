@@ -109,9 +109,8 @@ async function loginWithPassword(input: PasswordLoginInput): Promise<AuthSession
   return session;
 }
 
-/** Sessão salva no navegador ao abrir o app (null = precisa entrar). */
-async function restoreSession(token: string | null): Promise<AuthSession | null> {
-  if (useMocks) return token ? mockCall(() => mockServer.getSession(token)) : null;
+/** Espera o Firebase Auth ler o login guardado no navegador (rápido: não vai à rede). */
+async function authReady() {
   const auth = firebaseAuth();
   await new Promise<void>((resolve) => {
     const stop = onAuthStateChanged(auth, () => {
@@ -119,6 +118,22 @@ async function restoreSession(token: string | null): Promise<AuthSession | null>
       resolve();
     });
   });
+  return auth;
+}
+
+/**
+ * E-mail de quem está logado neste navegador, sem consultar o servidor (para mostrar a última sessão conhecida
+ * enquanto `restoreSession` confere). No mock, não há atalho.
+ */
+async function localUserEmail(): Promise<string | null> {
+  if (useMocks) return null;
+  return (await authReady()).currentUser?.email?.toLowerCase() ?? null;
+}
+
+/** Sessão salva no navegador ao abrir o app (null = precisa entrar). */
+async function restoreSession(token: string | null): Promise<AuthSession | null> {
+  if (useMocks) return token ? mockCall(() => mockServer.getSession(token)) : null;
+  const auth = await authReady();
   if (!auth.currentUser) return null;
   const session = await call('getSession', '');
   if (!session) await signOut(auth);
@@ -147,7 +162,7 @@ export function watchVersion(key: string, onVersion: (version: string) => void, 
 }
 
 /** Auth do lado do navegador (não passa pelo servidor). */
-export const auth = { loginWithPassword, restoreSession, logout };
+export const auth = { loginWithPassword, localUserEmail, restoreSession, logout };
 
 export const api: AsyncApi = {
   requestPasswordReset: (input) => call('requestPasswordReset', input),

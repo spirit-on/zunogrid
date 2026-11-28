@@ -17,7 +17,7 @@ export function toAttachmentInfo(row: AttachmentRow, nameMap: Map<string, string
   };
 }
 
-const rowsOf = (orgId: string, owner: string, recordId: string) => attachmentsTable.list(orgId, (a) => a.dono === owner && a.registro_id === recordId);
+const rowsOf = (orgId: string, owner: string, recordId: string) => attachmentsTable.listWhere(orgId, { dono: owner, registro_id: recordId });
 
 /** Anexos de um registro, do mais novo para o mais antigo. */
 export async function listAttachmentInfos(orgId: string, owner: string, recordId: string): Promise<AttachmentInfo[]> {

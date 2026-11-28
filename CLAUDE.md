@@ -284,6 +284,12 @@ O `viewport` é definido em `apps/web/index.html`.
 - Membro só entra se o e-mail estiver em `usuarios`; usuário desativado aparece como "Inativo" na lista.
 - Logo: o front recorta em quadrado e reduz no canvas (`entities/logo.ts`, WebP → PNG → JPEG, 256→96 px) e o
   servidor aceita só `data:image/(png|webp|jpeg);base64`, até 45 mil caracteres (fica no próprio documento).
+- **Carregamento**: as telas dos apps são carregadas sob demanda (`lazy: page(...)` em `router.tsx`; login, orgs e o
+  lançador ficam no pacote inicial) e o SDK do Firestore só baixa na primeira tela ao vivo (`api/firebase.ts`).
+  **Última resposta guardada** (`lib/snapshot.ts`, `smarthub.cache.<email>.*`): sessão, orgs, projetos, contatos e
+  quadro do CRM aparecem na hora ao abrir e são trocados pela resposta do servidor quando ela chega (`useList(...,
+  cacheKey)`, `CrmLayout`). Ao abrir logado, a sessão guardada entra sem esperar o servidor e `getSession` confere
+  por trás (desloga se o cadastro caiu). Sair ou sessão expirada apaga tudo. É só para mostrar: o acesso é do servidor.
 - Estado no front: `OrganizationsProvider` carrega as orgs uma vez; `OrgLayout` acha a org pela chave da URL e
   carrega os projetos dela (`useOrg()`); `entities/useList` faz o carregar/`upsert`/`remove`.
 
@@ -306,11 +312,19 @@ O `viewport` é definido em `apps/web/index.html`.
   vale. Mesmo assim, deixe o cadastro pelo navegador desligado no console (Authentication → Configurações).
 - **Banco** (`db/table.ts`): cada antiga aba virou uma coleção, com documentos de campos de texto. `defineTable`
   declara (id do documento = campo `id`, ou `idOf`, ou UUID); `orgRepository` dá o CRUD por `org_id` (consulta
-  indexada). Membros: id `<org>_<email>`. Leituras ficam em cache durante a chamada; gravar limpa o cache da coleção.
+  indexada). Membros: id `<org>_<email>`. Leituras (inclusive por id) ficam em cache durante a chamada; gravar limpa o
+  cache da coleção. **Custo**: filtre no Firestore, não em memória. `listWhere(orgId, { oportunidade_id })` lê só o
+  que bate (igualdades combinadas usam os índices simples automáticos, sem índice composto); `list(orgId,
+  predicado)` lê a org inteira e só serve para coleções pequenas. Para contar, `countWhere` (agregação: 1 leitura a
+  cada 1000). Leituras independentes vão juntas (`Promise.all`). O Firestore do servidor usa REST (`preferRest`:
+  subida mais rápida) e Auth/Storage do Admin SDK carregam só quando usados.
   Coleções internas: `_travas`, `_temporarios` (contadores com prazo, `lib/cache.ts`), `_config`. As regras
   (`firebase/firestore.rules`) negam tudo ao navegador, menos ler `live/*`.
 - **Trava** (`lib/lock.ts`, `withScriptLock(fn, chave)`): aluguel num documento de `_travas`, por transação. Use uma
-  chave por recurso quando der (`retro.<id>`, `poker.<id>`, `quiz.<id>`); sem chave, é uma trava global.
+  chave por recurso quando der (`retro.<id>`, `poker.<id>`, `quiz.<id>`). Sem chave, é a trava **da organização da
+  chamada** (`org.<id>`, marcada por `setLockScope` ao conferir o acesso em `orgs/access` e no formulário público);
+  sem org conhecida (ou com duas), a global. Dado que não é de uma org só (usuários, chave única de organização) usa
+  chave explícita (`organizacoes`) ou a global.
 - **E-mails** (`mail.ts`): Resend, com a chave no segredo `RESEND_API_KEY` das Functions. Links usam `APP_URL`.
 - Erros: lance `PublicError` para mensagens ao usuário; o resto vira mensagem genérica e vai para o log.
 - **Configuração** (parâmetros das Functions; ver `platform/types.ts` e `functions.ts`): `APP_URL` (padrão

@@ -87,6 +87,9 @@ export async function listOrganizations(session: AuthSession): Promise<Organizat
     .sort(byName);
 }
 
+/** Chaves de organização são únicas no Zunogrid todo: trava própria, não a da org (ver lib/lock). */
+const ORGS_LOCK = 'organizacoes';
+
 const duplicateOrgKey = (key: string) => new PublicError(`Já existe uma organização com a chave ${key}. Escolha outra.`);
 
 /** Só OWNER/ADMIN global (checado na camada api). */
@@ -107,7 +110,7 @@ export async function createOrganization(session: AuthSession, input: EntityInpu
       apps_desligados: '',
     });
     return toOrganization((await accessFor(session, (await findOrgById(id))!))!);
-  });
+  }, ORGS_LOCK);
 }
 
 export async function updateOrganization(session: AuthSession, id: string, input: EntityInput): Promise<Organization> {
@@ -124,7 +127,7 @@ export async function updateOrganization(session: AuthSession, id: string, input
       atualizado_por: session.user.email,
     });
     return toOrganization((await accessFor(session, org))!);
-  });
+  }, ORGS_LOCK);
 }
 
 /* ----------------------------------------------------------------- Membros */

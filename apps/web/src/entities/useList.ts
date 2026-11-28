@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api';
+import { readSnapshot, writeSnapshot } from '../lib/snapshot';
 
 export type LoadState<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; message: string };
 
@@ -8,17 +9,40 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 /**
  * Carrega uma lista do servidor e oferece `upsert` para refletir criações/edições sem recarregar.
  * Recarrega quando `deps` mudam (ex.: token, id da organização).
+ *
+ * Com `cacheKey`, mostra na hora a última lista guardada no navegador (lib/snapshot) e troca pela do servidor quando
+ * ela chega (sem "carregando"). Erro com lista guardada: fica a guardada.
  */
-export function useList<T extends { id: string; name: string }>(load: () => Promise<T[]>, deps: unknown[]) {
-  const [state, setState] = useState<LoadState<T[]>>({ status: 'loading' });
+export function useList<T extends { id: string; name: string }>(load: () => Promise<T[]>, deps: unknown[], cacheKey?: string) {
+  const cachedState = (): LoadState<T[]> => {
+    const cached = cacheKey ? readSnapshot<T[]>(cacheKey) : null;
+    return cached ? { status: 'ready', data: cached } : { status: 'loading' };
+  };
+  const [state, setState] = useState<LoadState<T[]>>(cachedState);
   const [version, setVersion] = useState(0);
+  // De qual chave/deps é a lista em `state` (trocar de org não pode gravar a lista antiga na chave nova).
+  const stateKey = useRef(cacheKey);
+  const loadedDeps = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (stateKey.current && state.status === 'ready') writeSnapshot(stateKey.current, state.data);
+  }, [state]);
 
   useEffect(() => {
     let active = true;
-    setState({ status: 'loading' });
+    const depsKey = JSON.stringify(deps);
+    if (loadedDeps.current !== depsKey) {
+      loadedDeps.current = depsKey;
+      stateKey.current = cacheKey;
+      setState(cachedState());
+    } else if (!cacheKey) {
+      setState({ status: 'loading' });
+    }
     load()
       .then((data) => active && setState({ status: 'ready', data }))
-      .catch((error: unknown) => active && setState({ status: 'error', message: errorMessage(error) }));
+      .catch((error: unknown) => {
+        if (active) setState((current) => (current.status === 'ready' ? current : { status: 'error', message: errorMessage(error) }));
+      });
     return () => {
       active = false;
     };

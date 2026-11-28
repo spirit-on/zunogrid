@@ -10,7 +10,7 @@ const OrgsContext = createContext<OrgsValue | null>(null);
 /** Carrega as organizações visíveis uma vez por sessão e as compartilha entre as telas. */
 export function OrganizationsProvider({ children }: { children: ReactNode }) {
   const { token } = useSession();
-  const value = useList(() => api.listOrganizations(token), [token]);
+  const value = useList(() => api.listOrganizations(token), [token], 'orgs');
   return <OrgsContext.Provider value={value}>{children}</OrgsContext.Provider>;
 }
 

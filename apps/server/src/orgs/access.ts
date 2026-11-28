@@ -1,6 +1,7 @@
 import { APPS, isGlobalManager, type AppId, type AuthSession, type OrgRole } from '@smarthub/shared';
 import { findMember, findOrgById, isUserActive, listOrgMembers, listUserRows, type MemberRow, type OrgRow } from '../db';
 import { PublicError } from '../lib/errors';
+import { setLockScope } from '../platform/context';
 
 export const orgRoleOf = (row: MemberRow): OrgRole => (row.data.papel.trim().toUpperCase() === 'ADMIN' ? 'ADMIN' : 'MEMBER');
 
@@ -15,17 +16,22 @@ export interface OrgAccess {
 const NOT_FOUND = 'Organização não encontrada.';
 
 export async function accessFor(session: AuthSession, org: OrgRow): Promise<OrgAccess | null> {
-  const member = await findMember(org.data.id, session.user.email);
+  return accessWith(session, org, await findMember(org.data.id, session.user.email));
+}
+
+function accessWith(session: AuthSession, org: OrgRow, member: MemberRow | null): OrgAccess | null {
   const role = member ? orgRoleOf(member) : null;
   const global = isGlobalManager(session.user.role);
   if (!role && !global) return null;
+  setLockScope(org.data.id);
   return { org, role, canManage: global || role === 'ADMIN' };
 }
 
 /** Exige que o usuário enxergue a organização (membro ou OWNER/ADMIN global). */
 export async function requireOrgAccess(session: AuthSession, orgId: string): Promise<OrgAccess> {
-  const org = await findOrgById(orgId);
-  const access = org && (await accessFor(session, org));
+  // As duas leituras juntas: o id do vínculo já sai do id da org pedida.
+  const [org, member] = await Promise.all([findOrgById(orgId), findMember(orgId, session.user.email)]);
+  const access = org && accessWith(session, org, member);
   if (!access) throw new PublicError(NOT_FOUND);
   return access;
 }

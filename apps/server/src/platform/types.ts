@@ -11,8 +11,13 @@ export interface StoredDoc {
 
 export interface Store {
   all(collection: string): Promise<StoredDoc[]>;
-  /** Igualdade num campo (índice simples, automático no Firestore). */
-  where(collection: string, field: string, value: string): Promise<StoredDoc[]>;
+  /**
+   * Igualdade em um ou mais campos (`{ org_id, oportunidade_id }`). Só igualdades: o Firestore resolve com os índices
+   * simples automáticos, sem índice composto.
+   */
+  where(collection: string, filters: Record<string, string>): Promise<StoredDoc[]>;
+  /** Quantos documentos batem (contagem no Firestore: 1 leitura a cada 1000, sem trazer os documentos). */
+  count(collection: string, filters: Record<string, string>): Promise<number>;
   get(collection: string, id: string): Promise<StoredDoc | null>;
   /** Cria ou substitui. */
   set(collection: string, id: string, data: Record<string, string>): Promise<void>;

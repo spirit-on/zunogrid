@@ -89,8 +89,8 @@ async function membersOf(orgId: string): Promise<RetroPerson[]> {
 }
 
 const votesOf = (row: RetroCardRow) => parseJson<Record<string, number>>(row.data.votos, {});
-const cardsOf = (row: RetroRow) => retroCards.list(row.data.org_id, (c) => c.retro_id === row.data.id);
-const actionsOf = (row: RetroRow) => retroActions.list(row.data.org_id, (a) => a.retro_id === row.data.id);
+const cardsOf = (row: RetroRow) => retroCards.listWhere(row.data.org_id, { retro_id: row.data.id });
+const actionsOf = (row: RetroRow) => retroActions.listWhere(row.data.org_id, { retro_id: row.data.id });
 const byCreation = (a: { data: { criado_em: string } }, b: { data: { criado_em: string } }) => a.data.criado_em.localeCompare(b.data.criado_em);
 
 function actionOf(a: RetroActionRow, names: Map<string, string>): RetroAction {

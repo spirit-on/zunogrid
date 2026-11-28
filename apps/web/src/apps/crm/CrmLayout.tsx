@@ -1,10 +1,11 @@
 import { Button, Center, Loader, Stack, Text } from '@mantine/core';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import type { ContactSummary, CrmBoard, DealSummary } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
+import { readSnapshot, writeSnapshot } from '../../lib/snapshot';
 import { AppGate } from '../AppGate';
 
 interface CrmValue {
@@ -39,19 +40,40 @@ type State = { status: 'loading' } | { status: 'ready'; board: CrmBoard } | { st
 function CrmData() {
   const { token } = useSession();
   const { org } = useOrg();
-  const [state, setState] = useState<State>({ status: 'loading' });
+  // O último quadro desta org (lib/snapshot) aparece na hora; o do servidor substitui quando chega.
+  const cacheKey = `crm.${org.id}`;
+  const cached = (): State => {
+    const board = readSnapshot<CrmBoard>(cacheKey);
+    return board ? { status: 'ready', board } : { status: 'loading' };
+  };
+  const [state, setState] = useState<State>(cached);
   const [version, setVersion] = useState(0);
   const [contacts, setContacts] = useState<ContactSummary[] | null>(null);
+  const stateKey = useRef(cacheKey);
+  const loadedFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (state.status === 'ready') writeSnapshot(stateKey.current, state.board);
+  }, [state]);
 
   useEffect(() => {
     let active = true;
+    if (loadedFor.current !== cacheKey) {
+      loadedFor.current = cacheKey;
+      stateKey.current = cacheKey;
+      setState(cached());
+    }
     api
       .getCrmBoard(token, org.id)
       .then((board) => active && setState({ status: 'ready', board }))
-      .catch((err: unknown) => active && setState({ status: 'error', message: errorMessage(err) }));
+      .catch((err: unknown) => {
+        // Com quadro guardado na tela, fica ele (a próxima ação ou recarga tenta de novo).
+        if (active) setState((s) => (s.status === 'ready' ? s : { status: 'error', message: errorMessage(err) }));
+      });
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, org.id, version]);
 
   const reloadContacts = useCallback(async () => {

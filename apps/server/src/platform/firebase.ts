@@ -1,7 +1,5 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { getStorage } from 'firebase-admin/storage';
 import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Store, StoredDoc } from './types';
 
 /**
@@ -19,14 +17,24 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
   // conferir o token, e "já existe algum app" faria pular o initializeApp() (erro app/no-app no getFirestore).
   if (!getApps().some((app) => app.name === '[DEFAULT]')) initializeApp();
   const db = getFirestore();
+  // REST em vez de gRPC: a primeira chamada de uma instância nova não precisa montar o canal gRPC (subida mais
+  // rápida). O servidor não escuta documentos, que é o que só o gRPC faz.
+  db.settings({ preferRest: true });
   const doc = (snap: FirebaseFirestore.DocumentSnapshot): StoredDoc => ({ id: snap.id, data: asStrings(snap.data() ?? {}) });
 
   const store: Store = {
     async all(collection) {
       return (await db.collection(collection).get()).docs.map(doc);
     },
-    async where(collection, field, value) {
-      return (await db.collection(collection).where(field, '==', value).get()).docs.map(doc);
+    async where(collection, filters) {
+      let query: FirebaseFirestore.Query = db.collection(collection);
+      for (const [field, value] of Object.entries(filters)) query = query.where(field, '==', value);
+      return (await query.get()).docs.map(doc);
+    },
+    async count(collection, filters) {
+      let query: FirebaseFirestore.Query = db.collection(collection);
+      for (const [field, value] of Object.entries(filters)) query = query.where(field, '==', value);
+      return (await query.count().get()).data().count;
     },
     async get(collection, id) {
       const snap = await db.collection(collection).doc(id).get();
@@ -79,11 +87,13 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     },
   };
 
-  const adminAuth = getAuth();
+  // Auth e Storage carregam só quando usados (pesam na subida e a maioria das chamadas não precisa deles).
+  let authModule: Promise<import('firebase-admin/auth').Auth> | null = null;
+  const adminAuthP = () => (authModule ??= import('firebase-admin/auth').then((m) => m.getAuth()));
   const auth: AuthAdmin = {
     async getUserByEmail(email) {
       try {
-        const u = await adminAuth.getUserByEmail(email);
+        const u = await (await adminAuthP()).getUserByEmail(email);
         return { uid: u.uid, email: (u.email ?? email).toLowerCase(), disabled: u.disabled };
       } catch (error) {
         if ((error as { code?: string }).code === 'auth/user-not-found') return null;
@@ -91,35 +101,36 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
       }
     },
     async createUser(email, displayName) {
-      const u = await adminAuth.createUser({ email, displayName, emailVerified: true });
+      const u = await (await adminAuthP()).createUser({ email, displayName, emailVerified: true });
       return { uid: u.uid, email: (u.email ?? email).toLowerCase(), disabled: u.disabled };
     },
     async setDisabled(uid, disabled) {
-      await adminAuth.updateUser(uid, { disabled });
+      await (await adminAuthP()).updateUser(uid, { disabled });
     },
     async setDisplayName(uid, displayName) {
-      await adminAuth.updateUser(uid, { displayName });
+      await (await adminAuthP()).updateUser(uid, { displayName });
     },
     async setPassword(uid, password) {
       // Quem chega aqui provou ser dono do e-mail (código por e-mail).
-      await adminAuth.updateUser(uid, { password, emailVerified: true });
+      await (await adminAuthP()).updateUser(uid, { password, emailVerified: true });
     },
     async revokeSessions(uid) {
-      await adminAuth.revokeRefreshTokens(uid);
+      await (await adminAuthP()).revokeRefreshTokens(uid);
     },
   };
 
-  const bucket = () => getStorage().bucket();
+  let storageModule: Promise<ReturnType<import('firebase-admin/storage').Storage['bucket']>> | null = null;
+  const bucketP = () => (storageModule ??= import('firebase-admin/storage').then((m) => m.getStorage().bucket()));
   const files: FileStore = {
     async save(path, bytes, contentType) {
-      await bucket().file(path).save(Buffer.from(bytes), { contentType, resumable: false });
+      await (await bucketP()).file(path).save(Buffer.from(bytes), { contentType, resumable: false });
     },
     async read(path) {
-      const [bytes] = await bucket().file(path).download();
+      const [bytes] = await (await bucketP()).file(path).download();
       return new Uint8Array(bytes);
     },
     async remove(path) {
-      await bucket().file(path).delete({ ignoreNotFound: true });
+      await (await bucketP()).file(path).delete({ ignoreNotFound: true });
     },
   };
 

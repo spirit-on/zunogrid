@@ -13,6 +13,11 @@ export interface CallContext {
   /** `auth_time` do token (segundos), quando a chamada veio do Firebase Auth. */
   authTime?: number;
   cache: Map<string, Promise<StoredDoc[]>>;
+  /**
+   * Organização cujos dados a chamada mexe (posta ao conferir o acesso; ver lib/lock). `null` = mais de uma: a trava
+   * volta a ser a global.
+   */
+  lockScope?: string | null;
 }
 
 const storage = new AsyncLocalStorage<CallContext>();
@@ -38,6 +43,16 @@ export function context(): CallContext {
 export const platform = () => context().platform;
 export const callerEmail = () => context().email;
 export const callerAuthTime = () => context().authTime;
+
+/** Marca a organização da chamada (a trava padrão passa a ser a dela). Duas orgs diferentes: volta à global. */
+export function setLockScope(orgId: string) {
+  const ctx = storage.getStore();
+  if (!ctx || !orgId) return;
+  if (ctx.lockScope === undefined) ctx.lockScope = orgId;
+  else if (ctx.lockScope !== orgId) ctx.lockScope = null;
+}
+
+export const lockScope = () => storage.getStore()?.lockScope ?? null;
 
 export function clearCache(collection?: string) {
   const { cache } = context();
