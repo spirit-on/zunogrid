@@ -8,6 +8,7 @@ import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { AppIcon } from '../AppIcon';
 import { newEntryId, wheelGradient } from './wheel';
 import classes from './wheel.module.css';
@@ -18,6 +19,7 @@ const when = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }
 export function WheelListPage() {
   const { token } = useSession();
   const { org } = useOrg();
+  const canCreate = useAppRole('roleta').can('EDITOR');
   const navigate = useNavigate();
   const [data, setData] = useState<WheelList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,9 +63,11 @@ export function WheelListPage() {
               Monte uma lista de nomes, gire e veja quem saiu.
             </Text>
           </div>
-          <Button leftSection={<IconPlus size={18} />} onClick={() => void create()} loading={creating} disabled={!data}>
-            Nova roleta
-          </Button>
+          {canCreate && (
+            <Button leftSection={<IconPlus size={18} />} onClick={() => void create()} loading={creating} disabled={!data}>
+              Nova roleta
+            </Button>
+          )}
         </Group>
         {error && (
           <Alert color="red" variant="light">

@@ -23,7 +23,8 @@ export function CardTasks({
   tasks: CrmTaskItem[] | null;
   people: CrmPerson[];
   busyId: string | null;
-  onComplete(task: CrmTaskItem): void;
+  /** Sem isso (Leitor), só mostra. */
+  onComplete?(task: CrmTaskItem): void;
 }) {
   return (
     <div className={classes.cardTasks} data-no-drag>
@@ -41,14 +42,16 @@ export function CardTasks({
           const state = dueState(task.due);
           return (
             <div key={task.id} className={classes.cardTask} data-task={task.title}>
-              <Checkbox
-                size="xs"
-                className={classes.taskCheck}
-                aria-label={`Concluir ${task.title}`}
-                checked={busyId === task.id}
-                disabled={busyId === task.id}
-                onChange={() => onComplete(task)}
-              />
+              {onComplete && (
+                <Checkbox
+                  size="xs"
+                  className={classes.taskCheck}
+                  aria-label={`Concluir ${task.title}`}
+                  checked={busyId === task.id}
+                  disabled={busyId === task.id}
+                  onChange={() => onComplete(task)}
+                />
+              )}
               <div style={{ minWidth: 0, flex: 1 }}>
                 <Group gap={5} wrap="nowrap" align="flex-start">
                   <Text c="dimmed" lh={1} mt={2} component="span">

@@ -20,6 +20,7 @@ import { FORM_LIMITS, type ContactSummary, type Deal, type DealFormLink, type De
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import classes from './crm.module.css';
 
 const STATUS: Record<DealFormStatus, { label: string; color: string }> = {
@@ -45,6 +46,7 @@ const waNumber = (phone: string) => {
 export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: ContactSummary | null; onChange(deal: Deal): void }) {
   const { token } = useSession();
   const { org } = useOrg();
+  const canEdit = useAppRole('crm').can('EDITOR');
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<FormTemplate[] | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -141,9 +143,11 @@ export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: Co
         <Text size="sm" c="dimmed" style={{ flex: '1 1 240px' }}>
           Gere um link para o cliente preencher sem login. As respostas e os arquivos chegam aqui.
         </Text>
-        <Button leftSection={<IconForms size={16} />} onClick={() => setCreating(true)}>
-          Enviar formulário
-        </Button>
+        {canEdit && (
+          <Button leftSection={<IconForms size={16} />} onClick={() => setCreating(true)}>
+            Enviar formulário
+          </Button>
+        )}
       </Group>
       {error && (
         <Alert color="red" variant="light" withCloseButton onClose={() => setError(null)}>
@@ -179,9 +183,11 @@ export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: Co
             {link.status === 'OPEN' && (
               <Group gap="xs" mt="xs">
                 <TextInput value={link.url} readOnly aria-label={`Link de ${link.templateName}`} style={{ flex: '1 1 200px' }} onFocus={(e) => e.currentTarget.select()} />
-                <Button variant="subtle" color="red" leftSection={<IconX size={16} />} loading={busy === link.id} onClick={() => void cancel(link)}>
-                  Cancelar link
-                </Button>
+                {canEdit && (
+                  <Button variant="subtle" color="red" leftSection={<IconX size={16} />} loading={busy === link.id} onClick={() => void cancel(link)}>
+                    Cancelar link
+                  </Button>
+                )}
               </Group>
             )}
             {link.status === 'ANSWERED' && (

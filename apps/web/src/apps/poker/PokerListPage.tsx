@@ -8,6 +8,7 @@ import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { AppIcon } from '../AppIcon';
 import { PokerRoomFields, cardsError } from './PokerRoomFields';
 import classes from './poker.module.css';
@@ -19,6 +20,8 @@ const deckName = (id: string) => POKER_DECKS.find((d) => d.id === id)?.name.repl
 export function PokerListPage() {
   const { token } = useSession();
   const { org } = useOrg();
+  /** Leitor participa, mas não cria. */
+  const canCreate = useAppRole('poker').can('EDITOR');
   const [rooms, setRooms] = useState<PokerRoomSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -39,9 +42,11 @@ export function PokerListPage() {
               Cada um escolhe sua carta sem ver a dos outros; depois todos revelam juntos.
             </Text>
           </div>
-          <Button leftSection={<IconPlus size={18} />} onClick={() => setCreating(true)}>
-            Nova sala
-          </Button>
+          {canCreate && (
+            <Button leftSection={<IconPlus size={18} />} onClick={() => setCreating(true)}>
+              Nova sala
+            </Button>
+          )}
         </Group>
         {error && (
           <Alert color="red" variant="light">

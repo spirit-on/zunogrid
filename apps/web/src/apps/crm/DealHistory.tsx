@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import { CRM_LIMITS, type Deal, type DealHistoryKind } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
-import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { useCrm } from './CrmLayout';
 import { MentionTextarea, mentionedEmails, renderMentions } from './mentions';
 import classes from './crm.module.css';
@@ -44,7 +44,8 @@ function when(iso: string): string {
 /** Notas e eventos da oportunidade, do mais novo para o mais antigo. */
 export function DealHistory({ deal, onChange }: { deal: Deal; onChange(deal: Deal): void }) {
   const { token, user } = useSession();
-  const { org } = useOrg();
+  const crm = useAppRole('crm');
+  const canEdit = crm.can('EDITOR');
   const { board } = useCrm();
   const people = board.people;
   const [text, setText] = useState('');
@@ -77,6 +78,7 @@ export function DealHistory({ deal, onChange }: { deal: Deal; onChange(deal: Dea
 
   return (
     <Stack gap="md">
+      {canEdit && (
       <Stack gap="xs">
         <MentionTextarea
           aria-label="Nova nota"
@@ -103,10 +105,11 @@ export function DealHistory({ deal, onChange }: { deal: Deal; onChange(deal: Dea
           </Alert>
         )}
       </Stack>
+      )}
 
       <div className={classes.timeline}>
         {deal.history.map((entry) => {
-          const mayDelete = entry.kind === 'NOTE' && (entry.authorEmail === user.email || org.canManage);
+          const mayDelete = entry.kind === 'NOTE' && (crm.can('ADMIN') || (canEdit && entry.authorEmail === user.email));
           return (
             <div key={entry.id} className={classes.event}>
               <div className={classes.eventIcon}>{ICONS[entry.kind] ?? <IconNote size={16} />}</div>

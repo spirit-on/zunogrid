@@ -41,6 +41,7 @@ import { useSession } from "../../auth/useAuth";
 import { AppHeader } from "../../components/AppHeader";
 import { HeaderTitle } from "../../components/HeaderTitle";
 import { useOrg } from "../../orgs/OrgLayout";
+import { useAppRole } from "../../orgs/useAppRole";
 import { AppIcon } from "../AppIcon";
 import { FormResponsesView } from "./FormResponsesView";
 import { PreviewModal } from "./PreviewModal";
@@ -99,6 +100,8 @@ export function FormEditorPage() {
   const navigate = useNavigate();
   const { token } = useSession();
   const { org } = useOrg();
+  /** Leitor: vê as perguntas (campos desabilitados) e as respostas, sem salvar nem mudar tema ou link. */
+  const canEdit = useAppRole('formularios').can('EDITOR');
   const isNew = formId === "novo";
   const list = `/o/${org.key}/formularios`;
 
@@ -290,7 +293,7 @@ export function FormEditorPage() {
                     size={42}
                     aria-label="Tema e capa"
                     onClick={() => setTheming(true)}
-                    disabled={!value}
+                    disabled={!value || !canEdit}
                   >
                     <IconPalette size={20} />
                   </ActionIcon>
@@ -321,7 +324,7 @@ export function FormEditorPage() {
                     size={42}
                     aria-label="Compartilhar"
                     onClick={() => setSharing(true)}
-                    disabled={!form || dirty}
+                    disabled={!form || dirty || !canEdit}
                   >
                     <IconSend size={20} />
                   </ActionIcon>
@@ -349,14 +352,16 @@ export function FormEditorPage() {
                     </Menu.Dropdown>
                   </Menu>
                 )}
-                <Button
-                  onClick={save}
-                  loading={saving}
-                  disabled={!dirty && !isNew}
-                  ml={4}
-                >
-                  Salvar
-                </Button>
+                {canEdit && (
+                  <Button
+                    onClick={save}
+                    loading={saving}
+                    disabled={!dirty && !isNew}
+                    ml={4}
+                  >
+                    Salvar
+                  </Button>
+                )}
               </Group>
             </Group>
           </Container>
@@ -385,7 +390,7 @@ export function FormEditorPage() {
               ) : tab === "respostas" && form ? (
                 <FormResponsesView form={form} onFormChange={setForm} />
               ) : (
-                <>
+                <fieldset disabled={!canEdit} className="read-only-set">
                   {value.cover ? (
                     <UnstyledCover src={value.cover} onEdit={() => setTheming(true)} />
                   ) : null}
@@ -507,10 +512,10 @@ export function FormEditorPage() {
                       </Text>
                     )}
                   </Group>
-                </>
+                </fieldset>
               )}
             </Stack>
-            {value && tab === "perguntas" && (
+            {value && tab === "perguntas" && canEdit && (
               <EditorAside
                 fields={fields}
                 active={active}

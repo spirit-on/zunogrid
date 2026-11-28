@@ -60,6 +60,7 @@ import { EntityAvatar } from '../../components/EntityAvatar';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { NotFound, useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { useCrm } from './CrmLayout';
 import { isClosed, toSummary } from './crm-utils';
 import { DealHistory } from './DealHistory';
@@ -131,6 +132,9 @@ function DealForm({ initial }: { initial: Deal | null }) {
   const [params] = useSearchParams();
   const { token, user } = useSession();
   const { org } = useOrg();
+  const crmRole = useAppRole('crm');
+  /** Leitor: a ficha só mostra (campos desabilitados, sem salvar, mover nem anexar). */
+  const canEdit = crmRole.can('EDITOR');
   const { board, upsertDeal, removeDeal, setBoard, contacts, reloadContacts } = useCrm();
   const isMobile = useMediaQuery('(max-width: 48em)');
   const [deal, setDeal] = useState<Deal | null>(initial);
@@ -313,9 +317,11 @@ function DealForm({ initial }: { initial: Deal | null }) {
                 </Text>
               </div>
               <Group gap={6} wrap="nowrap">
-                <Button type="submit" loading={saving} disabled={editing && !form.isDirty()}>
-                  {editing ? 'Salvar' : 'Criar'}
-                </Button>
+                {canEdit && (
+                  <Button type="submit" loading={saving} disabled={editing && !form.isDirty()}>
+                    {editing ? 'Salvar' : 'Criar'}
+                  </Button>
+                )}
                 {editing ? (
                   form.isDirty() && (
                     <Button variant="default" onClick={() => form.reset()} disabled={saving}>
@@ -332,7 +338,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                     <IconCheck size={14} style={{ verticalAlign: -2 }} /> Salvo
                   </Text>
                 )}
-                {editing && org.canManage && (
+                {editing && crmRole.can('ADMIN') && (
                   <Menu position="bottom-start">
                     <Menu.Target>
                       <ActionIcon variant="subtle" color="gray" size={42} aria-label="Mais ações">
@@ -351,6 +357,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
 
             <div className={classes.controlRight}>
               {deal &&
+                canEdit &&
                 (isClosed(stage) ? (
                   reopenTarget && (
                     <Button variant="default" leftSection={<IconArrowBackUp size={16} />} onClick={() => void moveTo(reopenTarget)} loading={moving}>
@@ -376,7 +383,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                   stages={startStages}
                   current={stage?.id ?? null}
                   onSelect={(target) => void moveTo(target)}
-                  disabled={moving}
+                  disabled={moving || !canEdit}
                 />
               )}
             </div>
@@ -396,8 +403,9 @@ function DealForm({ initial }: { initial: Deal | null }) {
                 </div>
               )}
               <Stack gap="lg">
+                <fieldset disabled={!canEdit} className="read-only-set">
                 <Stack gap={4}>
-                  <PriorityStars value={v.priority} onChange={(p) => form.setFieldValue('priority', p)} size={20} />
+                  <PriorityStars value={v.priority} onChange={canEdit ? (p) => form.setFieldValue('priority', p) : undefined} size={20} />
                   <Textarea
                     autosize
                     minRows={1}
@@ -503,6 +511,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                     {contact && <ContactCard contact={contact} orgKey={org.key} />}
                   </Stack>
                 </SimpleGrid>
+                </fieldset>
 
                 <Tabs value={tab} onChange={setTab} keepMounted={false} classNames={{ tab: classes.tab }}>
                   <Tabs.List grow={isMobile}>
@@ -517,6 +526,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                   </Tabs.List>
 
                   <Tabs.Panel value="descricao" pt="md">
+                    <fieldset disabled={!canEdit} className="read-only-set">
                     <Textarea
                       aria-label="Descrição"
                       placeholder="O que o cliente precisa, contexto, próximos passos…"
@@ -526,9 +536,11 @@ function DealForm({ initial }: { initial: Deal | null }) {
                       maxLength={CRM_LIMITS.description}
                       {...form.getInputProps('description')}
                     />
+                    </fieldset>
                   </Tabs.Panel>
 
                   <Tabs.Panel value="marketing" pt="md">
+                    <fieldset disabled={!canEdit} className="read-only-set">
                     <Stack gap="sm">
                       <FieldRow label="Campanha" htmlFor="deal-campaign">
                         <Autocomplete id="deal-campaign" placeholder="Ex.: Black Friday 2026" data={board.campaigns} maxLength={120} {...form.getInputProps('campaign')} />
@@ -553,6 +565,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                         </FieldRow>
                       )}
                     </Stack>
+                    </fieldset>
                   </Tabs.Panel>
 
                   {deal ? (
@@ -562,7 +575,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
                   ) : null}
                   {deal ? (
                     <Tabs.Panel value="anexos" pt="md">
-                      <AttachmentsPanel owner="crm" recordId={deal.id} items={deal.attachments} onChange={setAttachments} canManage={org.canManage} />
+                      <AttachmentsPanel owner="crm" recordId={deal.id} items={deal.attachments} onChange={setAttachments} canManage={crmRole.can('ADMIN')} canEdit={canEdit} />
                     </Tabs.Panel>
                   ) : null}
                 </Tabs>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CRM_LIMITS, DEAL_TASK_KINDS, type Deal, type DealTask, type DealTaskInput } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
-import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { useCrm } from './CrmLayout';
 import { dueLabel, dueState } from './crm-utils';
 import { TaskKindIcon } from './TaskKindIcon';
@@ -16,7 +16,8 @@ const DUE_COLOR = { overdue: 'red.7', today: 'orange.8', later: 'dimmed', none: 
 /** Tarefas da oportunidade: em aberto por prazo; as concluídas ficam recolhidas. */
 export function DealTasks({ deal, onChange }: { deal: Deal; onChange(deal: Deal): void }) {
   const { token, user } = useSession();
-  const { org } = useOrg();
+  const crm = useAppRole('crm');
+  const canEdit = crm.can('EDITOR');
   const { board } = useCrm();
   const [editing, setEditing] = useState<{ id: string | null; values: DealTaskInput } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,14 +57,14 @@ export function DealTasks({ deal, onChange }: { deal: Deal; onChange(deal: Deal)
 
   const row = (task: DealTask) => {
     const state = task.doneAt ? 'none' : dueState(task.due);
-    const mayDelete = task.createdBy === user.email || org.canManage;
+    const mayDelete = crm.can('ADMIN') || (canEdit && task.createdBy === user.email);
     return (
       <div key={task.id} className={classes.task} data-done={!!task.doneAt || undefined} data-task={task.title}>
         <Checkbox
           className={classes.taskCheck}
           aria-label={task.doneAt ? `Reabrir ${task.title}` : `Concluir ${task.title}`}
           checked={optimistic[task.id] ?? !!task.doneAt}
-          disabled={busy === task.id}
+          disabled={busy === task.id || !canEdit}
           onChange={(e) => {
             const done = e.currentTarget.checked;
             setOptimistic((o) => ({ ...o, [task.id]: done }));
@@ -87,6 +88,7 @@ export function DealTasks({ deal, onChange }: { deal: Deal; onChange(deal: Deal)
               .join(' · ') || 'Sem prazo'}
           </Text>
         </Stack>
+        {canEdit && (
         <Menu position="bottom-end">
           <Menu.Target>
             <ActionIcon variant="subtle" color="gray" size={32} className="touch-target" aria-label={`Ações de ${task.title}`}>
@@ -107,6 +109,7 @@ export function DealTasks({ deal, onChange }: { deal: Deal; onChange(deal: Deal)
             )}
           </Menu.Dropdown>
         </Menu>
+        )}
       </div>
     );
   };
@@ -181,7 +184,7 @@ export function DealTasks({ deal, onChange }: { deal: Deal; onChange(deal: Deal)
             </Text>
           )}
         </Text>
-        {!editing && (
+        {!editing && canEdit && (
           <Button variant="light" leftSection={<IconPlus size={16} />} onClick={startNew}>
             Tarefa
           </Button>

@@ -9,6 +9,7 @@ import { EntityAvatar } from '../../components/EntityAvatar';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { useCrm } from './CrmLayout';
 import { dueLabel, toSummary } from './crm-utils';
 import { TaskKindIcon } from './TaskKindIcon';
@@ -20,6 +21,7 @@ type TaskGroup = { key: string; title: string; color?: string; items: CrmTaskIte
 export function CrmTasksPage() {
   const { token, user } = useSession();
   const { org } = useOrg();
+  const canEdit = useAppRole('crm').can('EDITOR');
   const { board, upsertDeal } = useCrm();
   const [scope, setScope] = useLocalStorage<'mine' | 'all'>({ key: 'smarthub.crm.tasks-scope', defaultValue: 'mine' });
   const [tasks, setTasks] = useState<CrmTaskItem[] | null>(null);
@@ -108,7 +110,7 @@ export function CrmTasksPage() {
                       className={classes.taskCheck}
                       aria-label={`Concluir ${task.title}`}
                       checked={busy === task.id}
-                      disabled={busy === task.id}
+                      disabled={busy === task.id || !canEdit}
                       onChange={() => void complete(task)}
                     />
                     <Stack gap={2} style={{ minWidth: 0, flex: 1 }}>

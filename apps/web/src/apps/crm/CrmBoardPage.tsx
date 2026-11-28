@@ -12,6 +12,7 @@ import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { TagsManagerModal } from '../../components/tags/TagsManagerModal';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { BoardViewport } from './BoardViewport';
 import { BoardSearch, NO_FILTERS, type BoardFilters } from './BoardSearch';
 import { useCrm } from './CrmLayout';
@@ -38,6 +39,8 @@ export function CrmBoardPage() {
   const navigate = useNavigate();
   const { token, user } = useSession();
   const { org } = useOrg();
+  const crm = useAppRole('crm');
+  const canEdit = crm.can('EDITOR');
   const { board, upsertDeal, setBoard, reload } = useCrm();
   const isDesktop = useMediaQuery('(min-width: 62em)', true, { getInitialValueInEffect: false });
 
@@ -193,7 +196,7 @@ export function CrmBoardPage() {
           <Text fw={600} truncate>
             {stage.name}
           </Text>
-          {canCreateIn(stage) && (
+          {canEdit && canCreateIn(stage) && (
             <ActionIcon component={Link} to={newIn(stage)} variant="subtle" color="gray" size={30} className="touch-target" aria-label={`Nova oportunidade em ${stage.name}`}>
               <IconPlus size={18} />
             </ActionIcon>
@@ -227,9 +230,9 @@ export function CrmBoardPage() {
       tags={tags}
       people={people}
       onOpen={() => navigate(`/o/${org.key}/crm/${deal.id}`)}
-      onMove={(stage) => void move(deal, stage)}
-      onPriority={(p) => void setPriority(deal, p)}
-      onDragPointerDown={isDesktop ? (e) => startDrag(e, deal.id, deal.stageId) : undefined}
+      onMove={canEdit ? (stage) => void move(deal, stage) : undefined}
+      onPriority={canEdit ? (p) => void setPriority(deal, p) : undefined}
+      onDragPointerDown={isDesktop && canEdit ? (e) => startDrag(e, deal.id, deal.stageId) : undefined}
       tasksOpen={expanded.includes(deal.id)}
       onToggleTasks={() => toggleTasks(deal.id)}
       tasks={
@@ -237,7 +240,7 @@ export function CrmBoardPage() {
           tasks={tasks === null ? null : (tasksByDeal.get(deal.id) ?? [])}
           people={people}
           busyId={completing}
-          onComplete={(t) => void completeTask(t)}
+          onComplete={canEdit ? (t) => void completeTask(t) : undefined}
         />
       }
     />
@@ -252,9 +255,11 @@ export function CrmBoardPage() {
       <Stack gap="md">
         <div className={classes.boardHeader}>
           <Group gap="sm" wrap="nowrap">
-            <Button component={Link} to={`/o/${org.key}/crm/nova`} leftSection={<IconPlus size={18} />} px={{ base: 'sm', xs: 'lg' }} style={{ flex: 'none' }}>
-              Nova
-            </Button>
+            {canEdit && (
+              <Button component={Link} to={`/o/${org.key}/crm/nova`} leftSection={<IconPlus size={18} />} px={{ base: 'sm', xs: 'lg' }} style={{ flex: 'none' }}>
+                Nova
+              </Button>
+            )}
             <Title order={2} size="h3" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
               Funil<Text span inherit visibleFrom="xs"> de vendas</Text>
             </Title>
@@ -265,7 +270,7 @@ export function CrmBoardPage() {
                 </Indicator>
               </ActionIcon>
             </Tooltip>
-            {org.canManage && (
+            {crm.can('ADMIN') && (
               <Menu position="bottom-start">
                 <Menu.Target>
                   <ActionIcon variant="subtle" color="gray" size={42} aria-label="Configurar o CRM">

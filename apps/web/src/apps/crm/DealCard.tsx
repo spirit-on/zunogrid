@@ -15,8 +15,9 @@ interface DealCardProps {
   tags: CrmTag[];
   people: CrmPerson[];
   onOpen(): void;
-  onMove(stage: CrmStage): void;
-  onPriority(priority: number): void;
+  /** Sem `onMove`/`onPriority` (Leitor): sem menu de mover e estrelas só para ver. */
+  onMove?(stage: CrmStage): void;
+  onPriority?(priority: number): void;
   /** Desktop: começa o arrasto (ver useBoardDrag). Sem ele, o cartão não arrasta. */
   onDragPointerDown?(event: PointerEvent<HTMLDivElement>): void;
   /** Tarefas abertas dentro do cartão: `onToggleTasks` torna o contador de tarefas um botão; `tasks` é a lista. */
@@ -103,6 +104,7 @@ export function DealCard({ deal, stages, tags, people, onOpen, onMove, onPriorit
 
       {tasksOpen && tasks}
 
+      {onMove && (
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
           <ActionIcon variant="subtle" color="gray" className={`${classes.cardMove} touch-target`} aria-label={`Mover ${deal.title}`}>
@@ -120,6 +122,7 @@ export function DealCard({ deal, stages, tags, people, onOpen, onMove, onPriorit
             ))}
         </Menu.Dropdown>
       </Menu>
+      )}
     </div>
   );
 }

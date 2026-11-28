@@ -8,6 +8,7 @@ import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { AppIcon } from '../AppIcon';
 import { RetroSettingsFields } from './RetroBoardPage';
 import classes from './retro.module.css';
@@ -21,6 +22,8 @@ const phaseLabel = (phase: RetroPhase) => RETRO_PHASES.find((p) => p.value === p
 export function RetroListPage() {
   const { token } = useSession();
   const { org } = useOrg();
+  /** Leitor participa, mas não cria. */
+  const canCreate = useAppRole('retro').can('EDITOR');
   const [retros, setRetros] = useState<RetroSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -47,9 +50,11 @@ export function RetroListPage() {
             <Button variant="default" component={Link} to={`/o/${org.key}/retro/acoes`} leftSection={<IconChecklist size={18} />}>
               Ações{openActions > 0 && ` (${openActions})`}
             </Button>
-            <Button leftSection={<IconPlus size={18} />} onClick={() => setCreating(true)}>
-              Nova retrospectiva
-            </Button>
+            {canCreate && (
+              <Button leftSection={<IconPlus size={18} />} onClick={() => setCreating(true)}>
+                Nova retrospectiva
+              </Button>
+            )}
           </Group>
         </Group>
         {error && (

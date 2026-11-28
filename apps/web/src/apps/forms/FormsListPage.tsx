@@ -21,6 +21,7 @@ import { useSession } from "../../auth/useAuth";
 import { GridPage } from "../../components/GridPage";
 import { HeaderTitle } from "../../components/HeaderTitle";
 import { useOrg } from "../../orgs/OrgLayout";
+import { useAppRole } from "../../orgs/useAppRole";
 import { AppIcon } from "../AppIcon";
 import classes from "./forms.module.css";
 
@@ -35,6 +36,7 @@ const normalize = (text: string) =>
 export function FormsListPage() {
   const { token } = useSession();
   const { org } = useOrg();
+  const canCreate = useAppRole('formularios').can('EDITOR');
   const [forms, setForms] = useState<FormTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -72,13 +74,15 @@ export function FormsListPage() {
               Monte as perguntas, compartilhe o link e acompanhe as respostas.
             </Text>
           </div>
-          <Button
-            component={Link}
-            to={`/o/${org.key}/formularios/novo`}
-            leftSection={<IconPlus size={18} />}
-          >
-            Novo formulário
-          </Button>
+          {canCreate && (
+            <Button
+              component={Link}
+              to={`/o/${org.key}/formularios/novo`}
+              leftSection={<IconPlus size={18} />}
+            >
+              Novo formulário
+            </Button>
+          )}
         </Group>
         {forms && forms.length > 4 && (
           <TextInput

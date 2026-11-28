@@ -26,6 +26,7 @@ import { EntityAvatar } from '../../components/EntityAvatar';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { COLUMNS, COLUMNS_KEY, DEFAULT_COLUMNS } from './columns';
 import { ContactAvatar } from './ContactAvatar';
 import { useContacts } from './ContactsLayout';
@@ -51,6 +52,7 @@ function matches(contact: ContactSummary, query: string, digits: string): boolea
 export function ContactsListPage() {
   const navigate = useNavigate();
   const { org } = useOrg();
+  const contactsRole = useAppRole('contatos');
   const { contacts, tags } = useContacts();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<KindFilter>('ALL');
@@ -96,7 +98,7 @@ export function ContactsListPage() {
         <Group justify="space-between" gap="sm" wrap="nowrap">
           <Title order={2}>Contatos</Title>
           <Group gap="xs" wrap="nowrap">
-            {org.canManage && (
+            {contactsRole.can('ADMIN') && (
               <Tooltip label="Marcadores" withArrow>
                 <ActionIcon
                   variant="default"
@@ -108,14 +110,16 @@ export function ContactsListPage() {
                 </ActionIcon>
               </Tooltip>
             )}
-            <Button
-              component={Link}
-              to={`/o/${org.key}/contatos/novo`}
-              leftSection={<IconPlus size={18} />}
-              px={{ base: 'sm', xs: 'lg' }}
-            >
-              Novo
-            </Button>
+            {contactsRole.can('EDITOR') && (
+              <Button
+                component={Link}
+                to={`/o/${org.key}/contatos/novo`}
+                leftSection={<IconPlus size={18} />}
+                px={{ base: 'sm', xs: 'lg' }}
+              >
+                Novo
+              </Button>
+            )}
           </Group>
         </Group>
 
@@ -180,9 +184,11 @@ export function ContactsListPage() {
               <Text c="dimmed" size="sm" maw={360}>
                 Cadastre pessoas e empresas com quem {org.name} se relaciona: clientes, fornecedores, parceiros.
               </Text>
-              <Button component={Link} to={`/o/${org.key}/contatos/novo`} leftSection={<IconPlus size={18} />} mt="xs">
-                Criar contato
-              </Button>
+              {contactsRole.can('EDITOR') && (
+                <Button component={Link} to={`/o/${org.key}/contatos/novo`} leftSection={<IconPlus size={18} />} mt="xs">
+                  Criar contato
+                </Button>
+              )}
             </Stack>
           </Card>
         )}

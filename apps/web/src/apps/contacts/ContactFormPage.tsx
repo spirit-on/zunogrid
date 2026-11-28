@@ -44,6 +44,7 @@ import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { prepareLogo } from '../../entities/logo';
 import { NotFound, useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { lookupCep } from './cep';
 import { ContactAvatar } from './ContactAvatar';
 import { toSummary, useContacts } from './ContactsLayout';
@@ -123,6 +124,9 @@ function ContactForm({ contact }: { contact: Contact | null }) {
   const [params] = useSearchParams();
   const { token } = useSession();
   const { org } = useOrg();
+  const role = useAppRole('contatos');
+  /** Leitor: a ficha só mostra. */
+  const canEdit = role.can('EDITOR');
   const { contacts, tags } = useContacts();
   const editing = !!contact;
 
@@ -268,6 +272,7 @@ function ContactForm({ contact }: { contact: Contact | null }) {
             </Alert>
           )}
 
+          <fieldset disabled={!canEdit} className="read-only-set">
           <Card withBorder radius="sm" p={{ base: 'md', sm: 'xl' }}>
             <Stack gap="lg">
               {/* Identificação */}
@@ -486,20 +491,23 @@ function ContactForm({ contact }: { contact: Contact | null }) {
               <Textarea label="Notas" autosize minRows={3} maxRows={10} placeholder="Observações internas" {...form.getInputProps('notes')} />
             </Stack>
           </Card>
+          </fieldset>
 
           {editing && !isPerson && (
             <Card withBorder radius="sm" p={{ base: 'md', sm: 'xl' }}>
               <Stack gap="sm">
                 <Group justify="space-between" gap="sm">
                   <Text fw={600}>Pessoas de {contact!.name}</Text>
-                  <Button
-                    component={Link}
-                    to={`/o/${org.key}/contatos/novo?empresa=${contact!.id}`}
-                    variant="default"
-                    leftSection={<IconUserPlus size={16} />}
-                  >
-                    Adicionar pessoa
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      component={Link}
+                      to={`/o/${org.key}/contatos/novo?empresa=${contact!.id}`}
+                      variant="default"
+                      leftSection={<IconUserPlus size={16} />}
+                    >
+                      Adicionar pessoa
+                    </Button>
+                  )}
                 </Group>
                 {people.length === 0 && (
                   <Text size="sm" c="dimmed">
@@ -524,21 +532,27 @@ function ContactForm({ contact }: { contact: Contact | null }) {
           )}
 
           <Group justify="space-between" gap="sm">
-            {editing && org.canManage ? (
+            {editing && role.can('ADMIN') ? (
               <Button variant="subtle" color="red" leftSection={<IconTrash size={16} />} onClick={() => setConfirmDelete(true)}>
                 Excluir
               </Button>
             ) : (
               <span />
             )}
-            <Group gap="sm">
+            {canEdit ? (
+              <Group gap="sm">
+                <Button component={Link} to={`/o/${org.key}/contatos`} variant="default">
+                  Descartar
+                </Button>
+                <Button type="submit" loading={saving} disabled={photoBusy}>
+                  Salvar
+                </Button>
+              </Group>
+            ) : (
               <Button component={Link} to={`/o/${org.key}/contatos`} variant="default">
-                Descartar
+                Voltar
               </Button>
-              <Button type="submit" loading={saving} disabled={photoBusy}>
-                Salvar
-              </Button>
-            </Group>
+            )}
           </Group>
         </Stack>
       </form>

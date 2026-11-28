@@ -8,6 +8,7 @@ import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { AppIcon } from '../AppIcon';
 import classes from './quiz.module.css';
 
@@ -22,6 +23,8 @@ export const PHASE: Record<QuizPhase, { label: string; color: string }> = {
 export function QuizListPage() {
   const { token } = useSession();
   const { org } = useOrg();
+  /** Leitor joga (entra nas partidas), mas não cria quiz nem começa partida. */
+  const canCreate = useAppRole('quiz').can('EDITOR');
   const navigate = useNavigate();
   const [list, setList] = useState<QuizList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,9 +74,11 @@ export function QuizListPage() {
               Monte as perguntas, comece uma partida e o time responde ao mesmo tempo pelo celular.
             </Text>
           </div>
-          <Button component={Link} to={`/o/${org.key}/quiz/novo`} leftSection={<IconPlus size={18} />}>
-            Novo quiz
-          </Button>
+          {canCreate && (
+            <Button component={Link} to={`/o/${org.key}/quiz/novo`} leftSection={<IconPlus size={18} />}>
+              Novo quiz
+            </Button>
+          )}
         </Group>
         {error && (
           <Alert color="red" variant="light" withCloseButton onClose={() => setError(null)}>
@@ -157,9 +162,11 @@ export function QuizListPage() {
                         <Text size="sm" c="dimmed" style={{ flex: 1 }}>
                           {quiz.questionCount} {quiz.questionCount === 1 ? 'pergunta' : 'perguntas'} · {quiz.createdByName}
                         </Text>
-                        <Button variant="light" leftSection={<IconPlayerPlay size={16} />} loading={starting === quiz.id} onClick={() => void start(quiz)} mt="xs">
-                          Começar partida
-                        </Button>
+                        {canCreate && (
+                          <Button variant="light" leftSection={<IconPlayerPlay size={16} />} loading={starting === quiz.id} onClick={() => void start(quiz)} mt="xs">
+                            Começar partida
+                          </Button>
+                        )}
                       </Stack>
                     </Card>
                   ))}

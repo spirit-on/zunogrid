@@ -80,3 +80,12 @@ a,
 :root[data-mantine-color-scheme='dark'] {
   color-scheme: dark;
 }
+
+/* Leitor (papel do app): um fieldset desabilita os campos sem mexer no layout (os filhos continuam no Stack/Grid). */
+.read-only-set {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

@@ -8,12 +8,15 @@ import { HeaderTitle } from '../../components/HeaderTitle';
 import { EntityGrid } from '../../entities/EntityGrid';
 import { PROJECT_LABELS } from '../../entities/labels';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 
 /** App Projetos da organização (#/o/:orgKey/projetos). */
 export function OrgProjectsPage() {
   const navigate = useNavigate();
   const { token } = useSession();
   const { org, projects } = useOrg();
+  // Criar e editar projetos é do Administrador do app Projetos (o admin da org já é).
+  const canManageProjects = useAppRole('projetos').can('ADMIN');
 
   return (
     <AppGate app="projetos">
@@ -30,7 +33,7 @@ export function OrgProjectsPage() {
         labels={PROJECT_LABELS}
         state={projects.state}
         reload={projects.reload}
-        canManage={org.canManage}
+        canManage={canManageProjects}
         onOpen={(project) => navigate(`/o/${org.key}/projetos/${project.key}`)}
         create={(input) => api.createProject(token, org.id, input)}
         update={(project, input) => api.updateProject(token, project.id, input)}

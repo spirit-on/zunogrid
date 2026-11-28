@@ -46,11 +46,14 @@ export interface AttachmentsPanelProps {
   items: AttachmentInfo[];
   onChange(items: AttachmentInfo[]): void;
   /** Quem gerencia a org exclui qualquer anexo; os demais, só os que enviaram. */
+  /** Exclui o anexo de qualquer pessoa (administrador do app). */
   canManage: boolean;
+  /** Envia e exclui os próprios (Editor ou mais); sem isso, só baixa. */
+  canEdit?: boolean;
 }
 
 /** Lista de anexos com envio (arrastar ou escolher), download e exclusão. Arquivos de até 10 MB, guardados no Cloud Storage. */
-export function AttachmentsPanel({ owner, recordId, items, onChange, canManage }: AttachmentsPanelProps) {
+export function AttachmentsPanel({ owner, recordId, items, onChange, canManage, canEdit = true }: AttachmentsPanelProps) {
   const { token, user } = useSession();
   const [uploading, setUploading] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -118,31 +121,33 @@ export function AttachmentsPanel({ owner, recordId, items, onChange, canManage }
 
   return (
     <Stack gap="sm">
-      <div
-        className={classes.drop}
-        data-dragging={dragging || undefined}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-      >
-        <IconPaperclip size={22} aria-hidden="true" />
-        <Text size="sm" c="dimmed" ta="center" visibleFrom="sm">
-          Arraste arquivos para cá ou
-        </Text>
-        <FileButton onChange={(files) => void upload(files)} accept={ACCEPT} multiple>
-          {(props) => (
-            <Button {...props} variant="light">
-              Escolher arquivos
-            </Button>
-          )}
-        </FileButton>
-        <Text size="xs" c="dimmed" ta="center">
-          PDF, imagens, documentos, planilhas e zip, até {formatBytes(ATTACHMENT_MAX_BYTES)} cada.
-        </Text>
-      </div>
+      {canEdit && (
+        <div
+          className={classes.drop}
+          data-dragging={dragging || undefined}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          <IconPaperclip size={22} aria-hidden="true" />
+          <Text size="sm" c="dimmed" ta="center" visibleFrom="sm">
+            Arraste arquivos para cá ou
+          </Text>
+          <FileButton onChange={(files) => void upload(files)} accept={ACCEPT} multiple>
+            {(props) => (
+              <Button {...props} variant="light">
+                Escolher arquivos
+              </Button>
+            )}
+          </FileButton>
+          <Text size="xs" c="dimmed" ta="center">
+            PDF, imagens, documentos, planilhas e zip, até {formatBytes(ATTACHMENT_MAX_BYTES)} cada.
+          </Text>
+        </div>
+      )}
 
       {errors.map((message) => (
         <Alert key={message} color="red" variant="light" p="xs" withCloseButton onClose={() => setErrors((l) => l.filter((m) => m !== message))}>
@@ -166,7 +171,7 @@ export function AttachmentsPanel({ owner, recordId, items, onChange, canManage }
       )}
 
       {items.map((item) => {
-        const mayDelete = canManage || item.uploadedBy === user.email;
+        const mayDelete = canManage || (canEdit && item.uploadedBy === user.email);
         return (
           <Stack key={item.id} gap={4} className={classes.item}>
             <Group gap="sm" wrap="nowrap">

@@ -37,6 +37,7 @@ import { api, errorMessage } from "../../api";
 import { useSession } from "../../auth/useAuth";
 import { saveBlob, saveToDevice } from "../../components/attachments/files";
 import { useOrg } from "../../orgs/OrgLayout";
+import { useAppRole } from "../../orgs/useAppRole";
 import { DEFAULT_SCALE, isGridField } from "@smarthub/shared";
 import { hasOptions } from "./QuestionCard";
 import classes from "./forms.module.css";
@@ -109,6 +110,7 @@ export function FormResponsesView({
 }) {
   const { token } = useSession();
   const { org } = useOrg();
+  const forms = useAppRole('formularios');
   const [responses, setResponses] = useState<FormResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"summary" | "single">("summary");
@@ -220,7 +222,7 @@ export function FormResponsesView({
             size="md"
             label="Aceitando respostas pelo link aberto"
             checked={form.acceptingResponses}
-            disabled={busy}
+            disabled={busy || !forms.can('EDITOR')}
             onChange={(e) => void toggle(e.currentTarget.checked)}
           />
           {responses.length > 0 && (
@@ -365,7 +367,7 @@ export function FormResponsesView({
                 <IconChevronRight size={18} />
               </ActionIcon>
             </Group>
-            {org.canManage && (
+            {forms.can('ADMIN') && (
               <ActionIcon
                 variant="subtle"
                 color="red"

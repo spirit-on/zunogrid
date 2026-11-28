@@ -39,6 +39,7 @@ import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { AppIcon } from '../AppIcon';
 import { confetti, playWin } from './effects';
 import { SpinWheel, type SpinWheelHandle } from './SpinWheel';
@@ -61,6 +62,8 @@ export function WheelPage() {
   const { wheelId = '' } = useParams();
   const { token } = useSession();
   const { org } = useOrg();
+  /** Leitor: gira na tela, mas nada é salvo (nem nomes nem resultados) e os campos ficam desabilitados. */
+  const canEdit = useAppRole('roleta').can('EDITOR');
   const navigate = useNavigate();
   const listPath = `/o/${org.key}/roleta`;
 
@@ -110,6 +113,7 @@ export function WheelPage() {
     window.clearTimeout(timer.current);
     const current = draftRef.current;
     if (!current) return;
+    if (!canEdit) return setSave('saved');
     if (inflight.current) {
       again.current = true;
       return;
@@ -135,7 +139,7 @@ export function WheelPage() {
         void flush();
       }
     }
-  }, [token, org.id, wheelId]);
+  }, [token, org.id, wheelId, canEdit]);
 
   const change = (update: (current: WheelInput) => WheelInput, syncText = false) => {
     const current = draftRef.current ?? draft;
@@ -300,6 +304,7 @@ export function WheelPage() {
 
         <Grid.Col span={{ base: 12, md: 5, lg: 4 }}>
           <Stack gap="md">
+            <fieldset disabled={!canEdit} className="read-only-set">
             <div>
               <TextInput
                 label="Nome da roleta"
@@ -311,8 +316,9 @@ export function WheelPage() {
                 }}
                 error={status === 'error' && !draft.name.trim() ? 'Dê um nome à roleta.' : undefined}
               />
-              <SaveLine status={status} error={draft.name.trim() ? saveError : null} onRetry={() => void flush()} />
+              {canEdit && <SaveLine status={status} error={draft.name.trim() ? saveError : null} onRetry={() => void flush()} />}
             </div>
+            </fieldset>
 
             <Tabs value={tab} onChange={setTab} keepMounted={false}>
               <Tabs.List grow>
@@ -321,6 +327,7 @@ export function WheelPage() {
               </Tabs.List>
 
               <Tabs.Panel value="nomes" pt="md">
+                <fieldset disabled={!canEdit} className="read-only-set">
                 <Stack gap="sm">
                   <Textarea
                     className={classes.names}
@@ -399,6 +406,7 @@ export function WheelPage() {
                     </Stack>
                   )}
                 </Stack>
+                </fieldset>
               </Tabs.Panel>
 
               <Tabs.Panel value="resultados" pt="md">
@@ -428,16 +436,19 @@ export function WheelPage() {
                         </Group>
                       ))}
                     </Stack>
-                    <Group justify="flex-end">
-                      <Button variant="subtle" color="red" onClick={() => change((d) => ({ ...d, history: [] }))}>
-                        Limpar resultados
-                      </Button>
-                    </Group>
+                    {canEdit && (
+                      <Group justify="flex-end">
+                        <Button variant="subtle" color="red" onClick={() => change((d) => ({ ...d, history: [] }))}>
+                          Limpar resultados
+                        </Button>
+                      </Group>
+                    )}
                   </Stack>
                 )}
               </Tabs.Panel>
             </Tabs>
 
+            <fieldset disabled={!canEdit} className="read-only-set">
             <Stack gap="sm" pt="xs" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
               <Text size="sm" fw={600} pt="sm">
                 Opções
@@ -471,6 +482,7 @@ export function WheelPage() {
                 </Group>
               )}
             </Stack>
+            </fieldset>
           </Stack>
         </Grid.Col>
       </Grid>
