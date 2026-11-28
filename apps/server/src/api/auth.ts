@@ -1,5 +1,6 @@
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RESET_CODE_LENGTH, USER_LIMITS, type ServerImpl, type UserRole } from '@smarthub/shared';
 import { requireSession } from '../auth/guard';
+import { signInWithPassword } from '../auth/login';
 import { INVALID_CODE, requestReset, resetWithCode } from '../auth/password-reset';
 import { currentSession } from '../auth/session';
 import { findUserByEmail, updateUser } from '../db';
@@ -11,10 +12,18 @@ import { requireEmail, requireObject, requireString } from './validate';
 const ROLES: readonly UserRole[] = ['OWNER', 'ADMIN', 'MEMBER'];
 
 /**
- * Autenticação. O login (e-mail e senha) acontece no navegador, no Firebase Auth; aqui ficam o "primeiro acesso" /
- * "esqueci a senha" (código de 6 dígitos por e-mail) e a sessão (cadastro em `usuarios`).
+ * Autenticação: login (e-mail e senha conferidos aqui, com bloqueio escalonado; o navegador recebe um custom token
+ * do Firebase Auth), "primeiro acesso" / "esqueci a senha" (código de 6 dígitos por e-mail) e a sessão (cadastro em
+ * `usuarios`).
  */
-export const authApi: Pick<ServerImpl, 'requestPasswordReset' | 'resetPassword' | 'getSession' | 'logout' | 'listUsers' | 'saveUser'> = {
+export const authApi: Pick<ServerImpl, 'signInWithPassword' | 'requestPasswordReset' | 'resetPassword' | 'getSession' | 'logout' | 'listUsers' | 'saveUser'> = {
+  signInWithPassword: expose('signInWithPassword', async (input) => {
+    const data = requireObject(input);
+    const email = typeof data.email === 'string' ? data.email.slice(0, 254) : '';
+    const password = typeof data.password === 'string' ? data.password.slice(0, PASSWORD_MAX_LENGTH + 1) : '';
+    return signInWithPassword(email, password);
+  }),
+
   requestPasswordReset: expose('requestPasswordReset', async (input) => {
     await requestReset(requireEmail(requireObject(input).email));
   }),

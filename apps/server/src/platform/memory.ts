@@ -115,6 +115,9 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async revokeSessions(uid) {
       for (const u of users.values()) if (u.uid === uid) u.revoked++;
     },
+    async createCustomToken(uid) {
+      return `custom:${uid}`;
+    },
   };
 
   const outbox: Email[] = [];

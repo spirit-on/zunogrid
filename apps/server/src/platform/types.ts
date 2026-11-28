@@ -60,6 +60,8 @@ export interface AuthAdmin {
   setPassword(uid: string, password: string): Promise<void>;
   /** Derruba as sessões abertas (os tokens deixam de renovar). */
   revokeSessions(uid: string): Promise<void>;
+  /** Token para o navegador entrar (`signInWithCustomToken`) depois que o nosso login conferiu a senha. */
+  createCustomToken(uid: string): Promise<string>;
 }
 
 export interface Email {

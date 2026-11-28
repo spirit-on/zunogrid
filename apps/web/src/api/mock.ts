@@ -306,6 +306,10 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     if (password !== MOCK_PASSWORD) throw new Error('E-mail ou senha inválidos.');
     return openSession({ email: email.toLowerCase(), name: nameFromEmail(email) });
   },
+  signInWithPassword({ email, password }) {
+    if (password !== MOCK_PASSWORD) throw new Error('E-mail ou senha incorretos.');
+    return { customToken: `mock:${email.trim().toLowerCase()}` };
+  },
   requestPasswordReset() {
     // Silencioso de propósito, como o servidor real.
   },

@@ -140,6 +140,11 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     async revokeSessions(uid) {
       await (await adminAuthP()).revokeRefreshTokens(uid);
     },
+    async createCustomToken(uid) {
+      // Assina pela API do IAM (signBlob): a conta de serviço da Function precisa do papel "Service Account Token
+      // Creator" sobre ela mesma.
+      return await (await adminAuthP()).createCustomToken(uid);
+    },
   };
 
   let storageModule: Promise<ReturnType<import('firebase-admin/storage').Storage['bucket']>> | null = null;

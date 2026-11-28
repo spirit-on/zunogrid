@@ -416,6 +416,11 @@ export interface ServerApi {
    * Sempre "dá certo" do ponto de vista do front, para não revelar quais e-mails existem.
    */
   requestPasswordReset(input: PasswordResetRequestInput): void;
+  /**
+   * Login: confere e-mail e senha (com bloqueio escalonado por conta e limite por rede) e devolve o token para
+   * `signInWithCustomToken` no Firebase Auth. Pública.
+   */
+  signInWithPassword(input: PasswordLoginInput): { customToken: string };
   /** Troca a senha usando o código recebido por e-mail. Serve também para o primeiro acesso. */
   resetPassword(input: PasswordResetInput): void;
   /** Sessão de quem está logado no Firebase Auth, ou null se não tem cadastro ativo em `usuarios`. */

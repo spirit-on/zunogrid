@@ -6,6 +6,7 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { requireOrgApp } from '../orgs/access';
+import { networkOf } from '../lib/ip';
 import { callerIp, platform } from '../platform/context';
 import { createGuest, type LiveResource } from './participants';
 
@@ -45,7 +46,7 @@ const newInvite = () => (uuid() + uuid()).replace(/-/g, ''); // 64 hex
 /**
  * Limites do PIN (janelas de 10 min), em degraus:
  * - normal: 20 tentativas por IP;
- * - com 300 erros no total (muitos IPs chutando): 3 por **rede** (/24 no IPv4, /64 no IPv6), para não bastar trocar
+ * - com 300 erros no total (muitos IPs chutando): 3 por **rede** (/24 no IPv4, /48 no IPv6; ver lib/ip), para não bastar trocar
  *   de IP dentro da mesma rede; quem tem o PIN certo continua entrando;
  * - com 1000 erros no total: a busca por PIN para para todos até a janela virar (o link e o QR seguem valendo).
  *   Chegar aqui exige centenas de redes diferentes, e o teto limita o total de chutes (~72 mil em 12 h, a validade
@@ -55,18 +56,6 @@ const PIN_TRIES_PER_IP = 20;
 const PIN_FAILURES_STRICT = 300;
 const PIN_TRIES_PER_NETWORK_STRICT = 3;
 const PIN_FAILURES_STOP = 1000;
-
-/** Rede do IP: /24 no IPv4, /64 no IPv6. */
-export function networkOf(ip: string): string {
-  const v4 = ip.match(/^(?:::ffff:)?(\d+\.\d+\.\d+)\.\d+$/i);
-  if (v4) return v4[1]!;
-  if (!ip.includes(':')) return ip;
-  const [head = '', tail = ''] = ip.toLowerCase().split('::');
-  const left = head ? head.split(':') : [];
-  const right = tail ? tail.split(':') : [];
-  const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
-  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':');
-}
 const JOINS_PER_INVITE_HOUR = 300;
 const JOINS_PER_IP_HOUR = 40;
 

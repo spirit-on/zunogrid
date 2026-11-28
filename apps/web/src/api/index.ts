@@ -175,6 +175,7 @@ export function watchPublic(liveId: string, onData: (data: Record<string, unknow
 export const auth = { loginWithPassword, localUserEmail, restoreSession, logout };
 
 export const api: AsyncApi = {
+  signInWithPassword: (input) => call('signInWithPassword', input),
   requestPasswordReset: (input) => call('requestPasswordReset', input),
   resetPassword: (input) => call('resetPassword', input),
   getSession: (token) => call('getSession', token),

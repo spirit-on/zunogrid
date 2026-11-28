@@ -182,7 +182,7 @@ describe('quiz', () => {
     await env.gs.resolveLivePin(share.pin);
     await fail(2, (i) => `2001:db8:1:2::${i + 5}`);
     env.state.ip = '2001:0db8:0001:0002:ffff::9';
-    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'IPv6 por /64');
+    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'IPv6 por /48');
     // Teto: 1000 erros no total pausam o PIN para todos.
     await fail(1000 - 304, (i) => `11.${i >> 8}.${i & 255}.1`);
     env.state.ip = '192.168.0.1';

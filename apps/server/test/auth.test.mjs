@@ -18,7 +18,7 @@ describe('primeiro acesso e redefinição de senha', () => {
 
     await env.gs.resetPassword({ email: ANA, code, newPassword: 'senhaforte1' });
     const account = env.state.authUsers.get(ANA);
-    assert.equal(account.password, '', 'a senha não vai para o Firebase Auth');
+    assert.match(account.password, /^[0-9a-f]{64}$/, 'no Firebase Auth fica uma senha aleatória (a antiga para de valer)');
     const [credential] = env.records('credenciais');
     assert.equal(credential.email, ANA);
     assert.match(credential.hash, /^scrypt\$16384\$8\$1\$/);
@@ -197,7 +197,7 @@ describe('superfície', () => {
     const names = Object.keys(handlers);
     assert.ok(names.length > 90);
     for (const name of names) assert.equal(typeof handlers[name], 'function', name);
-    assert.equal(names.includes('loginWithPassword'), false, 'login é no navegador (Firebase Auth)');
+    assert.equal(names.includes('loginWithPassword'), false, 'o login é signInWithPassword (custom token)');
     const env = setup();
     env.mem.platform.store.get = async () => {
       throw new Error('detalhe interno');
@@ -208,6 +208,7 @@ describe('superfície', () => {
   test('coleções declaradas', () => {
     assert.deepEqual([...declaredTables.keys()].sort(), [
       'anexos',
+      'bloqueios_login',
       'codigos_redefinicao',
       'contatos',
       'convidados',
