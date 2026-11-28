@@ -162,6 +162,7 @@ export async function sendOrgInviteEmail({ to, name, orgName, invitedBy, firstAc
       title: `Você foi adicionado à ${orgName}`,
       paragraphs: [greeting, body, next],
       action: { label: firstAccess ? 'Criar minha senha' : 'Abrir o Zunogrid', url },
+      footer: `Você recebeu este e-mail porque ${invitedBy} adicionou este endereço a uma organização no Zunogrid.`,
     }),
   });
 }

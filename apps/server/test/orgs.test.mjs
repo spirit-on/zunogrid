@@ -517,3 +517,23 @@ describe('membros pela org: abusos', () => {
     assert.equal(env.records('usuarios').find((u) => u.email === 'chefe@exemplo.com').papel, 'OWNER');
   });
 });
+
+describe('membros pela org: revisão final', () => {
+  test('e-mail de convite explica por que a pessoa recebeu (não fala em código pedido)', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: 'novo@exemplo.com', role: 'EDITOR', apps: {} });
+    const mail = env.state.outbox.at(-1);
+    assert.doesNotMatch(mail.html, /pediu um código/);
+    assert.match(mail.html, /Gerente adicionou este endereço/);
+  });
+
+  test('Usuários (global) e Membros (org) criando a mesma pessoa ao mesmo tempo: o papel global não se perde', async () => {
+    const { env, tokens, org } = await acme();
+    // allSettled: em paralelo, o conferidor de "operação sem await" dos testes pode acusar a outra chamada.
+    await Promise.allSettled([
+      env.gs.saveUser(tokens[OWNER], { email: 'x@exemplo.com', name: 'Xis', role: 'ADMIN', active: true }),
+      env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: 'x@exemplo.com', role: 'EDITOR', apps: {} }),
+    ]);
+    assert.equal(env.records('usuarios').find((u) => u.email === 'x@exemplo.com').papel, 'ADMIN');
+  });
+});

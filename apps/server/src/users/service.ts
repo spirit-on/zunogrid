@@ -7,6 +7,8 @@ import { platform } from '../platform/context';
 
 /** Tela Usuários: quem pode entrar no Zunogrid. Só OWNER/ADMIN global; só OWNER mexe em OWNER. */
 const FORBIDDEN = 'Você não tem permissão para fazer isso.';
+/** Mesma trava do cadastro feito por uma org (orgs/service.ts): os dois caminhos criam linhas em `usuarios`. */
+const USERS_LOCK = 'usuarios';
 
 function toManaged(row: UserRow, lock: LoginLock | null): ManagedUser {
   return {
@@ -72,7 +74,7 @@ export async function saveUser(session: AuthSession, input: UserInput): Promise<
       atualizado_em: now,
     });
     return toManaged(created, await lockOf(input.email));
-  });
+  }, USERS_LOCK);
 }
 
 export async function unlockUser(session: AuthSession, email: string): Promise<ManagedUser> {

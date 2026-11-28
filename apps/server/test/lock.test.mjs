@@ -42,6 +42,6 @@ describe('trava', () => {
 
     keys.splice(0);
     await env.gs.saveUser(tokens[OWNER], { email: 'nova@exemplo.com', name: 'Nova', role: 'MEMBER', active: true });
-    assert.deepEqual(keys, ['global']);
+    assert.deepEqual(keys, ['usuarios'], 'usuários: mesma trava do cadastro feito por uma org');
   });
 });
