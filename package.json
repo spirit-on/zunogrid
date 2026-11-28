@@ -1,0 +1,22 @@
+{
+  "name": "smarthub",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @smarthub/web dev",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "pnpm clean && pnpm --filter @smarthub/web build && pnpm --filter @smarthub/server build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "deploy": "pnpm build && pnpm run functions:deps && firebase deploy",
+    "deploy:web": "pnpm build && firebase deploy --only hosting",
+    "deploy:functions": "pnpm build && pnpm run functions:deps && firebase deploy --only functions",
+    "functions:deps": "npm install --prefix dist/functions --omit dev --no-audit --no-fund --no-package-lock",
+    "deploy:rules": "firebase deploy --only firestore,storage"
+  },
+  "packageManager": "pnpm@11.15.1",
+  "devDependencies": {
+    "firebase-tools": "^15.37.0"
+  }
+}

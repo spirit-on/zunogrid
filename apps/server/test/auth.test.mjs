@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { declaredTables, handlers } from '../.test-build/server.mjs';
+import { createEnv, definePassword, requestCode, setup, setUserField } from './helpers.mjs';
+
+const ANA = 'ana.souza@exemplo.com';
+const tok = (email) => `tok:${email}`;
+
+describe('primeiro acesso e redefinição de senha', () => {
+  test('código por e-mail cria a conta no Firebase Auth com a senha; sessão vem do cadastro', async () => {
+    const env = setup();
+    const code = await requestCode(env, 'Ana.Souza@Exemplo.com');
+    assert.match(code, /^\d{6}$/);
+    const mail = env.state.outbox.at(-1);
+    assert.equal(mail.to, ANA);
+    assert.match(mail.html, /Crie sua senha/);
+    assert.equal(env.records('codigos_redefinicao')[0].codigo_hash.includes(code), false, 'guarda o HMAC, não o código');
+
+    await env.gs.resetPassword({ email: ANA, code, newPassword: 'senhaforte1' });
+    const account = env.state.authUsers.get(ANA);
+    assert.equal(account.password, 'senhaforte1');
+    assert.equal(account.revoked, 1, 'derruba sessões abertas');
+    assert.equal(env.records('usuarios')[0].senha_definida, 'SIM');
+
+    const session = await env.gs.getSession(tok(ANA));
+    assert.deepEqual(session.user, { email: ANA, name: 'Ana Souza', role: 'MEMBER' });
+    assert.ok(env.records('usuarios')[0].ultimo_login_em);
+
+    env.state.cache.clear();
+    await requestCode(env, ANA);
+    assert.match(env.state.outbox.at(-1).html, /Redefina sua senha/);
+  });
+
+  test('código vale uma vez, expira, e cai depois de 5 tentativas erradas', async () => {
+    const env = setup();
+    const code = await requestCode(env, ANA);
+    const reset = (c) => env.gs.resetPassword({ email: ANA, code: c, newPassword: 'senhaforte1' });
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await assert.rejects(() => reset(wrong), /Código inválido ou expirado/);
+    await assert.rejects(() => reset(code), /Código inválido ou expirado/, 'bloqueado depois de 5 erros');
+
+    env.state.cache.clear();
+    const fresh = await requestCode(env, ANA);
+    await reset(fresh);
+    await assert.rejects(() => reset(fresh), /Código inválido/, 'uso único');
+
+    env.state.cache.clear();
+    const late = await requestCode(env, ANA);
+    env.state.clockOffset = 16 * 60_000;
+    await assert.rejects(() => reset(late), /Código inválido/, 'vale 15 minutos');
+    env.state.clockOffset = 0;
+  });
+
+  test('não revela quem existe: e-mail desconhecido ou inativo não recebe nada nem dá erro', async () => {
+    const env = setup([
+      { email: ANA, nome: 'Ana', ativo: 'SIM' },
+      { email: 'inativa@exemplo.com', nome: 'Inativa', ativo: 'NAO' },
+    ]);
+    await env.gs.requestPasswordReset({ email: 'ninguem@exemplo.com' });
+    await env.gs.requestPasswordReset({ email: 'inativa@exemplo.com' });
+    assert.equal(env.state.outbox.length, 0);
+    await assert.rejects(() => env.gs.requestPasswordReset({ email: 'não é e-mail' }), /e-mail válido/);
+  });
+
+  test('intervalo de 30 s entre envios e no máximo 5 por hora', async () => {
+    const env = setup();
+    await requestCode(env, ANA);
+    await env.gs.requestPasswordReset({ email: ANA });
+    assert.equal(env.state.outbox.length, 1, 'repetido em menos de 30 s é ignorado');
+    for (let i = 0; i < 6; i++) {
+      env.state.clockOffset += 31_000;
+      await env.gs.requestPasswordReset({ email: ANA });
+    }
+    assert.equal(env.state.outbox.length, 5, 'teto por hora');
+    env.state.clockOffset = 0;
+  });
+
+  test('senha fora do tamanho e código mal formado são recusados', async () => {
+    const env = setup();
+    const code = await requestCode(env, ANA);
+    await assert.rejects(() => env.gs.resetPassword({ email: ANA, code, newPassword: 'curta' }), /entre 8 e 128/);
+    await assert.rejects(() => env.gs.resetPassword({ email: ANA, code: '12a456', newPassword: 'senhaforte1' }), /Código inválido/);
+  });
+
+  test('falha no envio do e-mail avisa e libera o reenvio', async () => {
+    const env = setup();
+    const send = env.mem.platform.mailer.send;
+    env.mem.platform.mailer.send = async () => {
+      throw new Error('Resend fora do ar');
+    };
+    await assert.rejects(() => env.gs.requestPasswordReset({ email: ANA }), /Não conseguimos enviar o e-mail/);
+    env.mem.platform.mailer.send = send;
+    await env.gs.requestPasswordReset({ email: ANA });
+    assert.equal(env.state.outbox.length, 1);
+  });
+});
+
+describe('sessão', () => {
+  test('anônimo, sem cadastro ou inativo não tem sessão; funções protegidas pedem login de novo', async () => {
+    const env = setup([{ email: ANA, nome: 'Ana', ativo: 'SIM' }]);
+    await definePassword(env, ANA, 'senhaforte1');
+    assert.equal(await env.gs.getSession(''), null);
+    assert.equal(await env.gs.getSession(tok('estranho@exemplo.com')), null, 'conta no Auth sem cadastro não entra');
+    assert.ok(await env.gs.getSession(tok(ANA)));
+
+    setUserField(env, ANA, 'ativo', 'NAO');
+    assert.equal(await env.gs.getSession(tok(ANA)), null, 'desativar corta na hora');
+    await assert.rejects(() => env.gs.listOrganizations(tok(ANA)), /^Error: Sua sessão expirou\. Entre de novo\.$/);
+    await assert.rejects(() => env.gs.listOrganizations(''), /Sua sessão expirou/);
+  });
+
+  test('papel global vem do cadastro e vale na hora', async () => {
+    const env = setup([{ email: ANA, nome: 'Ana', ativo: 'SIM', papel: 'admin' }]);
+    assert.equal((await env.gs.getSession(tok(ANA))).user.role, 'ADMIN');
+    setUserField(env, ANA, 'papel', '');
+    assert.equal((await env.gs.getSession(tok(ANA))).user.role, 'MEMBER');
+  });
+
+  test('OWNER_EMAILS: o primeiro dono entra com o banco vazio', async () => {
+    const env = createEnv({ OWNER_EMAILS: 'Dona@Exemplo.com, outra@exemplo.com' });
+    const session = await env.gs.getSession(tok('dona@exemplo.com'));
+    assert.equal(session.user.role, 'OWNER');
+    assert.equal(env.records('usuarios')[0].criado_por, 'OWNER_EMAILS');
+    assert.equal(await env.gs.getSession(tok('fulano@exemplo.com')), null);
+    // Também pode começar pelo "primeiro acesso".
+    await env.gs.requestPasswordReset({ email: 'outra@exemplo.com' });
+    assert.equal(env.state.outbox.length, 1);
+  });
+});
+
+describe('troca de senha derruba logins anteriores', () => {
+  test('token emitido antes da redefinição não vale; login novo vale', async () => {
+    const env = setup([{ email: 'ana@exemplo.com', nome: 'Ana', ativo: 'SIM' }]);
+    await definePassword(env, 'ana@exemplo.com', 'senhaforte1');
+    const old = Math.floor(Date.now() / 1000) - 120;
+    await new Promise((r) => setTimeout(r, 5));
+    await definePassword(env, 'ana@exemplo.com', 'outrasenha2');
+    assert.equal(await env.gs.getSession(`tok:ana@exemplo.com|${old}`), null);
+    const fresh = Math.floor(Date.now() / 1000) + 1;
+    assert.equal((await env.gs.getSession(`tok:ana@exemplo.com|${fresh}`)).user.email, 'ana@exemplo.com');
+  });
+});
+
+describe('usuários (tela Usuários)', () => {
+  const people = [
+    { email: 'dona@exemplo.com', nome: 'Dona', papel: 'OWNER' },
+    { email: 'adm@exemplo.com', nome: 'Adm', papel: 'ADMIN' },
+    { email: 'membro@exemplo.com', nome: 'Membro' },
+  ];
+
+  test('OWNER/ADMIN listam e cadastram; membro não', async () => {
+    const env = setup(people);
+    await assert.rejects(() => env.gs.listUsers(tok('membro@exemplo.com')), /permissão/);
+    const created = await env.gs.saveUser(tok('adm@exemplo.com'), { email: 'Nova@Exemplo.com', name: '  Nova   Pessoa ', role: 'MEMBER', active: true });
+    assert.deepEqual({ ...created, createdAt: '' }, { email: 'nova@exemplo.com', name: 'Nova Pessoa', role: 'MEMBER', active: true, passwordSet: false, createdAt: '', lastLoginAt: '' });
+    const list = await env.gs.listUsers(tok('dona@exemplo.com'));
+    assert.deepEqual(list.map((u) => u.email), ['adm@exemplo.com', 'dona@exemplo.com', 'membro@exemplo.com', 'nova@exemplo.com']);
+    // A nova pessoa já pode fazer o primeiro acesso.
+    assert.match(await requestCode(env, 'nova@exemplo.com'), /^\d{6}$/);
+  });
+
+  test('só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel', async () => {
+    const env = setup(people);
+    const adm = tok('adm@exemplo.com');
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'x@exemplo.com', name: 'Xis', role: 'OWNER', active: true }), /Só um OWNER/);
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'dona@exemplo.com', name: 'Dona', role: 'OWNER', active: false }), /Só um OWNER/);
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'membro@exemplo.com', name: 'Membro', role: 'OWNER', active: true }), /Só um OWNER/);
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'adm@exemplo.com', name: 'Adm', role: 'MEMBER', active: true }), /próprio papel/);
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'adm@exemplo.com', name: 'Adm', role: 'ADMIN', active: false }), /desativar/);
+    const promoted = await env.gs.saveUser(tok('dona@exemplo.com'), { email: 'membro@exemplo.com', name: 'Membro', role: 'ADMIN', active: true });
+    assert.equal(promoted.role, 'ADMIN');
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'membro@exemplo.com', name: 'Membro', role: 'GOD', active: true }), /Papel inválido/);
+    await assert.rejects(() => env.gs.saveUser(adm, { email: 'membro@exemplo.com', name: 'M', role: 'MEMBER', active: true }), /de 2 a 80/);
+  });
+
+  test('desativar bloqueia a conta no Auth e derruba as sessões; reativar libera', async () => {
+    const env = setup(people);
+    await definePassword(env, 'membro@exemplo.com', 'senhaforte1');
+    const account = env.state.authUsers.get('membro@exemplo.com');
+    const revokedBefore = account.revoked;
+    await env.gs.saveUser(tok('adm@exemplo.com'), { email: 'membro@exemplo.com', name: 'Membro', role: 'MEMBER', active: false });
+    assert.equal(account.disabled, true);
+    assert.equal(account.revoked, revokedBefore + 1);
+    assert.equal(await env.gs.getSession(tok('membro@exemplo.com')), null);
+    await env.gs.saveUser(tok('adm@exemplo.com'), { email: 'membro@exemplo.com', name: 'Membro Novo', role: 'MEMBER', active: true });
+    assert.equal(account.disabled, false);
+    assert.equal(account.displayName, 'Membro Novo');
+  });
+});
+
+describe('superfície', () => {
+  test('toda função do contrato existe; erro inesperado vira mensagem genérica', async () => {
+    const names = Object.keys(handlers);
+    assert.ok(names.length > 90);
+    for (const name of names) assert.equal(typeof handlers[name], 'function', name);
+    assert.equal(names.includes('loginWithPassword'), false, 'login é no navegador (Firebase Auth)');
+    const env = setup();
+    env.mem.platform.store.get = async () => {
+      throw new Error('detalhe interno');
+    };
+    await assert.rejects(() => env.gs.getSession(tok(ANA)), /^Error: Algo deu errado no servidor/);
+  });
+
+  test('coleções declaradas', () => {
+    assert.deepEqual([...declaredTables.keys()].sort(), [
+      'anexos',
+      'codigos_redefinicao',
+      'contatos',
+      'crm_etapas',
+      'crm_historico',
+      'crm_marcadores',
+      'crm_oportunidades',
+      'crm_tarefas',
+      'formularios',
+      'formularios_links',
+      'formularios_respostas',
+      'marcadores_contato',
+      'membros_organizacao',
+      'organizacoes',
+      'poker_itens',
+      'poker_salas',
+      'projetos',
+      'quiz_partidas',
+      'quizzes',
+      'retro_acoes',
+      'retro_cartoes',
+      'retros',
+      'roletas',
+      'usuarios',
+    ]);
+  });
+});

@@ -1,0 +1,36 @@
+/**
+ * Todas as funções chamáveis pelo front, pelo nome. A Cloud Function `api` (functions.ts) recebe { name, args } e
+ * chama a função daqui; os testes chamam direto (test/harness.mjs).
+ *
+ * ATENÇÃO: qualquer visitante pode chamar a Function com qualquer nome. Toda função passa por expose(), valida as
+ * entradas e, quando for dado protegido, exige sessão (requireSession).
+ */
+import type { ServerImpl } from '@smarthub/shared';
+import { attachmentsApi } from './api/attachments';
+import { authApi } from './api/auth';
+import { contactsApi } from './api/contacts';
+import { crmApi } from './api/crm';
+import { formsApi } from './api/forms';
+import { orgsApi } from './api/orgs';
+import { pokerApi } from './api/poker';
+import { quizApi } from './api/quiz';
+import { retroApi } from './api/retro';
+import { wheelsApi } from './api/wheels';
+
+// Garante em tempo de compilação que o server implementa o contrato do front.
+export const handlers: ServerImpl = {
+  ...authApi,
+  ...orgsApi,
+  ...contactsApi,
+  ...crmApi,
+  ...attachmentsApi,
+  ...formsApi,
+  ...wheelsApi,
+  ...retroApi,
+  ...pokerApi,
+  ...quizApi,
+};
+
+export { runCall, setPlatform } from './platform/context';
+export { declaredTables } from './db';
+export { PublicError } from './lib/errors';

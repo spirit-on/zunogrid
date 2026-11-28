@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="446 142 484 484" role="img" aria-label="Smarthub">
+  <!-- Conceito: uma rede de nós (o hub) com um "S" que a atravessa. Cores: ver brand/README.md -->
+  <!-- arestas -->
+  <line x1="687" y1="195" x2="823" y2="266" stroke="#6a2bbd" stroke-width="22" stroke-linecap="round"/>
+  <line x1="823" y1="266" x2="883" y2="378" stroke="#1ec8a5" stroke-width="22" stroke-linecap="round"/>
+  <line x1="822" y1="266" x2="821" y2="488" stroke="#9667da" stroke-width="22" stroke-linecap="round"/>
+  <line x1="688" y1="303" x2="883" y2="378" stroke="#9667da" stroke-width="22" stroke-linecap="round"/>
+  <line x1="554" y1="278" x2="493" y2="379" stroke="#9667da" stroke-width="22" stroke-linecap="round"/>
+  <line x1="493" y1="379" x2="554" y2="504" stroke="#9667da" stroke-width="22" stroke-linecap="round"/>
+  <line x1="493" y1="379" x2="687" y2="464" stroke="#ffc21a" stroke-width="22" stroke-linecap="round"/>
+  <line x1="554" y1="504" x2="688" y2="573" stroke="#6a2bbd" stroke-width="22" stroke-linecap="round"/>
+  <!-- o "S" -->
+  <path d="M687 195 L630 229 C590 253 582 305 600 338 C614 362 640 370 668 380 L748 409 C778 421 790 445 788 472 C786 503 766 524 738 542 L688 573" fill="none" stroke="#6a2bbd" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- nós -->
+  <circle cx="687" cy="195" r="34" fill="#6a2bbd"/>
+  <circle cx="554" cy="278" r="40" fill="#6a2bbd"/>
+  <circle cx="493" cy="379" r="34" fill="#9667da"/>
+  <circle cx="883" cy="378" r="34" fill="#1ec8a5"/>
+  <circle cx="688" cy="303" r="40" fill="#9667da"/>
+  <circle cx="687" cy="464" r="41" fill="#ffc21a"/>
+  <circle cx="688" cy="573" r="34" fill="#6a2bbd"/>
+  <polygon points="823,228 855.9,247 855.9,285 823,304 790.1,285 790.1,247" fill="#6a2bbd" stroke="#6a2bbd" stroke-width="12" stroke-linejoin="round"/>
+  <polygon points="821,450 853.9,469 853.9,507 821,526 788.1,507 788.1,469" fill="#9667da" stroke="#9667da" stroke-width="12" stroke-linejoin="round"/>
+  <polygon points="554,466 586.9,485 586.9,523 554,542 521.1,523 521.1,485" fill="#6a2bbd" stroke="#6a2bbd" stroke-width="12" stroke-linejoin="round"/>
+</svg>

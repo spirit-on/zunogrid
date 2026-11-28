@@ -1,0 +1,115 @@
+import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, Platform, Store, StoredDoc, ConfigKey } from './types';
+
+/** Plataforma em memória, para os testes (o mesmo papel dos fakes do Apps Script de antes). */
+export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) {
+  const collections = new Map<string, Map<string, Record<string, string>>>();
+  const locks = new Map<string, { holder: string; until: number }>();
+  const live = new Map<string, Record<string, unknown>>();
+  const coll = (name: string) => {
+    let c = collections.get(name);
+    if (!c) collections.set(name, (c = new Map()));
+    return c;
+  };
+  const copy = (id: string, data: Record<string, string>): StoredDoc => ({ id, data: { ...data } });
+
+  const store: Store = {
+    async all(name) {
+      return [...coll(name)].map(([id, data]) => copy(id, data));
+    },
+    async where(name, field, value) {
+      return [...coll(name)].filter(([, d]) => d[field] === value).map(([id, data]) => copy(id, data));
+    },
+    async get(name, id) {
+      const d = coll(name).get(id);
+      return d ? copy(id, d) : null;
+    },
+    async set(name, id, data) {
+      coll(name).set(id, { ...data });
+    },
+    async update(name, id, patch) {
+      const d = coll(name).get(id);
+      if (!d) throw new Error(`Documento ${name}/${id} não existe.`);
+      coll(name).set(id, { ...d, ...patch });
+    },
+    async remove(name, ids) {
+      for (const id of ids) coll(name).delete(id);
+    },
+    async tryLock(key, holder, ttlMs) {
+      const now = Date.now();
+      const current = locks.get(key);
+      if (current && current.holder !== holder && current.until > now) return false;
+      locks.set(key, { holder, until: now + ttlMs });
+      return true;
+    },
+    async unlock(key, holder) {
+      if (locks.get(key)?.holder === holder) locks.delete(key);
+    },
+    async mergeLive(key, data) {
+      // Como o merge do Firestore: mapas se mesclam; null apaga o campo do mapa.
+      const merge = (target: Record<string, unknown>, patch: Record<string, unknown>) => {
+        const out: Record<string, unknown> = { ...target };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === null) delete out[k];
+          else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = merge((out[k] as Record<string, unknown>) ?? {}, v as Record<string, unknown>);
+          else out[k] = v;
+        }
+        return out;
+      };
+      live.set(key, merge(live.get(key) ?? {}, data));
+    },
+    async getLive(key) {
+      const d = live.get(key);
+      return d ? structuredClone(d) : null;
+    },
+  };
+
+  const users = new Map<string, AuthUserRecord & { displayName: string; revoked: number; password: string }>();
+  const auth: AuthAdmin = {
+    async getUserByEmail(email) {
+      const u = users.get(email.toLowerCase());
+      return u ? { uid: u.uid, email: u.email, disabled: u.disabled } : null;
+    },
+    async createUser(email, displayName) {
+      const record = { uid: `uid-${users.size + 1}`, email: email.toLowerCase(), disabled: false, displayName, revoked: 0, password: '' };
+      users.set(record.email, record);
+      return { uid: record.uid, email: record.email, disabled: false };
+    },
+    async setDisabled(uid, disabled) {
+      for (const u of users.values()) if (u.uid === uid) u.disabled = disabled;
+    },
+    async setDisplayName(uid, displayName) {
+      for (const u of users.values()) if (u.uid === uid) u.displayName = displayName;
+    },
+    async setPassword(uid, password) {
+      for (const u of users.values()) if (u.uid === uid) u.password = password;
+    },
+    async revokeSessions(uid) {
+      for (const u of users.values()) if (u.uid === uid) u.revoked++;
+    },
+  };
+
+  const outbox: Email[] = [];
+  const mailer: Mailer = {
+    async send(email) {
+      outbox.push(email);
+    },
+  };
+
+  const blobs = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const files: FileStore = {
+    async save(path, bytes, contentType) {
+      blobs.set(path, { bytes, contentType });
+    },
+    async read(path) {
+      const blob = blobs.get(path);
+      if (!blob) throw new Error(`Arquivo ${path} não existe.`);
+      return blob.bytes;
+    },
+    async remove(path) {
+      blobs.delete(path);
+    },
+  };
+
+  const platform: Platform = { store, auth, mailer, files, config: (key) => config[key] ?? null };
+  return { platform, collections, users, outbox, blobs, live };
+}

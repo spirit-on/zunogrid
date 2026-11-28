@@ -1,0 +1,22 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.label {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.control {
+  min-width: 0;
+}
+
+@media (min-width: 48em) {
+  .row {
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--mantine-spacing-sm);
+  }
+}

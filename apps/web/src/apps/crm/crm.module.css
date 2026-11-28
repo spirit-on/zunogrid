@@ -1,0 +1,704 @@
+/* ------------------------------------------------------------------ Quadro */
+
+.boardHeader {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+
+@media (min-width: 62em) {
+  .boardHeader {
+    grid-template-columns: auto minmax(280px, 560px) minmax(0, 1fr);
+    column-gap: var(--mantine-spacing-xl);
+  }
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--mantine-spacing-md);
+}
+
+@media (min-width: 62em) {
+  .summary {
+    justify-content: flex-end;
+  }
+}
+
+/* O quadro rola na horizontal dentro dele mesmo; a página não. */
+.boardWrap {
+  position: relative;
+}
+
+.board {
+  display: flex;
+  gap: var(--mantine-spacing-md);
+  overflow-x: auto;
+  padding-bottom: 6px;
+  align-items: stretch;
+}
+
+.column {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px;
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+
+  /* Coluna sob o cartão arrastado: a coluna inteira se destaca, de cima a baixo. */
+  &[data-over] {
+    background: light-dark(var(--mantine-color-brand-0), rgba(106, 43, 189, 0.16));
+    box-shadow: inset 0 0 0 1px var(--mantine-color-brand-4);
+  }
+}
+
+.columnHeader {
+  padding: 4px 2px 10px;
+}
+
+.columnBar {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+}
+
+.columnCards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Respiro para a borda dos cartões e a barra de rolagem não colarem na coluna. */
+  padding: 1px 2px 2px 1px;
+}
+
+/* Espaço onde o cartão arrastado vai cair. */
+.dropSlot {
+  flex: none;
+  border: 1px dashed var(--mantine-color-brand-4);
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(rgba(106, 43, 189, 0.07), rgba(174, 138, 228, 0.1));
+}
+
+/* Cópia do cartão que segue o ponteiro durante o arrasto (fica no body, por cima de tudo). */
+.dragOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  pointer-events: none;
+  transform-origin: 30% 20%;
+  will-change: transform;
+
+  & .card {
+    box-shadow:
+      0 12px 28px rgba(28, 21, 48, 0.22),
+      0 2px 6px rgba(28, 21, 48, 0.12);
+    border-color: var(--mantine-color-brand-4);
+  }
+}
+
+/* Enquanto arrasta: mãozinha fechada em todo lugar e nada de selecionar texto. */
+:global(html[data-board-dragging]),
+:global(html[data-board-dragging] *) {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* ------------------------------------------------------------------ Card */
+
+.card {
+  position: relative;
+  flex: none;
+  background: light-dark(#fff, var(--mantine-color-dark-6));
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+
+  &[data-grab] {
+    cursor: grab;
+    user-select: none;
+  }
+}
+
+.cardMain {
+  display: block;
+  width: 100%;
+  padding: 10px 12px 4px;
+
+  &:hover {
+    background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+  }
+}
+
+.cardFooter {
+  padding: 2px 12px 8px;
+}
+
+.cardMove {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+}
+
+/* ---------------------------------------------------------- Celular: etapa */
+
+.mobileCards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------- Oportunidade */
+
+.stageBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.stageButton {
+  border-radius: var(--mantine-radius-sm);
+}
+
+.section {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mantine-color-dimmed);
+}
+
+.contactCard {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.contactLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  min-height: 32px;
+  font-size: var(--mantine-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.contactLink > span {
+  white-space: nowrap;
+}
+
+.noShrink {
+  flex: none;
+  white-space: nowrap;
+}
+
+.iconLink {
+  justify-content: center;
+  min-width: 32px;
+}
+
+@media (pointer: coarse) {
+  .contactLink {
+    min-height: 44px;
+  }
+
+  .iconLink {
+    min-width: 44px;
+  }
+
+  .tab {
+    min-height: 44px;
+  }
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.event {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm);
+}
+
+.eventIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  color: var(--mantine-color-dimmed);
+}
+
+.note {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(var(--mantine-color-yellow-0), rgba(255, 194, 26, 0.08));
+  border: 1px solid light-dark(var(--mantine-color-yellow-2), rgba(255, 194, 26, 0.2));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ------------------------------------------------------------- Funil */
+
+.stageRow {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: var(--mantine-spacing-xs);
+  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+@media (min-width: 36em) {
+  .stageRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* --------------------------------------------------------- Estrelas e etapas */
+
+.star {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+
+.starOn {
+  color: var(--mantine-color-yellow-5);
+}
+
+.starOff {
+  color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+}
+
+.stageSteps {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  padding: 2px 0;
+}
+
+.step {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 18px 0 24px;
+  margin-left: -6px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%);
+
+  &:first-child {
+    margin-left: 0;
+    padding-left: 16px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+    border-radius: var(--mantine-radius-sm) 0 0 var(--mantine-radius-sm);
+  }
+
+  &:hover:not([aria-current]):not(:disabled) {
+    background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+  }
+
+  &[aria-current] {
+    color: #fff;
+    background: var(--mantine-color-brand-6);
+    font-weight: 600;
+  }
+
+  &:disabled {
+    cursor: progress;
+  }
+}
+
+@media (pointer: coarse) {
+  .step {
+    height: 44px;
+  }
+}
+
+.stepCount {
+  margin-left: 6px;
+  font-size: var(--mantine-font-size-xs);
+  opacity: 0.75;
+}
+
+/* --------------------------------------------------- Ficha em página inteira */
+
+.controlBar {
+  position: sticky;
+  top: 56px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-sm);
+  margin: calc(var(--mantine-spacing-lg) * -1) calc(var(--mantine-spacing-md) * -1) 0;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  background: var(--mantine-color-body);
+  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+@media (min-width: 48em) {
+  .controlBar {
+    margin: -40px calc(var(--mantine-spacing-xl) * -1) 0;
+    padding: var(--mantine-spacing-sm) var(--mantine-spacing-xl);
+  }
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--mantine-font-size-lg);
+}
+
+.controlRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dealLayout {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 75em) {
+  .dealLayout {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+
+  .chatter {
+    position: sticky;
+    top: 130px;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+  }
+}
+
+.sheet {
+  position: relative;
+  overflow: hidden;
+}
+
+.ribbon {
+  position: absolute;
+  top: 22px;
+  right: -46px;
+  width: 180px;
+  transform: rotate(45deg);
+  text-align: center;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff;
+  padding: 4px 0;
+
+  &[data-kind='WON'] {
+    background: var(--mantine-color-teal-6);
+  }
+
+  &[data-kind='LOST'] {
+    background: var(--mantine-color-red-6);
+  }
+}
+
+.titleInput textarea {
+  line-height: 1.25;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 1.6rem;
+  font-weight: 600;
+  border: 0;
+  border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-radius: 0;
+  padding-left: 0;
+  height: auto;
+  min-height: 52px;
+}
+
+/* "x" da etiqueta de filtro: alvo de 44px no toque sem aumentar a etiqueta. */
+@media (pointer: coarse) {
+  .pillRemove {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -11px -14px -11px -8px;
+  }
+}
+
+/* ------------------------------------------------- Mini-mapa (estilo Jira) */
+
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 20px;
+  z-index: 3;
+  display: flex;
+  gap: 3px;
+  height: 46px;
+  padding: 6px;
+  box-sizing: content-box;
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(rgba(255, 255, 255, 0.92), rgba(36, 36, 36, 0.92));
+  box-shadow: var(--mantine-shadow-md);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.minimapColumn {
+  flex: 1;
+  border-radius: 3px;
+  background: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+.minimapView {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  margin-left: 3px;
+  border: 2px solid var(--mantine-color-brand-5);
+  border-radius: 6px;
+  background: light-dark(rgba(106, 43, 189, 0.06), rgba(151, 101, 230, 0.1));
+  pointer-events: none;
+}
+
+/* O GridPage tem 40px de respiro embaixo; o quadro já para 16px antes do fim da tela. */
+.boardWrap {
+  margin-bottom: -24px;
+}
+
+/* ----------------------------------------------------------------- Tarefas */
+
+.taskList {
+  display: flex;
+  flex-direction: column;
+}
+
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs);
+  padding: 8px 0;
+
+  & + & {
+    border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5));
+  }
+
+  &[data-done] .taskTitle {
+    text-decoration: line-through;
+    color: var(--mantine-color-dimmed);
+  }
+}
+
+.taskTitle {
+  overflow-wrap: anywhere;
+}
+
+.taskCheck {
+  padding-top: 1px;
+}
+
+@media (pointer: coarse) {
+  .taskCheck {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -12px -8px -12px -12px;
+  }
+
+  .taskCheck :global(.mantine-Checkbox-input) {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.taskForm {
+  padding: var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.taskFields {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 30em) {
+  .taskFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .taskFields > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.doneToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+.templateRow {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: var(--mantine-spacing-xs);
+  border-bottom: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+@media (min-width: 36em) {
+  .templateRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- Menções */
+
+.mention {
+  font-weight: 600;
+  color: var(--mantine-color-brand-light-color);
+  background: var(--mantine-color-brand-light);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
+.mentionEmail {
+  display: block;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+.tasksCard {
+  padding: 0 var(--mantine-spacing-md);
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(#fff, var(--mantine-color-dark-6));
+}
+
+.taskDeal {
+  align-self: flex-start;
+}
+
+@media (pointer: coarse) {
+  .taskDeal {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -12px 0;
+  }
+}
+
+/* ------------------------------------------------------------- Formulários */
+
+.formLink {
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-radius: var(--mantine-radius-sm);
+}
+
+.answers {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  margin: var(--mantine-spacing-xs) 0 0;
+
+  & dt {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+  }
+
+  & dd {
+    margin: 0;
+    font-size: var(--mantine-font-size-sm);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}
+
+/* ------------------------------------------------------- Tarefas dentro do cartão */
+
+.taskToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: var(--mantine-radius-xs);
+
+  &:hover {
+    background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  }
+
+  &[data-open] .taskToggleIcon {
+    transform: rotate(180deg);
+  }
+}
+
+.taskToggleIcon {
+  transition: transform 120ms ease;
+}
+
+/* Sub-cartões: as tarefas em aberto, encaixadas no pé do cartão. */
+.cardTasks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+  cursor: default;
+}
+
+.cardTask {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 8px;
+  background: light-dark(#fff, var(--mantine-color-dark-6));
+  border: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+  border-radius: var(--mantine-radius-xs);
+}

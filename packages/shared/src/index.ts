@@ -1,0 +1,616 @@
+/**
+ * Tipos compartilhados entre front (apps/web) e back (apps/server).
+ *
+ * Tudo que trafega por google.script.run precisa ser serializável:
+ * primitivos, arrays e objetos simples. Datas vão como string ISO.
+ */
+
+import type { AttachmentDownload, AttachmentInfo, AttachmentUpload } from './attachments';
+import type { Contact, ContactInput, ContactSummary, ContactTag, TagColor } from './contacts';
+import type {
+  CrmBoard,
+  CrmStage,
+  CrmStageInput,
+  CrmTag,
+  CrmTaskItem,
+  Deal,
+  DealHistoryEntry,
+  DealInput,
+  DealMoveInput,
+  DealSummary,
+  DealTaskInput,
+} from './crm';
+import type {
+  FormResponse,
+  FormTemplate,
+  FormTemplateInput,
+  PublicForm,
+  PublicFormAnswers,
+  PublicFormFile,
+  PublicFormUpload,
+} from './forms';
+import type { Wheel, WheelInput, WheelList } from './wheels';
+import type { Quiz, QuizGame, QuizGameSummary, QuizInput, QuizList, QuizPoll } from './quiz';
+import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
+import type { RetroActionInput, RetroActionItem, RetroBoard, RetroInput, RetroPhase, RetroPoll, RetroSettings, RetroSummary } from './retro';
+
+/**
+ * Papel global no Zunogrid (coluna `papel` da aba usuarios).
+ * OWNER e ADMIN administram o Zunogrid (ex.: criam e editam projetos); MEMBER é o padrão.
+ */
+export type UserRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+
+export interface CurrentUser {
+  email: string;
+  name: string;
+  role: UserRole;
+}
+
+/** OWNER/ADMIN do Zunogrid: criam e editam organizações e enxergam todas. O servidor aplica a mesma regra. */
+export const isGlobalManager = (role: UserRole) => role === 'OWNER' || role === 'ADMIN';
+
+/**
+ * Mensagem padrão de sessão inválida/expirada. O front a reconhece para deslogar e voltar ao login.
+ * Não mude o texto sem mudar os dois lados (é a forma de sinalizar isso pelo google.script.run).
+ */
+export const SESSION_EXPIRED_MESSAGE = 'Sua sessão expirou. Entre de novo.';
+
+/**
+ * Sessão autenticada. A identidade vem do Firebase Auth (o token dele acompanha cada chamada); `token` sobrou do
+ * Apps Script e não vale nada (as funções protegidas ainda o recebem como 1º argumento e o ignoram).
+ */
+export interface AuthSession {
+  token: string;
+  user: CurrentUser;
+  /** ISO 8601 */
+  expiresAt: string;
+}
+
+export interface PasswordLoginInput {
+  email: string;
+  password: string;
+}
+
+export interface PasswordResetRequestInput {
+  email: string;
+}
+
+export interface PasswordResetInput {
+  email: string;
+  /** Código de 6 dígitos enviado por e-mail. */
+  code: string;
+  newPassword: string;
+}
+
+/** Usuário do Zunogrid, na tela Usuários. */
+export interface ManagedUser {
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  /** Já criou a senha (fez o primeiro acesso). */
+  passwordSet: boolean;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface UserInput {
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+}
+
+export const USER_LIMITS = { name: 80 } as const;
+
+/** Regras de senha, aplicadas no front (UX) e no back (garantia). */
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const RESET_CODE_LENGTH = 6;
+
+/* ------------------------------------------------- Organizações e projetos */
+
+/**
+ * Hierarquia: Organização > Projetos. Organizações e projetos têm a mesma "cara": nome, chave e logo.
+ * A chave da organização é única no Zunogrid; a do projeto, única dentro da organização.
+ */
+export interface EntityInput {
+  name: string;
+  key: string;
+  /** Imagem quadrada como data URL (png/webp/jpeg), ou null. */
+  logo: string | null;
+}
+
+/* -------------------------------------------------------------------- Apps */
+
+/**
+ * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
+ * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
+ */
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export type AppId = (typeof APP_IDS)[number];
+
+/** Categorias da loja de aplicativos, na ordem da barra lateral. */
+export const APP_CATEGORIES = [
+  { id: 'vendas', name: 'Vendas' },
+  { id: 'financeiro', name: 'Financeiro' },
+  { id: 'produtividade', name: 'Produtividade' },
+  { id: 'pessoas', name: 'Recursos Humanos' },
+  { id: 'dinamicas', name: 'Dinâmicas de time' },
+] as const;
+export type AppCategory = (typeof APP_CATEGORIES)[number]['id'];
+
+export interface AppDefinition {
+  id: AppId;
+  name: string;
+  /** Uma linha, no card. */
+  description: string;
+  category: AppCategory;
+  /** Texto do "Saiba mais". */
+  details: string;
+  /** O que o app faz (ou vai fazer, se `soon`). */
+  features: string[];
+  /** `soon`: aparece no lançador com uma tela "em breve". */
+  status: 'ready' | 'soon';
+}
+
+/** Na ordem em que aparecem no lançador. */
+export const APPS: readonly AppDefinition[] = [
+  {
+    id: 'projetos',
+    name: 'Projetos',
+    description: 'Projetos da organização e o trabalho de cada um.',
+    category: 'produtividade',
+    details: 'Organize o trabalho da organização em projetos, cada um com nome, chave curta e logo próprios.',
+    features: ['Projetos com chave curta (ex.: SHV)', 'Logo por projeto', 'Visão em cards ou ícones', 'Quem gerencia a org cria e edita'],
+    status: 'ready',
+  },
+  {
+    id: 'contatos',
+    name: 'Contatos',
+    description: 'Pessoas e empresas com quem a organização se relaciona.',
+    category: 'vendas',
+    details: 'O cadastro único de pessoas e empresas da organização, que os outros apps (como o CRM) usam.',
+    features: [
+      'Pessoas ligadas às suas empresas',
+      'CPF e CNPJ validados',
+      'Endereço preenchido pelo CEP',
+      'Marcadores coloridos',
+      'Busca, filtros e colunas à sua escolha',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'crm',
+    name: 'CRM',
+    description: 'Rastreie oportunidades e feche negócios.',
+    category: 'vendas',
+    details: 'Acompanhe cada oportunidade do primeiro contato ao fechamento, num funil em etapas.',
+    features: [
+      'Funil em colunas, arrastando entre etapas',
+      'Etapas e probabilidades configuráveis',
+      'Oportunidades ligadas aos contatos',
+      'Receita, previsão de fechamento e responsáveis',
+      'Histórico com notas, motivo de perda e anexos',
+      'Campanha, meio e origem de cada oportunidade',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'formularios',
+    name: 'Formulários',
+    description: 'Monte formulários e receba respostas por link.',
+    category: 'produtividade',
+    details: 'Crie formulários do seu jeito, compartilhe um link e acompanhe as respostas, sem o cliente precisar de conta.',
+    features: [
+      'Perguntas de texto, escolha, data, CPF/CNPJ e arquivo',
+      'Link aberto para qualquer pessoa responder',
+      'Links individuais enviados das oportunidades do CRM',
+      'Resumo das respostas com gráficos e exportação em CSV',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'produtos',
+    name: 'Produtos',
+    description: 'Catálogo de produtos e serviços.',
+    category: 'vendas',
+    details: 'Tudo o que a organização vende ou compra, num catálogo só.',
+    features: ['Produtos e serviços', 'Preço e unidade', 'Categorias'],
+    status: 'soon',
+  },
+  {
+    id: 'financeiro',
+    name: 'Financeiro',
+    description: 'Contas a pagar e a receber, faturas e fluxo de caixa.',
+    category: 'financeiro',
+    details: 'O dinheiro da organização entrando e saindo, com vencimentos à vista.',
+    features: ['Contas a pagar e a receber', 'Faturas', 'Fluxo de caixa'],
+    status: 'soon',
+  },
+  {
+    id: 'rh',
+    name: 'RH',
+    description: 'Colaboradores, cargos e férias.',
+    category: 'pessoas',
+    details: 'Quem trabalha na organização, em que cargo, e quando está fora.',
+    features: ['Ficha de colaboradores', 'Cargos e departamentos', 'Férias e ausências'],
+    status: 'soon',
+  },
+  {
+    id: 'documentos',
+    name: 'Documentos',
+    description: 'Arquivos da organização, organizados por pasta.',
+    category: 'produtividade',
+    details: 'Os arquivos da organização num lugar só, organizados por pasta.',
+    features: ['Pastas por assunto', 'Envio de arquivos', 'Acesso pelos membros da org'],
+    status: 'soon',
+  },
+  {
+    id: 'assinar',
+    name: 'Assinar',
+    description: 'Envio de documentos para assinatura.',
+    category: 'produtividade',
+    details: 'Mande documentos para assinar e acompanhe quem já assinou.',
+    features: ['Envio para assinatura', 'Acompanhamento de quem já assinou', 'Documento assinado guardado'],
+    status: 'soon',
+  },
+  {
+    id: 'roleta',
+    name: 'Roleta',
+    description: 'Sorteie nomes numa roleta: reuniões, brindes e dinâmicas.',
+    category: 'dinamicas',
+    details: 'Monte listas de nomes, gire a roleta e veja quem saiu. Bom para escolher quem fala primeiro, sortear brindes ou dividir tarefas.',
+    features: [
+      'Listas salvas para usar de novo',
+      'Membros da organização com um toque',
+      'Tirar da roleta quem já saiu',
+      'Últimos resultados guardados',
+      'Modo tela cheia para apresentar',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'retro',
+    name: 'Retrospectiva',
+    description: 'O time escreve, vota e decide o que melhorar.',
+    category: 'dinamicas',
+    details: 'Conduza a retrospectiva do time num quadro ao vivo: cada um escreve seus cartões, todos votam no que mais importa e as ações saem com responsável e prazo.',
+    features: [
+      'Modelos de colunas prontos',
+      'Cartões escondidos até a votação',
+      'Votos limitados por pessoa',
+      'Cronômetro para o time inteiro',
+      'Ações com responsável e prazo',
+      'Quem está no quadro agora',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'poker',
+    name: 'Planning Poker',
+    description: 'Estimem as histórias juntos, votando com cartas.',
+    category: 'dinamicas',
+    details: 'Cada um escolhe sua carta sem ver a dos outros; quem conduz revela todas de uma vez. O time conversa sobre as diferenças e fecha a estimativa de cada história.',
+    features: [
+      'Baralhos Fibonacci, camisetas ou do seu jeito',
+      'Votos escondidos até revelar',
+      'Média, consenso e estimativa sugerida',
+      'Lista de histórias com as estimativas',
+      'Quem já votou, ao vivo',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'quiz',
+    name: 'Quiz',
+    description: 'Perguntas e respostas ao vivo, com ranking.',
+    category: 'dinamicas',
+    details: 'Monte um quiz e jogue com o time: todos respondem ao mesmo tempo pelo celular, acertar rápido vale mais pontos e o ranking aparece a cada pergunta.',
+    features: [
+      'Perguntas de 2 a 4 alternativas',
+      'Tempo por pergunta',
+      'Pontos por acerto e rapidez',
+      'Ranking a cada pergunta e pódio no fim',
+      'Quizzes salvos para jogar de novo',
+    ],
+    status: 'ready',
+  },
+];
+
+export const isAppId = (value: unknown): value is AppId => typeof value === 'string' && (APP_IDS as readonly string[]).includes(value);
+
+/** Papel dentro de uma organização (aba membros_organizacao). */
+export type OrgRole = 'ADMIN' | 'MEMBER';
+
+export interface Organization {
+  /** Identificador fixo (use este em vínculos; a chave pode mudar). */
+  id: string;
+  key: string;
+  name: string;
+  logo: string | null;
+  /** ISO 8601 */
+  createdAt: string;
+  updatedAt: string;
+  /** Papel do usuário logado nesta organização (null: não é membro, mas enxerga por ser OWNER/ADMIN global). */
+  myRole: OrgRole | null;
+  /** Se o usuário logado pode criar/editar projetos, gerenciar membros e ligar/desligar apps. */
+  canManage: boolean;
+  /** Apps ligados nesta organização, na ordem do catálogo. */
+  apps: AppId[];
+}
+
+export interface Project {
+  id: string;
+  organizationId: string;
+  key: string;
+  name: string;
+  logo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrgMember {
+  email: string;
+  name: string;
+  role: OrgRole;
+  /** false se o usuário foi desativado na aba usuarios (continua na lista, mas não entra). */
+  active: boolean;
+}
+
+export interface OrgMemberInput {
+  email: string;
+  role: OrgRole;
+}
+
+export const ENTITY_NAME_MIN_LENGTH = 2;
+export const ENTITY_NAME_MAX_LENGTH = 60;
+/** Chave: começa com letra; depois letras ou dígitos; 2 a 10 caracteres; maiúsculas. */
+export const ENTITY_KEY_PATTERN = '^[A-Z][A-Z0-9]{1,9}$';
+export const ENTITY_KEY_MAX_LENGTH = 10;
+/** Limite do data URL do logo (uma célula do Sheets guarda até 50 mil caracteres). */
+export const ENTITY_LOGO_MAX_CHARS = 45_000;
+export const ENTITY_LOGO_PATTERN = '^data:image/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$';
+
+/**
+ * Sugere uma chave a partir do nome: iniciais de cada palavra (várias palavras) ou as 4 primeiras letras
+ * (uma palavra). Sem acentos, maiúsculas, começando com letra. "Smart Hub Vendas" → "SHV",
+ * "Marketing" → "MARK", "App 2025" → "A2025" (dígitos de palavras numéricas entram inteiros).
+ */
+export function suggestKey(name: string): string {
+  const words = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean);
+  if (!words.length) return '';
+  const raw =
+    words.length === 1
+      ? words[0]!.slice(0, 4)
+      : words.map((w) => (/^\d+$/.test(w) ? w : w[0])).join('');
+  let key = raw.replace(/^\d+/, '');
+  // Uma letra só não é chave válida (ex.: "2025 Planejamento" → "P"): completa com as letras seguintes.
+  if (key.length < 2) key = words.join('').replace(/^\d+/, '').slice(0, 3);
+  return key.slice(0, ENTITY_KEY_MAX_LENGTH);
+}
+
+export * from './contacts';
+export * from './crm';
+export * from './forms';
+export * from './attachments';
+export * from './wheels';
+export * from './retro';
+export * from './poker';
+export * from './quiz';
+
+/**
+ * Contrato das funções do servidor chamáveis pelo front.
+ * O server implementa este tipo; o wrapper apps/web/src/api o consome.
+ */
+export interface ServerApi {
+  /**
+   * Envia um código de redefinição para o e-mail, se ele pertencer a um usuário.
+   * Sempre "dá certo" do ponto de vista do front, para não revelar quais e-mails existem.
+   */
+  requestPasswordReset(input: PasswordResetRequestInput): void;
+  /** Troca a senha usando o código recebido por e-mail. Serve também para o primeiro acesso. */
+  resetPassword(input: PasswordResetInput): void;
+  /** Sessão de quem está logado no Firebase Auth, ou null se não tem cadastro ativo em `usuarios`. */
+  getSession(token: string): AuthSession | null;
+  logout(token: string): void;
+  /** Tela Usuários (OWNER/ADMIN global). */
+  listUsers(token: string): ManagedUser[];
+  /** Cria ou edita (pelo e-mail). Só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel. */
+  saveUser(token: string, input: UserInput): ManagedUser;
+
+  /* Funções protegidas: recebem o token da sessão como 1º argumento. Sessão inválida → SESSION_EXPIRED_MESSAGE. */
+
+  /** Organizações que o usuário enxerga: as dele, ou todas para OWNER/ADMIN global. */
+  listOrganizations(token: string): Organization[];
+  /** Só OWNER/ADMIN global. */
+  createOrganization(token: string, input: EntityInput): Organization;
+  /** Só OWNER/ADMIN global. */
+  updateOrganization(token: string, organizationId: string, input: EntityInput): Organization;
+
+  /** Liga só os apps listados (os demais ficam desligados). Admin da org ou OWNER/ADMIN global. */
+  setOrgApps(token: string, organizationId: string, apps: AppId[]): Organization;
+
+  /** Membros da organização (quem pode gerenciá-la). */
+  listOrgMembers(token: string, organizationId: string): OrgMember[];
+  /** Adiciona ou muda o papel de um membro. O e-mail precisa estar cadastrado em usuarios. */
+  setOrgMember(token: string, organizationId: string, input: OrgMemberInput): OrgMember;
+  removeOrgMember(token: string, organizationId: string, email: string): void;
+
+  /** Projetos da organização (membros ou OWNER/ADMIN global). */
+  listProjects(token: string, organizationId: string): Project[];
+  /** Admin da organização ou OWNER/ADMIN global. */
+  createProject(token: string, organizationId: string, input: EntityInput): Project;
+  /** Admin da organização do projeto ou OWNER/ADMIN global. */
+  updateProject(token: string, projectId: string, input: EntityInput): Project;
+
+  /* App Contatos: qualquer membro da organização lê, cria e edita; excluir é só para quem gerencia a org. */
+
+  listContacts(token: string, organizationId: string): ContactSummary[];
+  getContact(token: string, contactId: string): Contact;
+  createContact(token: string, organizationId: string, input: ContactInput): Contact;
+  updateContact(token: string, contactId: string, input: ContactInput): Contact;
+  /** Pessoas ligadas a uma empresa excluída ficam sem empresa. */
+  deleteContact(token: string, contactId: string): void;
+
+  listContactTags(token: string, organizationId: string): ContactTag[];
+  /** Renomear/trocar cor/excluir marcador: quem gerencia a org. */
+  updateContactTag(token: string, tagId: string, input: { name: string; color: TagColor }): ContactTag;
+  /** Tira o marcador de todos os contatos. */
+  deleteContactTag(token: string, tagId: string): void;
+
+  /* App CRM: qualquer membro da organização lê, cria, edita e move; excluir e configurar é de quem gerencia. */
+
+  /** Etapas, oportunidades (resumo), marcadores e pessoas. Na primeira vez, cria o funil padrão. */
+  getCrmBoard(token: string, organizationId: string): CrmBoard;
+  getDeal(token: string, dealId: string): Deal;
+  createDeal(token: string, organizationId: string, input: DealInput): Deal;
+  updateDeal(token: string, dealId: string, input: DealInput): Deal;
+  /** Tarefas da oportunidade (qualquer membro). Devolvem a oportunidade inteira, já com o histórico. */
+  addDealTask(token: string, dealId: string, input: DealTaskInput): Deal;
+  updateDealTask(token: string, taskId: string, input: DealTaskInput): Deal;
+  setDealTaskDone(token: string, taskId: string, done: boolean): Deal;
+  /** Quem criou a tarefa ou quem gerencia a org. */
+  deleteDealTask(token: string, taskId: string): Deal;
+  /** Tarefas em aberto de todas as oportunidades da org (tela "Tarefas"). */
+  listCrmTasks(token: string, orgId: string): CrmTaskItem[];
+  /*
+   * App Formulários. Todo membro da org lista, cria e edita; excluir é de quem criou ou de quem gerencia.
+   * Listar não exige o app instalado (o CRM usa a lista para os links individuais).
+   */
+  /** Na primeira vez, cria os formulários padrão (Demonstração, Contrato). */
+  listFormTemplates(token: string, orgId: string): FormTemplate[];
+  /** `templateId` null = novo. */
+  saveFormTemplate(token: string, orgId: string, templateId: string | null, input: FormTemplateInput): FormTemplate;
+  /** Apaga o formulário e as respostas do link aberto. Links individuais já enviados continuam na oportunidade. */
+  deleteFormTemplate(token: string, templateId: string): void;
+  /** Liga/desliga o link aberto. */
+  setFormAccepting(token: string, templateId: string, accepting: boolean): FormTemplate;
+  /** Respostas (link aberto e links do CRM), da mais nova para a mais antiga. */
+  listFormResponses(token: string, templateId: string): FormResponse[];
+  /** Quem gerencia a org. */
+  deleteFormResponse(token: string, responseId: string): void;
+  /** Gera o link público (qualquer membro). O link guarda uma cópia do modelo: editar o modelo não muda links já enviados. */
+  createDealFormLink(token: string, dealId: string, templateId: string, days: number): Deal;
+  cancelDealFormLink(token: string, linkId: string): Deal;
+  /** Públicas (sem sessão): só funcionam com o token do link. */
+  getPublicForm(formToken: string): PublicForm;
+  uploadPublicFormFile(formToken: string, upload: PublicFormUpload): PublicFormFile;
+  submitPublicForm(formToken: string, answers: PublicFormAnswers): void;
+  /*
+   * App Roleta. Todo membro da org lista, cria e edita; excluir é de quem criou ou de quem gerencia.
+   */
+  listWheels(token: string, orgId: string): WheelList;
+  /** `wheelId` null = nova. */
+  saveWheel(token: string, orgId: string, wheelId: string | null, input: WheelInput): Wheel;
+  deleteWheel(token: string, wheelId: string): void;
+  /*
+   * App Retrospectiva. Todo membro da org vê, escreve, vota e cria ações; quem conduz (quem criou ou quem gerencia)
+   * muda etapa, cronômetro e opções. As mutações devolvem o quadro já atualizado.
+   */
+  listRetros(token: string, orgId: string): RetroSummary[];
+  createRetro(token: string, orgId: string, input: RetroInput): RetroSummary;
+  /** `version` null ou diferente da atual: devolve o quadro; igual: só a versão e quem está online. */
+  pollRetro(token: string, retroId: string, version: string | null): RetroPoll;
+  updateRetro(token: string, retroId: string, settings: RetroSettings): RetroBoard;
+  setRetroPhase(token: string, retroId: string, phase: RetroPhase): RetroBoard;
+  /** `minutes` null desliga. */
+  setRetroTimer(token: string, retroId: string, minutes: number | null): RetroBoard;
+  deleteRetro(token: string, retroId: string): void;
+  addRetroCard(token: string, retroId: string, columnId: string, text: string): RetroBoard;
+  /** Só quem escreveu, e antes de concluída. */
+  updateRetroCard(token: string, cardId: string, text: string): RetroBoard;
+  /** Quem escreveu ou quem conduz. */
+  deleteRetroCard(token: string, cardId: string): RetroBoard;
+  /** `delta` +1 ou -1; só na etapa "votar", até o limite por pessoa. */
+  voteRetroCard(token: string, cardId: string, delta: number): RetroBoard;
+  /** `actionId` null = nova. Na etapa "discutir" ou depois. */
+  saveRetroAction(token: string, retroId: string, actionId: string | null, input: RetroActionInput): RetroBoard;
+  deleteRetroAction(token: string, actionId: string): RetroBoard;
+  /**
+   * Agrupa o cartão com outro da mesma coluna (`targetId`; os que estavam no grupo dele vão junto). `targetId` null
+   * tira o cartão do grupo (se ele encabeça um, desfaz o grupo). Fora da escrita escondida e antes de concluir.
+   */
+  groupRetroCard(token: string, cardId: string, targetId: string | null): RetroBoard;
+  /** Todas as ações das retrospectivas da org (abertas e feitas). */
+  listRetroActions(token: string, orgId: string): RetroActionItem[];
+  /** Marca/desmarca como feita de qualquer lugar (tela de ações, revisão na retro seguinte). Qualquer membro. */
+  setRetroActionDone(token: string, actionId: string, done: boolean): RetroActionItem;
+  /*
+   * App Planning Poker. Todo membro da org entra nas salas e vota; quem conduz (quem criou ou quem gerencia) mexe nas
+   * histórias, escolhe a atual, revela, pede outra rodada e fecha a estimativa. As mutações devolvem a sala.
+   */
+  listPokerRooms(token: string, orgId: string): PokerRoomSummary[];
+  /** `items`: títulos das histórias (pode ser vazio). */
+  createPokerRoom(token: string, orgId: string, input: PokerRoomInput, items: string[]): PokerRoomSummary;
+  /** `version` null ou diferente da atual: devolve a sala; igual: só a versão e quem está online. */
+  pollPokerRoom(token: string, roomId: string, version: string | null): PokerPoll;
+  updatePokerRoom(token: string, roomId: string, input: PokerRoomInput): PokerRoom;
+  deletePokerRoom(token: string, roomId: string): void;
+  /** Acrescenta no fim; se não havia história atual, a primeira nova vira a atual. */
+  addPokerItems(token: string, roomId: string, titles: string[]): PokerRoom;
+  updatePokerItem(token: string, itemId: string, title: string, detail: string): PokerRoom;
+  deletePokerItem(token: string, itemId: string): PokerRoom;
+  selectPokerItem(token: string, roomId: string, itemId: string): PokerRoom;
+  /** Só na história atual e antes de revelar. `value` null tira o voto. */
+  votePoker(token: string, itemId: string, value: string | null): PokerRoom;
+  revealPoker(token: string, itemId: string): PokerRoom;
+  /** Outra rodada: apaga os votos e esconde de novo. */
+  resetPokerVotes(token: string, itemId: string): PokerRoom;
+  /** `value` vazio tira a estimativa. `advance`: passa para a próxima história sem estimativa. */
+  setPokerEstimate(token: string, itemId: string, value: string, advance: boolean): PokerRoom;
+  /*
+   * App Quiz. Todo membro da org cria quizzes e começa partidas; editar, ver as respostas e excluir um quiz é de quem
+   * criou ou de quem gerencia. Quem começa a partida conduz (não joga); os outros entram e respondem.
+   */
+  listQuizzes(token: string, orgId: string): QuizList;
+  /** Com as respostas certas: só quem pode editar. */
+  getQuiz(token: string, quizId: string): Quiz;
+  /** `quizId` null = novo. */
+  saveQuiz(token: string, orgId: string, quizId: string | null, input: QuizInput): Quiz;
+  deleteQuiz(token: string, quizId: string): void;
+  /** Começa uma partida (sala de espera) com uma cópia das perguntas. */
+  startQuizGame(token: string, quizId: string): QuizGameSummary;
+  pollQuizGame(token: string, gameId: string, version: string | null): QuizPoll;
+  joinQuizGame(token: string, gameId: string): QuizGame;
+  /** Resposta da pergunta `index` (a aberta). Uma por pessoa, sem trocar. */
+  answerQuiz(token: string, gameId: string, index: number, option: number): QuizGame;
+  /**
+   * Quem conduz avança: sala → 1ª pergunta; pergunta aberta → encerra o tempo; fechada → próxima (ou pódio).
+   * `step` é a etapa que a tela mostrava; se já mudou, não faz nada (dois cliques não pulam duas).
+   */
+  advanceQuizGame(token: string, gameId: string, step: string): QuizGame;
+  deleteQuizGame(token: string, gameId: string): void;
+  /** Estrelas direto no card (0 a 3), sem mexer no resto. */
+  setDealPriority(token: string, dealId: string, priority: number): DealSummary;
+  /** Troca de etapa (arrastar no quadro, ganhar, perder, reabrir). Registra no histórico. */
+  moveDeal(token: string, dealId: string, input: DealMoveInput): DealSummary;
+  deleteDeal(token: string, dealId: string): void;
+  /** `mentions`: e-mails de pessoas da org citadas com @; cada uma recebe um e-mail com o link. */
+  addDealNote(token: string, dealId: string, text: string, mentions?: string[]): DealHistoryEntry;
+  /** Só o autor ou quem gerencia a org. */
+  deleteDealNote(token: string, dealId: string, entryId: string): void;
+  /** Substitui a configuração do funil (ordem = ordem do array). Etapa com oportunidades não pode sumir. */
+  saveCrmStages(token: string, organizationId: string, stages: CrmStageInput[]): CrmStage[];
+  updateCrmTag(token: string, tagId: string, input: { name: string; color: TagColor }): CrmTag;
+  deleteCrmTag(token: string, tagId: string): void;
+
+  /* Anexos (Cloud Storage). Quem enxerga o registro enxerga os anexos dele. */
+
+  uploadAttachment(token: string, input: AttachmentUpload): AttachmentInfo;
+  downloadAttachment(token: string, attachmentId: string): AttachmentDownload;
+  /** Só quem enviou ou quem gerencia a org. O arquivo vai para a lixeira do Drive. */
+  deleteAttachment(token: string, attachmentId: string): void;
+}
+
+export type ServerFunctionName = keyof ServerApi;
+
+/** Como o servidor implementa o contrato: cada função devolve uma Promise (Firestore é assíncrono). */
+export type ServerImpl = {
+  [K in ServerFunctionName]: (...args: Parameters<ServerApi[K]>) => Promise<Awaited<ReturnType<ServerApi[K]>>>;
+};

@@ -1,0 +1,99 @@
+/* Barra de filtros: empilhada no celular, em linha a partir de sm. */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+
+  @media (min-width: 48em) {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.search {
+  flex: 1;
+}
+
+.tagFilter {
+  @media (min-width: 48em) {
+    width: 200px;
+  }
+}
+
+.table {
+  & td {
+    vertical-align: middle;
+  }
+}
+
+.row {
+  cursor: pointer;
+}
+
+.nameLink {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+/* Tablet de toque: o link do nome ganha 44px de altura sem mudar o visual no desktop. */
+@media (pointer: coarse) {
+  .nameLink {
+    display: inline-block;
+    padding-block: 11px;
+    max-width: 100%;
+  }
+}
+
+.mobileCard {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+
+  &:active {
+    background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  }
+}
+
+/* Ficha: foto clicável. */
+.photo {
+  position: relative;
+  flex: none;
+  border-radius: var(--mantine-radius-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+}
+
+.photoHint {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 2px 0;
+  font-size: 11px;
+  text-align: center;
+  color: #fff;
+  background: rgba(28, 21, 48, 0.55);
+  border-radius: 0 0 var(--mantine-radius-sm) var(--mantine-radius-sm);
+}
+
+.section {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}

@@ -1,0 +1,188 @@
+/* Sala: conteúdo e, a partir de 62em, a lista de histórias numa coluna à direita. */
+.layout {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+
+  @media (min-width: 62em) {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+.detail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Mesa: um lugar por pessoa (carta + nome). */
+.table {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--mantine-spacing-md) var(--mantine-spacing-sm);
+}
+
+.seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.seatName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Carta na mesa: vira (verso → frente) ao revelar. */
+.slot {
+  width: 52px;
+  height: 72px;
+  perspective: 600px;
+}
+
+.flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 450ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.flipped {
+  transform: rotateY(180deg);
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  backface-visibility: hidden;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+/* Verso: listras na cor da marca (votou, ainda escondido). */
+.back {
+  background: repeating-linear-gradient(135deg, var(--mantine-color-brand-6) 0 6px, var(--mantine-color-brand-7) 6px 12px);
+  border: 2px solid var(--mantine-color-brand-8);
+}
+
+.front {
+  transform: rotateY(180deg);
+  background: var(--mantine-color-body);
+  border: 2px solid var(--mantine-color-brand-6);
+  color: var(--mantine-color-brand-7);
+
+  :global([data-mantine-color-scheme='dark']) & {
+    color: var(--mantine-color-brand-3);
+  }
+}
+
+/* Ainda não votou. */
+.empty {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  border: 2px dashed var(--mantine-color-default-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip {
+    transition: none;
+  }
+}
+
+/* Mão: as cartas do baralho para escolher. */
+.hand {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
+}
+
+.handCard {
+  height: 72px;
+  border-radius: 6px;
+  border: 2px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 20px;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--mantine-color-brand-5);
+    transform: translateY(-3px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-color-brand-5);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--mantine-color-brand-6);
+    border-color: var(--mantine-color-brand-6);
+    color: var(--mantine-color-white);
+    transform: translateY(-6px);
+  }
+}
+
+/* Distribuição dos votos. */
+.bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--mantine-color-brand-6);
+  min-width: 4px;
+}
+
+/* Lista de histórias. */
+.itemRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  min-height: 48px;
+}
+
+.itemButton {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: 8px 6px;
+  text-align: left;
+  border-radius: var(--mantine-radius-xs);
+  min-height: 44px;
+
+  &[data-current] {
+    background: var(--mantine-color-brand-light);
+  }
+}
+
+.summaryCard {
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 120ms ease;
+
+  &:hover {
+    border-color: var(--mantine-color-brand-5);
+  }
+}

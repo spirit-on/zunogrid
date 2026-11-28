@@ -1,0 +1,94 @@
+/* Fundo dos ícones dos apps: quadrado arredondado claro/escuro, como os avatares das orgs e projetos. */
+.iconBox,
+.tileIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: light-dark(#fff, var(--mantine-color-dark-6));
+  border: 1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
+}
+
+.iconBox {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+}
+
+.tileIcon {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 2px rgba(28, 21, 48, 0.1),
+    0 4px 12px rgba(28, 21, 48, 0.08);
+}
+
+.soonIcon {
+  width: 96px;
+  height: 96px;
+  border-radius: 14px;
+}
+
+/* ---------------------------------------------------------------- Loja de aplicativos */
+
+.storeLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xl);
+}
+
+@media (min-width: 62em) {
+  .storeLayout {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
+.storeNav {
+  align-self: start;
+  position: sticky;
+  top: 80px;
+}
+
+.navTitle {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mantine-color-dimmed);
+  padding: 0 var(--mantine-spacing-sm) 6px;
+}
+
+.navLink {
+  border-radius: var(--mantine-radius-sm);
+}
+
+.storeSearch {
+  width: 100%;
+}
+
+@media (min-width: 48em) {
+  .storeSearch {
+    width: 320px;
+  }
+}
+
+.storeCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+.storeActions {
+  margin-top: auto;
+
+  & > * {
+    flex: none;
+  }
+}
+
+.cardMenu {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}

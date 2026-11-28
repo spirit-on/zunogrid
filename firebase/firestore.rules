@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Tudo passa pela Cloud Function `api` (Admin SDK, que ignora estas regras). O navegador só LÊ os documentos
+// "ao vivo" (live/{prefixo}.{id}: versão e quem está na tela, nada sigiloso), e só se for da organização deles.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function me() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data;
+    }
+    function active() {
+      return exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())) && me().ativo == 'SIM';
+    }
+    function canSee(orgId) {
+      return me().papel in ['OWNER', 'ADMIN']
+        || exists(/databases/$(database)/documents/membros_organizacao/$(orgId + '_' + request.auth.token.email.lower()));
+    }
+
+    match /live/{key} {
+      // Documento que ainda não existe não tem nada para mostrar (a tela começa a escutar antes da 1ª consulta).
+      allow read: if signedIn() && active() && (resource == null || canSee(resource.data.org));
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

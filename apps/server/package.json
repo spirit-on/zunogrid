@@ -1,0 +1,21 @@
+{
+  "name": "@smarthub/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "node build.mjs && node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@smarthub/shared": "workspace:*",
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

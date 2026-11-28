@@ -1,0 +1,16 @@
+/**
+ * Camada de dados (coleções do Firestore, ver table.ts). Só `db/` e `platform/` falam com o banco.
+ */
+export { defineTable, declaredTables, type Table, type TableRow } from './table';
+export * from './users';
+export * from './resetCodes';
+export * from './projects';
+export * from './organizations';
+export * from './contacts';
+export * from './crm';
+export * from './forms';
+export * from './attachments';
+export * from './wheels';
+export * from './retro';
+export * from './poker';
+export * from './quiz';

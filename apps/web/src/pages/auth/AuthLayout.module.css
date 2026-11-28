@@ -1,0 +1,114 @@
+/* Celular: uma coluna só (o formulário). A partir de 62em: painel da marca à esquerda e formulário à direita. */
+.page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--zg-page-bg);
+
+  @media (min-width: 62em) {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+}
+
+/* ------------------------------------------------------------------ painel da marca (esquerda) */
+
+.showcase {
+  display: none;
+
+  @media (min-width: 62em) {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-xl);
+    padding: 48px clamp(40px, 5vw, 80px);
+    color: #fff;
+    /* Roxo profundo liso; a grade de pontos discreta ecoa o "grid" do nome. */
+    background-color: #2f0f5c;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1.2px, transparent 1.2px);
+    background-size: 24px 24px;
+    overflow: hidden;
+  }
+}
+
+.pitch {
+  max-width: 560px;
+}
+
+.eyebrow {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffc21a;
+}
+
+.headline {
+  margin: 0;
+  font-size: clamp(30px, 2.6vw, 42px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  /* Reserva 3 linhas para a frase que se escreve não empurrar o resto. */
+  min-height: calc(3 * 1.2em);
+}
+
+.caret {
+  display: inline-block;
+  width: 3px;
+  height: 0.95em;
+  margin-left: 4px;
+  vertical-align: -0.1em;
+  background: #ffc21a;
+  animation: caret-blink 1s steps(1) infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.highlightIcon {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.showcaseFoot {
+  color: rgba(255, 255, 255, 0.6);
+  max-width: 420px;
+}
+
+/* ------------------------------------------------------------------ formulário (direita) */
+
+.side {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ocupa o espaço restante e centraliza o formulário; no celular baixo, alinha ao topo para não cortar. */
+.content {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-xl);
+
+  @media (min-height: 700px) {
+    align-items: center;
+  }
+}

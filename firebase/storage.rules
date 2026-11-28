@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Anexos passam pelo servidor (Cloud Function), que confere o acesso. O navegador não lê nem grava direto.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

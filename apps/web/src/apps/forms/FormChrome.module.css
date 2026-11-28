@@ -1,0 +1,37 @@
+/* Página do formulário com o tema: fundo neutro do app ou levemente colorido. */
+.page {
+  min-height: 100dvh;
+  background: var(--zg-page-bg);
+
+  &[data-tint] {
+    background: light-dark(var(--form-bg-light), var(--form-bg-dark));
+  }
+}
+
+/* Faixa colorida no topo do cartão do título (como no Google Forms). */
+.headCard {
+  overflow-wrap: anywhere;
+  border-top: 8px solid var(--form-accent, var(--mantine-color-brand-6));
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 1;
+  object-fit: cover;
+  border-radius: var(--mantine-radius-sm);
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+.footer {
+  text-align: center;
+  padding-top: var(--mantine-spacing-lg);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mantine-color-dimmed);
+  text-decoration: none;
+}

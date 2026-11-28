@@ -1,0 +1,112 @@
+/* Colunas lado a lado (a partir de 48em). Muitas colunas: rolam dentro do quadro, não a página. */
+.columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(260px, 1fr);
+  gap: var(--mantine-spacing-md);
+  overflow-x: auto;
+  padding-bottom: 4px;
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+.columnHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--col-light);
+  border-top: 4px solid var(--col);
+  font-weight: 600;
+}
+
+.card {
+  border-left: 4px solid var(--col);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pending {
+  opacity: 0.6;
+}
+
+/* Cartão de outra pessoa enquanto a escrita está escondida. */
+.hiddenLines {
+  display: grid;
+  gap: 6px;
+  filter: blur(0.5px);
+
+  & span {
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--mantine-color-default-border);
+  }
+
+  & span:nth-child(2) {
+    width: 70%;
+  }
+}
+
+.voteDots {
+  display: inline-flex;
+  gap: 3px;
+
+  & span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mantine-color-brand-6);
+  }
+}
+
+.timer {
+  font-variant-numeric: tabular-nums;
+}
+
+.actionRow {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding-block: 8px;
+}
+
+.summaryCard {
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 120ms ease;
+
+  &:hover {
+    border-color: var(--mantine-color-brand-5);
+  }
+}
+
+/* Grupo: cartões empilhados dentro do de cima, com um "papel" atrás para lembrar uma pilha. */
+.group {
+  box-shadow:
+    3px 3px 0 -1px var(--mantine-color-body),
+    3px 3px 0 0 var(--mantine-color-default-border);
+}
+
+.member {
+  margin-top: var(--mantine-spacing-xs);
+  padding-top: var(--mantine-spacing-xs);
+  border-top: 1px dashed var(--mantine-color-default-border);
+}
+
+.groupTarget {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-left: 4px solid var(--col);
+  min-height: 44px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

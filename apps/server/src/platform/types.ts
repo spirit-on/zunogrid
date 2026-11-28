@@ -1,0 +1,85 @@
+/**
+ * O que o servidor precisa da plataforma (Firebase), em interfaces pequenas. Produção usa `firebase.ts`; os testes,
+ * `memory.ts`. Só `platform/` conhece o Firebase Admin SDK.
+ */
+
+/** Registro de uma coleção: campos de texto, como as antigas abas da planilha. */
+export interface StoredDoc {
+  id: string;
+  data: Record<string, string>;
+}
+
+export interface Store {
+  all(collection: string): Promise<StoredDoc[]>;
+  /** Igualdade num campo (índice simples, automático no Firestore). */
+  where(collection: string, field: string, value: string): Promise<StoredDoc[]>;
+  get(collection: string, id: string): Promise<StoredDoc | null>;
+  /** Cria ou substitui. */
+  set(collection: string, id: string, data: Record<string, string>): Promise<void>;
+  update(collection: string, id: string, patch: Record<string, string>): Promise<void>;
+  remove(collection: string, ids: string[]): Promise<void>;
+  /**
+   * Trava com prazo (aluguel): grava `holder` se a trava estiver livre ou vencida, numa transação.
+   * Devolve false se outra pessoa a tem.
+   */
+  tryLock(key: string, holder: string, ttlMs: number): Promise<boolean>;
+  unlock(key: string, holder: string): Promise<void>;
+  /** Canal "ao vivo" (doc `live/{key}`, lido pelo navegador): mescla campos (mapas se mesclam; null num mapa apaga). */
+  mergeLive(key: string, data: Record<string, unknown>): Promise<void>;
+  getLive(key: string): Promise<Record<string, unknown> | null>;
+}
+
+export interface AuthUserRecord {
+  uid: string;
+  email: string;
+  disabled: boolean;
+}
+
+/** Contas do Firebase Auth (só o que o servidor usa). */
+export interface AuthAdmin {
+  getUserByEmail(email: string): Promise<AuthUserRecord | null>;
+  createUser(email: string, displayName: string): Promise<AuthUserRecord>;
+  setDisabled(uid: string, disabled: boolean): Promise<void>;
+  setDisplayName(uid: string, displayName: string): Promise<void>;
+  setPassword(uid: string, password: string): Promise<void>;
+  /** Derruba as sessões abertas (os tokens deixam de renovar). */
+  revokeSessions(uid: string): Promise<void>;
+}
+
+export interface Email {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+export interface Mailer {
+  send(email: Email): Promise<void>;
+}
+
+/** Arquivos (anexos), no Cloud Storage. */
+export interface FileStore {
+  save(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  read(path: string): Promise<Uint8Array>;
+  remove(path: string): Promise<void>;
+}
+
+export interface Platform {
+  store: Store;
+  auth: AuthAdmin;
+  mailer: Mailer;
+  files: FileStore;
+  /** Configuração (variáveis de ambiente / segredos das Functions). */
+  config(key: ConfigKey): string | null;
+}
+
+/**
+ * | Chave          | Uso                                                                        |
+ * | -------------- | -------------------------------------------------------------------------- |
+ * | APP_URL        | endereço do app (links nos e-mails e dos formulários públicos)              |
+ * | OWNER_EMAILS   | e-mails (separados por vírgula) que viram OWNER no primeiro acesso          |
+ * | RESEND_API_KEY | segredo: envio de e-mails pelo Resend                                       |
+ * | MAIL_FROM      | remetente; padrão Zunogrid <no-reply@notifications.spiriton.com.br>         |
+ * | MAIL_REPLY_TO  | resposta; padrão atendimento@spiriton.com.br                                |
+ */
+export type ConfigKey = 'APP_URL' | 'OWNER_EMAILS' | 'RESEND_API_KEY' | 'MAIL_FROM' | 'MAIL_REPLY_TO';

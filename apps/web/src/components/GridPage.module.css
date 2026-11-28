@@ -1,0 +1,11 @@
+.main {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--zg-page-bg);
+}
+
+/* O conteúdo cresce e empurra o rodapé para o fim da tela quando a página é curta. */
+.body {
+  flex: 1;
+}

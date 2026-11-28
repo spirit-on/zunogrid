@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zunogrid">
+  <rect width="64" height="64" rx="10" fill="#6a2bbd"/>
+  <path d="M17 20 H45 L17 46 H45" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="52" cy="12" r="4.5" fill="#ffc21a"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 92 92" role="img" aria-label="Zunogrid">
+  <!-- Um "Z" traçado sobre uma grade 3x3 de nós (o "grid"). Cores: ver brand/README.md -->
+  <line x1="18" y1="18" x2="18" y2="50" stroke="#9667da" stroke-width="5" stroke-linecap="round"/>
+  <line x1="18" y1="50" x2="50" y2="50" stroke="#ffc21a" stroke-width="5" stroke-linecap="round"/>
+  <line x1="50" y1="50" x2="82" y2="50" stroke="#1ec8a5" stroke-width="5" stroke-linecap="round"/>
+  <line x1="82" y1="50" x2="82" y2="82" stroke="#9667da" stroke-width="5" stroke-linecap="round"/>
+  <path d="M18 18 H82 L18 82 H82" fill="none" stroke="#6a2bbd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="18" cy="18" r="9" fill="#6a2bbd"/>
+  <polygon points="82,8 90.66,13 90.66,23 82,28 73.34,23 73.34,13" fill="#6a2bbd" stroke="#6a2bbd" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="18,72 26.66,77 26.66,87 18,92 9.34,87 9.34,77" fill="#6a2bbd" stroke="#6a2bbd" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="82" cy="82" r="9" fill="#6a2bbd"/>
+  <circle cx="18" cy="50" r="7" fill="#9667da"/>
+  <circle cx="82" cy="50" r="7" fill="#1ec8a5"/>
+  <circle cx="50" cy="50" r="11" fill="#ffc21a"/>
+</svg>

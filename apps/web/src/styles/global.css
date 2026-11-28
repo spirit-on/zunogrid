@@ -1,0 +1,68 @@
+/*
+ * Regras globais de mobile first. Escreva o estilo base para o celular e
+ * amplie com min-width; "pointer: coarse" = tela de toque.
+ */
+
+/* Alvo de toque confortável (44px) em telas de toque, sem mudar o visual no desktop.
+   Use em controles pequenos: ícones, links soltos, avatar, burger. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Olho do PasswordInput fica dentro do input (42px de altura): 40px é o máximo que cabe. */
+  .mantine-PasswordInput-visibilityToggle {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Evita o "pulo" de 300ms e o zoom por duplo toque em controles. */
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+/* Barra de rolagem fina e discreta; aparece um pouco mais ao passar o mouse. */
+.soft-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.14)) transparent;
+}
+
+.soft-scroll:hover {
+  scrollbar-color: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28)) transparent;
+}
+
+.soft-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.soft-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.soft-scroll::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.14));
+}
+
+.soft-scroll:hover::-webkit-scrollbar-thumb {
+  background: light-dark(rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.28));
+}
+
+
+/* Cor do logo (components/Isotype) e fundo liso e neutro das páginas; ambos acompanham o tema. */
+:root {
+  --zg-logo: #6a2bbd;
+  --zg-page-bg: #f6f7f9;
+}
+[data-mantine-color-scheme='dark'] {
+  --zg-logo: #ae8ae4;
+  --zg-page-bg: var(--mantine-color-dark-8);
+}

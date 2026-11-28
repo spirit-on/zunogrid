@@ -1,0 +1,194 @@
+/* Bloco da org/projeto: ícone + nome, alvo de toque grande (a célula inteira). */
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px;
+  border-radius: var(--mantine-radius-sm);
+  min-width: 0;
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: light-dark(rgba(91, 31, 166, 0.06), rgba(255, 255, 255, 0.05));
+    }
+  }
+}
+
+.icon {
+  position: relative;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 2px rgba(28, 21, 48, 0.12),
+    0 4px 12px rgba(28, 21, 48, 0.1);
+
+  .tile[data-managing] & {
+    animation: wiggle 0.9s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile[data-managing] .icon {
+    animation: none;
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg);
+  }
+}
+
+.editBadge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--mantine-primary-color-filled);
+  border: 2px solid light-dark(#fff, var(--mantine-color-dark-7));
+}
+
+.addIcon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 2px dashed light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  color: light-dark(var(--mantine-color-gray-6), var(--mantine-color-dark-1));
+}
+
+.name {
+  width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+/* Ações do topo (Membros, Gerenciar): no celular, lado a lado dividindo a largura; maiores, no tamanho natural. */
+.actions {
+  width: 100%;
+  flex-wrap: nowrap;
+
+  & > * {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 10px;
+  }
+
+  @media (min-width: 36em) {
+    width: auto;
+
+    & > * {
+      flex: initial;
+      padding-inline: 18px;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- Cards */
+
+.card {
+  position: relative;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: light-dark(var(--mantine-color-brand-3), var(--mantine-color-brand-8));
+      box-shadow: 0 4px 14px rgba(28, 21, 48, 0.08);
+    }
+  }
+}
+
+/* O card inteiro abre; o lápis (quando houver) fica por cima, no canto. */
+.cardMain {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  width: 100%;
+  height: 100%;
+  padding: var(--mantine-spacing-md);
+  border-radius: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+
+  &:active {
+    background-color: light-dark(rgba(91, 31, 166, 0.04), rgba(255, 255, 255, 0.04));
+  }
+}
+
+.cardEdit {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.keyBadge {
+  font-family: var(--mantine-font-family-monospace);
+  letter-spacing: 0.04em;
+}
+
+.addCard {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 92px;
+  padding: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-sm);
+  border: 2px dashed light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--mantine-primary-color-filled);
+      color: var(--mantine-primary-color-filled);
+    }
+  }
+}
+
+/* Seletor de visão: 44px de alvo em tela de toque. */
+.viewLabel {
+  @media (pointer: coarse) {
+    min-width: 44px;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

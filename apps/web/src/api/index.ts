@@ -1,0 +1,261 @@
+/**
+ * ÚNICO ponto de contato do front com o back.
+ *
+ * Embrulha a Cloud Function `api` (Firebase) em Promises tipadas a partir de ServerApi (packages/shared). No
+ * `pnpm dev` usa os mocks (src/api/mock.ts); com VITE_FIREBASE=1 o dev fala com o Firebase de verdade.
+ */
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import {
+  SESSION_EXPIRED_MESSAGE,
+  type AuthSession,
+  type PasswordLoginInput,
+  type ServerApi,
+  type ServerFunctionName,
+} from '@smarthub/shared';
+import { callFunction, firebaseAuth, watchLive } from './firebase';
+import { mockServer } from './mock';
+
+type AsyncApi = {
+  [K in ServerFunctionName]: (
+    ...args: Parameters<ServerApi[K]>
+  ) => Promise<Awaited<ReturnType<ServerApi[K]>>>;
+};
+
+type Result<K extends ServerFunctionName> = Awaited<ReturnType<ServerApi[K]>>;
+
+/** Mocks no `pnpm dev` (a menos que VITE_FIREBASE=1); Firebase no build. */
+export const useMocks = import.meta.env.DEV && import.meta.env.VITE_FIREBASE !== '1';
+
+const MOCK_LATENCY_MS = 400;
+
+/* Sessão expirada: qualquer chamada protegida que receber SESSION_EXPIRED_MESSAGE avisa os ouvintes
+   (o AuthProvider desloga e volta ao login). */
+const sessionExpiredListeners = new Set<() => void>();
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => sessionExpiredListeners.delete(listener);
+}
+
+function call<K extends ServerFunctionName>(name: K, ...args: Parameters<ServerApi[K]>): Promise<Result<K>> {
+  return rawCall(name, ...args).catch((error: unknown) => {
+    if (error instanceof Error && error.message === SESSION_EXPIRED_MESSAGE) {
+      sessionExpiredListeners.forEach((listener) => listener());
+    }
+    throw error;
+  });
+}
+
+function mockCall<T>(fn: () => T): Promise<T> {
+  return new Promise((resolve, reject) =>
+    setTimeout(() => {
+      try {
+        resolve(fn());
+      } catch (error) {
+        reject(error);
+      }
+    }, MOCK_LATENCY_MS),
+  );
+}
+
+/** Erro da Function → Error com a mensagem para a pessoa (o SDK põe o texto em `message`). */
+function friendlyError(error: unknown): Error {
+  const e = error as { code?: string; message?: string };
+  if (e?.code === 'functions/unavailable' || e?.code === 'functions/deadline-exceeded') {
+    return new Error('Sem conexão com o servidor. Confira sua internet e tente de novo.');
+  }
+  if (e?.code === 'functions/not-found') return new Error('O app está desatualizado. Recarregue a página.');
+  return new Error(e?.message || 'Algo deu errado. Tente novamente.');
+}
+
+async function rawCall<K extends ServerFunctionName>(name: K, ...args: Parameters<ServerApi[K]>): Promise<Result<K>> {
+  if (useMocks) {
+    const fn = mockServer[name] as (...a: unknown[]) => Result<K>;
+    return mockCall(() => fn(...args));
+  }
+  try {
+    return (await callFunction(name, args)) as Result<K>;
+  } catch (error) {
+    throw friendlyError(error);
+  }
+}
+
+/** Mensagens do Firebase Auth em português. */
+function authError(error: unknown): Error {
+  const code = (error as { code?: string })?.code ?? '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found' || code === 'auth/invalid-email') {
+    return new Error('E-mail ou senha inválidos.');
+  }
+  if (code === 'auth/too-many-requests') return new Error('Muitas tentativas. Espere alguns minutos ou redefina a senha.');
+  if (code === 'auth/user-disabled') return new Error('Este acesso foi desativado. Fale com quem administra o Zunogrid.');
+  if (code === 'auth/network-request-failed') return new Error('Sem conexão. Confira sua internet e tente de novo.');
+  return new Error('Não foi possível entrar agora. Tente de novo.');
+}
+
+const NO_ACCESS = 'Este e-mail não tem acesso ao Zunogrid. Fale com quem administra o sistema.';
+
+/** Login (e-mail e senha) no Firebase Auth; depois, a sessão do Zunogrid (cadastro ativo). */
+async function loginWithPassword(input: PasswordLoginInput): Promise<AuthSession> {
+  if (useMocks) return mockCall(() => mockServer.loginWithPassword(input));
+  try {
+    await signInWithEmailAndPassword(firebaseAuth(), input.email, input.password);
+  } catch (error) {
+    throw authError(error);
+  }
+  const session = await call('getSession', '');
+  if (!session) {
+    await signOut(firebaseAuth());
+    throw new Error(NO_ACCESS);
+  }
+  return session;
+}
+
+/** Sessão salva no navegador ao abrir o app (null = precisa entrar). */
+async function restoreSession(token: string | null): Promise<AuthSession | null> {
+  if (useMocks) return token ? mockCall(() => mockServer.getSession(token)) : null;
+  const auth = firebaseAuth();
+  await new Promise<void>((resolve) => {
+    const stop = onAuthStateChanged(auth, () => {
+      stop();
+      resolve();
+    });
+  });
+  if (!auth.currentUser) return null;
+  const session = await call('getSession', '');
+  if (!session) await signOut(auth);
+  return session;
+}
+
+async function logout(token: string): Promise<void> {
+  if (useMocks) return mockCall(() => mockServer.logout(token));
+  await signOut(firebaseAuth());
+}
+
+/**
+ * Canal "ao vivo" (Retrospectiva, Planning Poker, Quiz): avisa quando a versão do documento live/{key} muda.
+ * No mock não há canal (a tela segue consultando de tempos em tempos).
+ */
+export function watchVersion(key: string, onVersion: (version: string) => void, onError: () => void): () => void {
+  if (useMocks) return () => undefined;
+  return watchLive(
+    key,
+    (data) => {
+      const version = data?.versao;
+      if (typeof version === 'string') onVersion(version);
+    },
+    onError,
+  );
+}
+
+/** Auth do lado do navegador (não passa pelo servidor). */
+export const auth = { loginWithPassword, restoreSession, logout };
+
+export const api: AsyncApi = {
+  requestPasswordReset: (input) => call('requestPasswordReset', input),
+  resetPassword: (input) => call('resetPassword', input),
+  getSession: (token) => call('getSession', token),
+  logout: (token) => call('logout', token),
+  listUsers: (token) => call('listUsers', token),
+  saveUser: (token, input) => call('saveUser', token, input),
+  listOrganizations: (token) => call('listOrganizations', token),
+  createOrganization: (token, input) => call('createOrganization', token, input),
+  updateOrganization: (token, organizationId, input) => call('updateOrganization', token, organizationId, input),
+  setOrgApps: (token, organizationId, apps) => call('setOrgApps', token, organizationId, apps),
+  listOrgMembers: (token, organizationId) => call('listOrgMembers', token, organizationId),
+  setOrgMember: (token, organizationId, input) => call('setOrgMember', token, organizationId, input),
+  removeOrgMember: (token, organizationId, email) => call('removeOrgMember', token, organizationId, email),
+  listProjects: (token, organizationId) => call('listProjects', token, organizationId),
+  createProject: (token, organizationId, input) => call('createProject', token, organizationId, input),
+  updateProject: (token, projectId, input) => call('updateProject', token, projectId, input),
+  listContacts: (token, organizationId) => call('listContacts', token, organizationId),
+  getContact: (token, contactId) => call('getContact', token, contactId),
+  createContact: (token, organizationId, input) => call('createContact', token, organizationId, input),
+  updateContact: (token, contactId, input) => call('updateContact', token, contactId, input),
+  deleteContact: (token, contactId) => call('deleteContact', token, contactId),
+  listContactTags: (token, organizationId) => call('listContactTags', token, organizationId),
+  updateContactTag: (token, tagId, input) => call('updateContactTag', token, tagId, input),
+  deleteContactTag: (token, tagId) => call('deleteContactTag', token, tagId),
+  getCrmBoard: (token, organizationId) => call('getCrmBoard', token, organizationId),
+  getDeal: (token, dealId) => call('getDeal', token, dealId),
+  createDeal: (token, organizationId, input) => call('createDeal', token, organizationId, input),
+  updateDeal: (token, dealId, input) => call('updateDeal', token, dealId, input),
+  moveDeal: (token, dealId, input) => call('moveDeal', token, dealId, input),
+  setDealPriority: (token, dealId, priority) => call('setDealPriority', token, dealId, priority),
+  addDealTask: (token, dealId, input) => call('addDealTask', token, dealId, input),
+  updateDealTask: (token, taskId, input) => call('updateDealTask', token, taskId, input),
+  setDealTaskDone: (token, taskId, done) => call('setDealTaskDone', token, taskId, done),
+  deleteDealTask: (token, taskId) => call('deleteDealTask', token, taskId),
+  listCrmTasks: (token, orgId) => call('listCrmTasks', token, orgId),
+  deleteDeal: (token, dealId) => call('deleteDeal', token, dealId),
+  addDealNote: (token, dealId, text, mentions) => call('addDealNote', token, dealId, text, mentions),
+  deleteDealNote: (token, dealId, entryId) => call('deleteDealNote', token, dealId, entryId),
+  saveCrmStages: (token, organizationId, stages) => call('saveCrmStages', token, organizationId, stages),
+  updateCrmTag: (token, tagId, input) => call('updateCrmTag', token, tagId, input),
+  deleteCrmTag: (token, tagId) => call('deleteCrmTag', token, tagId),
+  uploadAttachment: (token, input) => call('uploadAttachment', token, input),
+  downloadAttachment: (token, attachmentId) => call('downloadAttachment', token, attachmentId),
+  deleteAttachment: (token, attachmentId) => call('deleteAttachment', token, attachmentId),
+  listFormTemplates: (token, orgId) => call('listFormTemplates', token, orgId),
+  saveFormTemplate: (token, orgId, templateId, input) => call('saveFormTemplate', token, orgId, templateId, input),
+  deleteFormTemplate: (token, templateId) => call('deleteFormTemplate', token, templateId),
+  setFormAccepting: (token, templateId, accepting) => call('setFormAccepting', token, templateId, accepting),
+  listFormResponses: (token, templateId) => call('listFormResponses', token, templateId),
+  deleteFormResponse: (token, responseId) => call('deleteFormResponse', token, responseId),
+  createDealFormLink: (token, dealId, templateId, days) => call('createDealFormLink', token, dealId, templateId, days),
+  cancelDealFormLink: (token, linkId) => call('cancelDealFormLink', token, linkId),
+  getPublicForm: (formToken) => call('getPublicForm', formToken),
+  uploadPublicFormFile: (formToken, upload) => call('uploadPublicFormFile', formToken, upload),
+  submitPublicForm: (formToken, answers) => call('submitPublicForm', formToken, answers),
+  listWheels: (token, orgId) => call('listWheels', token, orgId),
+  saveWheel: (token, orgId, wheelId, input) => call('saveWheel', token, orgId, wheelId, input),
+  deleteWheel: (token, wheelId) => call('deleteWheel', token, wheelId),
+  listRetros: (token, orgId) => call('listRetros', token, orgId),
+  createRetro: (token, orgId, input) => call('createRetro', token, orgId, input),
+  pollRetro: (token, retroId, version) => call('pollRetro', token, retroId, version),
+  updateRetro: (token, retroId, settings) => call('updateRetro', token, retroId, settings),
+  setRetroPhase: (token, retroId, phase) => call('setRetroPhase', token, retroId, phase),
+  setRetroTimer: (token, retroId, minutes) => call('setRetroTimer', token, retroId, minutes),
+  deleteRetro: (token, retroId) => call('deleteRetro', token, retroId),
+  addRetroCard: (token, retroId, columnId, text) => call('addRetroCard', token, retroId, columnId, text),
+  updateRetroCard: (token, cardId, text) => call('updateRetroCard', token, cardId, text),
+  deleteRetroCard: (token, cardId) => call('deleteRetroCard', token, cardId),
+  voteRetroCard: (token, cardId, delta) => call('voteRetroCard', token, cardId, delta),
+  saveRetroAction: (token, retroId, actionId, input) => call('saveRetroAction', token, retroId, actionId, input),
+  deleteRetroAction: (token, actionId) => call('deleteRetroAction', token, actionId),
+  groupRetroCard: (token, cardId, targetId) => call('groupRetroCard', token, cardId, targetId),
+  listRetroActions: (token, orgId) => call('listRetroActions', token, orgId),
+  setRetroActionDone: (token, actionId, done) => call('setRetroActionDone', token, actionId, done),
+  listPokerRooms: (token, orgId) => call('listPokerRooms', token, orgId),
+  createPokerRoom: (token, orgId, input, items) => call('createPokerRoom', token, orgId, input, items),
+  pollPokerRoom: (token, roomId, version) => call('pollPokerRoom', token, roomId, version),
+  updatePokerRoom: (token, roomId, input) => call('updatePokerRoom', token, roomId, input),
+  deletePokerRoom: (token, roomId) => call('deletePokerRoom', token, roomId),
+  addPokerItems: (token, roomId, titles) => call('addPokerItems', token, roomId, titles),
+  updatePokerItem: (token, itemId, title, detail) => call('updatePokerItem', token, itemId, title, detail),
+  deletePokerItem: (token, itemId) => call('deletePokerItem', token, itemId),
+  selectPokerItem: (token, roomId, itemId) => call('selectPokerItem', token, roomId, itemId),
+  votePoker: (token, itemId, value) => call('votePoker', token, itemId, value),
+  revealPoker: (token, itemId) => call('revealPoker', token, itemId),
+  resetPokerVotes: (token, itemId) => call('resetPokerVotes', token, itemId),
+  setPokerEstimate: (token, itemId, value, advance) => call('setPokerEstimate', token, itemId, value, advance),
+  listQuizzes: (token, orgId) => call('listQuizzes', token, orgId),
+  getQuiz: (token, quizId) => call('getQuiz', token, quizId),
+  saveQuiz: (token, orgId, quizId, input) => call('saveQuiz', token, orgId, quizId, input),
+  deleteQuiz: (token, quizId) => call('deleteQuiz', token, quizId),
+  startQuizGame: (token, quizId) => call('startQuizGame', token, quizId),
+  pollQuizGame: (token, gameId, version) => call('pollQuizGame', token, gameId, version),
+  joinQuizGame: (token, gameId) => call('joinQuizGame', token, gameId),
+  answerQuiz: (token, gameId, index, option) => call('answerQuiz', token, gameId, index, option),
+  advanceQuizGame: (token, gameId, step) => call('advanceQuizGame', token, gameId, step),
+  deleteQuizGame: (token, gameId) => call('deleteQuizGame', token, gameId),
+};
+
+/** Token de formulário público num link antigo (?formulario=<token>); os novos já abrem em #/formulario/<token>. */
+export function readPublicFormBoot(): string | null {
+  return new URLSearchParams(window.location.search).get('formulario');
+}
+
+/** Mensagem legível de um erro vindo do servidor. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return 'Algo deu errado. Tente novamente.';
+}

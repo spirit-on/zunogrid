@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zunogrid</title>
+    <script>
+      // Aplica o tema salvo antes do React montar, para não piscar. Chave: COLOR_SCHEME_KEY em src/theme.ts.
+      try {
+        var scheme = localStorage.getItem('smarthub.color-scheme');
+        document.documentElement.setAttribute('data-mantine-color-scheme', scheme === 'dark' ? 'dark' : 'light');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import { deflateSync } from 'node:zlib';
+import { describe, test } from 'node:test';
+import { loggedIn, setUserField } from './helpers.mjs';
+
+const OWNER = 'dona@exemplo.com';
+const ADMIN = 'admin@exemplo.com';
+const MEMBER = 'membro@exemplo.com';
+
+const ORG_ADMIN = 'gerente@exemplo.com';
+const OUTSIDER = 'fora@exemplo.com';
+
+/** OWNER e ADMIN globais; gerente (admin da org) e membro comum; alguém de fora de todas as orgs. */
+async function team() {
+  const ctx = await loggedIn([
+    { email: OWNER, nome: 'Dona', ativo: 'SIM', papel: 'OWNER' },
+    { email: ADMIN, nome: 'Admin', ativo: 'SIM', papel: 'admin' },
+    { email: ORG_ADMIN, nome: 'Gerente', ativo: 'SIM' },
+    { email: MEMBER, nome: 'Membro', ativo: 'SIM' },
+    { email: OUTSIDER, nome: 'De Fora', ativo: 'SIM' },
+  ]);
+  return ctx;
+}
+
+/** Cria a org ACME (pela dona) com o gerente como ADMIN e o membro como MEMBER. */
+async function acme() {
+  const ctx = await team();
+  const { env, tokens } = ctx;
+  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme Ltda', key: 'ACME', logo: null });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'MEMBER' });
+  return { ...ctx, org };
+}
+
+const entity = (name, key, logo = null) => ({ name, key, logo });
+
+/** PNG 1x1 válido como data URL. */
+function tinyPng() {
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  const png = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(Buffer.from([0, 91, 31, 166, 255]))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+function crc32(buf) {
+  let c = ~0;
+  for (const b of buf) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+
+describe('papéis', () => {
+  test('papel vem da planilha (OWNER/ADMIN em qualquer caixa; vazio ou outro valor = MEMBER)', async () => {
+    const { env, tokens } = await loggedIn([
+      { email: OWNER, nome: 'Dona', ativo: 'SIM', papel: 'OWNER' },
+      { email: ADMIN, nome: 'Admin', ativo: 'SIM', papel: 'admin' },
+      { email: MEMBER, nome: 'Membro', ativo: 'SIM', papel: 'chefe' },
+    ]);
+    assert.equal((await env.gs.getSession(tokens[OWNER])).user.role, 'OWNER');
+    assert.equal((await env.gs.getSession(tokens[ADMIN])).user.role, 'ADMIN');
+    assert.equal((await env.gs.getSession(tokens[MEMBER])).user.role, 'MEMBER');
+  });
+});
+
+describe('organizações', () => {
+  test('só OWNER/ADMIN global cria e edita organizações', async () => {
+    const { env, tokens } = await team();
+    const org = await env.gs.createOrganization(tokens[ADMIN], entity('Acme Ltda', 'acme'));
+    assert.equal(org.key, 'ACME');
+    assert.equal(org.myRole, null, 'quem cria não vira membro automaticamente');
+    assert.equal(org.canManage, true);
+    for (const who of [MEMBER, ORG_ADMIN]) {
+      await assert.rejects(() => env.gs.createOrganization(tokens[who], entity('Pirata', 'PIR')), /não tem permissão/);
+      await assert.rejects(() => env.gs.updateOrganization(tokens[who], org.id, entity('Pirata', 'PIR')), /não tem permissão/);
+    }
+    const edited = await env.gs.updateOrganization(tokens[OWNER], org.id, entity('Acme S.A.', 'ACME', tinyPng()));
+    assert.equal(edited.name, 'Acme S.A.');
+    assert.equal(edited.id, org.id);
+    assert.ok(edited.logo.startsWith('data:image/png;base64,'));
+  });
+
+  test('chave de organização é única no Zunogrid', async () => {
+    const { env, tokens } = await team();
+    const a = await env.gs.createOrganization(tokens[OWNER], entity('Acme', 'ACME'));
+    const b = await env.gs.createOrganization(tokens[OWNER], entity('Beta', 'BETA'));
+    await assert.rejects(() => env.gs.createOrganization(tokens[OWNER], entity('Outra', 'acme')), /Já existe uma organização com a chave ACME/);
+    await assert.rejects(() => env.gs.updateOrganization(tokens[OWNER], b.id, entity('Beta', 'ACME')), /Já existe uma organização/);
+    await env.gs.updateOrganization(tokens[OWNER], a.id, entity('Acme 2', 'ACME')); // manter a própria chave pode
+  });
+
+  test('cada um vê só as organizações de que é membro; OWNER/ADMIN global vê todas', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.createOrganization(tokens[OWNER], entity('Beta', 'BETA'));
+    assert.deepEqual((await env.gs.listOrganizations(tokens[OWNER])).map((o) => o.key), ['ACME', 'BETA']);
+    assert.deepEqual((await env.gs.listOrganizations(tokens[ADMIN])).map((o) => o.key), ['ACME', 'BETA']);
+    const [forAdmin] = await env.gs.listOrganizations(tokens[ORG_ADMIN]);
+    assert.deepEqual([forAdmin.key, forAdmin.myRole, forAdmin.canManage], ['ACME', 'ADMIN', true]);
+    const [forMember] = await env.gs.listOrganizations(tokens[MEMBER]);
+    assert.deepEqual([forMember.key, forMember.myRole, forMember.canManage], ['ACME', 'MEMBER', false]);
+    assert.deepEqual([...await env.gs.listOrganizations(tokens[OUTSIDER])], []);
+    await assert.rejects(() => env.gs.listProjects(tokens[OUTSIDER], org.id), /^Error: Organização não encontrada\.$/);
+  });
+
+  test('sem sessão, nada funciona e a mensagem é a de sessão expirada', async () => {
+    const { env, org } = await acme();
+    for (const call of [
+      () => env.gs.listOrganizations('x'),
+      () => env.gs.createOrganization(undefined, entity('A', 'AA')),
+      () => env.gs.listProjects('', org.id),
+      () => env.gs.listOrgMembers('x', org.id),
+    ]) {
+      await assert.rejects(call, /^Error: Sua sessão expirou\. Entre de novo\.$/);
+    }
+  });
+});
+
+describe('apps da organização', () => {
+  const ALL = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'assinar', 'roleta', 'retro', 'poker', 'quiz'];
+
+  test('organização nasce com todos os apps ligados, na ordem do catálogo', async () => {
+    const { env, tokens, org } = await acme();
+    assert.deepEqual([...org.apps], ALL);
+    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ALL);
+  });
+
+  test('admin da org liga e desliga apps; membro comum e quem é de fora não', async () => {
+    const { env, tokens, org } = await acme();
+    const updated = await env.gs.setOrgApps(tokens[ORG_ADMIN], org.id, ['crm', 'projetos', 'crm']);
+    assert.deepEqual([...updated.apps], ['projetos', 'crm']);
+    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ['projetos', 'crm']);
+    const stored = env.records('organizacoes')[0].apps_desligados;
+    assert.equal(stored, 'contatos,formularios,produtos,financeiro,rh,documentos,assinar,roleta,retro,poker,quiz', 'guarda os desligados');
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ALL);
+    assert.equal(env.records('organizacoes')[0].apps_desligados, '');
+    await assert.rejects(() => env.gs.setOrgApps(tokens[MEMBER], org.id, []), /não tem permissão/);
+    await assert.rejects(() => env.gs.setOrgApps(tokens[OUTSIDER], org.id, []), /Organização não encontrada/);
+  });
+
+  test('valida a lista de apps', async () => {
+    const { env, tokens, org } = await acme();
+    for (const apps of [null, 'crm', ['crm', 'inventado'], [1]]) {
+      await assert.rejects(() => env.gs.setOrgApps(tokens[OWNER], org.id, apps), /Lista de apps inválida/, JSON.stringify(apps));
+    }
+  });
+
+  test('app desconhecido gravado à mão no banco é ignorado; app novo nasce ligado', async () => {
+    const { env, tokens } = await acme();
+    const [orgDoc] = env.mem.collections.get('organizacoes').values();
+    orgDoc.apps_desligados = ' CRM , app-que-nao-existe';
+    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ALL.filter((a) => a !== 'crm'));
+  });
+});
+
+describe('membros da organização', () => {
+  test('admin da org e OWNER/ADMIN global gerenciam membros; membro comum e quem é de fora não', async () => {
+    const { env, tokens, org } = await acme();
+    const list = await env.gs.listOrgMembers(tokens[ORG_ADMIN], org.id);
+    assert.deepEqual(list.map((m) => [m.email, m.name, m.role, m.active]), [
+      [ORG_ADMIN, 'Gerente', 'ADMIN', true],
+      [MEMBER, 'Membro', 'MEMBER', true],
+    ]);
+    await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: OUTSIDER, role: 'MEMBER' });
+    assert.equal((await env.gs.listOrganizations(tokens[OUTSIDER])).length, 1, 'quem entra passa a ver a org');
+    await assert.rejects(() => env.gs.listOrgMembers(tokens[MEMBER], org.id), /não tem permissão/);
+    await assert.rejects(() => env.gs.setOrgMember(tokens[MEMBER], org.id, { email: MEMBER, role: 'ADMIN' }), /não tem permissão/);
+    const other = await env.gs.createOrganization(tokens[OWNER], entity('Beta', 'BETA'));
+    await assert.rejects(() => env.gs.setOrgMember(tokens[ORG_ADMIN], other.id, { email: ORG_ADMIN, role: 'ADMIN' }), /Organização não encontrada/);
+  });
+
+  test('mudar papel atualiza a mesma linha; remover tira o acesso na hora', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER.toUpperCase(), role: 'ADMIN' });
+    assert.equal(env.records('membros_organizacao').filter((r) => r.email.toLowerCase() === MEMBER).length, 1);
+    assert.equal((await env.gs.listOrganizations(tokens[MEMBER]))[0].canManage, true);
+    await env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, MEMBER);
+    assert.deepEqual([...await env.gs.listOrganizations(tokens[MEMBER])], []);
+    await assert.rejects(() => env.gs.listProjects(tokens[MEMBER], org.id), /Organização não encontrada/);
+  });
+
+  test('só entra quem está cadastrado em usuarios; usuário desativado aparece como inativo', async () => {
+    const { env, tokens, org } = await acme();
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: 'ninguem@exemplo.com', role: 'MEMBER' }), /não está cadastrado/);
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: 'invalido', role: 'MEMBER' }), /e-mail válido/);
+    await assert.rejects(() => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'OWNER' }), /Papel inválido/);
+    setUserField(env, MEMBER, 'ativo', 'NAO');
+    assert.equal((await env.gs.listOrgMembers(tokens[OWNER], org.id)).find((m) => m.email === MEMBER).active, false);
+  });
+});
+
+describe('projetos', () => {
+  test('admin da org e OWNER/ADMIN global criam projetos; membro só vê', async () => {
+    const { env, tokens, org } = await acme();
+    const a = await env.gs.createProject(tokens[ORG_ADMIN], org.id, entity('Smart Hub Vendas', 'shv'));
+    assert.equal(a.key, 'SHV');
+    assert.equal(a.organizationId, org.id);
+    await env.gs.createProject(tokens[ADMIN], org.id, entity('Marketing', 'MKT'));
+    await assert.rejects(() => env.gs.createProject(tokens[MEMBER], org.id, entity('Pirata', 'PIR')), /não tem permissão/);
+    await assert.rejects(() => env.gs.createProject(tokens[OUTSIDER], org.id, entity('Pirata', 'PIR')), /Organização não encontrada/);
+    assert.deepEqual((await env.gs.listProjects(tokens[MEMBER], org.id)).map((p) => p.key), ['MKT', 'SHV']);
+    assert.equal(env.records('projetos').find((r) => r.chave === 'SHV').criado_por, ORG_ADMIN);
+  });
+
+  test('projetos ficam separados por organização; a chave é única só dentro da org', async () => {
+    const { env, tokens, org } = await acme();
+    const beta = await env.gs.createOrganization(tokens[OWNER], entity('Beta', 'BETA'));
+    await env.gs.createProject(tokens[OWNER], org.id, entity('Vendas', 'VEND'));
+    await env.gs.createProject(tokens[OWNER], beta.id, entity('Vendas', 'VEND'));
+    await assert.rejects(() => env.gs.createProject(tokens[OWNER], org.id, entity('Outro', 'vend')), /Já existe um projeto com a chave VEND nesta organização/);
+    assert.equal((await env.gs.listProjects(tokens[OWNER], org.id)).length, 1);
+    assert.equal((await env.gs.listProjects(tokens[OWNER], beta.id)).length, 1);
+  });
+
+  test('editar exige gerenciar a org do projeto; projeto de outra org parece não existir', async () => {
+    const { env, tokens, org } = await acme();
+    const p = await env.gs.createProject(tokens[OWNER], org.id, entity('Alfa', 'ALFA', tinyPng()));
+    await env.gs.createProject(tokens[OWNER], org.id, entity('Beta', 'BETA'));
+    const edited = await env.gs.updateProject(tokens[ORG_ADMIN], p.id, entity('Alfa 2', 'ALF2'));
+    assert.deepEqual([edited.id, edited.key, edited.logo], [p.id, 'ALF2', null]);
+    await assert.rejects(() => env.gs.updateProject(tokens[ORG_ADMIN], p.id, entity('Alfa', 'beta')), /Já existe um projeto com a chave BETA/);
+    await assert.rejects(() => env.gs.updateProject(tokens[MEMBER], p.id, entity('Xis', 'XIS')), /não tem permissão/);
+    await assert.rejects(() => env.gs.updateProject(tokens[OUTSIDER], p.id, entity('Xis', 'XIS')), /^Error: Projeto não encontrado\.$/);
+    await assert.rejects(() => env.gs.updateProject(tokens[OWNER], 'nao-existe', entity('Xis', 'XIS')), /Projeto não encontrado/);
+  });
+
+  test('projeto antigo sem organização (versão anterior) não aparece nem pode ser editado', async () => {
+    const { env, tokens, org } = await acme();
+    if (!env.mem.collections.has('projetos')) env.mem.collections.set('projetos', new Map());
+    env.mem.collections.get('projetos').set('velho', { id: 'velho', org_id: '', chave: 'BHC', nome: 'Antigo' });
+    assert.deepEqual([...await env.gs.listProjects(tokens[OWNER], org.id)], []);
+    await assert.rejects(() => env.gs.updateProject(tokens[OWNER], 'velho', entity('Antigo', 'BHC')), /Projeto não encontrado/);
+  });
+
+  test('valida nome, chave e logo', async () => {
+    const { env, tokens, org } = await acme();
+    const create = (input) => () => env.gs.createProject(tokens[OWNER], org.id, { ...entity('Projeto', 'PROJ'), ...input });
+    await assert.rejects(create({ name: 'A' }), /entre 2 e 60/);
+    await assert.rejects(create({ name: 'x'.repeat(61) }), /entre 2 e 60/);
+    for (const key of ['1ABC', 'A', 'AB CD', 'ÁGUA', 'ABCDEFGHIJK', '']) await assert.rejects(create({ key }), /A chave deve começar com letra/, key);
+    await assert.rejects(create({ logo: 'https://exemplo.com/logo.png' }), /Formato de logo/);
+    await assert.rejects(create({ logo: 'data:image/svg+xml;base64,PHN2Zz4=' }), /Formato de logo/);
+    await assert.rejects(create({ logo: 'data:image/png;base64,' + 'A'.repeat(50_000) }), /grande demais/);
+    await assert.rejects(() => env.gs.createProject(tokens[OWNER], org.id, null), /Requisição inválida/);
+    assert.equal(env.records('projetos').length, 0);
+  });
+
+  test('nome é normalizado e a lista sai em ordem alfabética (pt-BR)', async () => {
+    const { env, tokens, org } = await acme();
+    const p = await env.gs.createProject(tokens[OWNER], org.id, entity('  Projeto   com  espaços ', 'PCE'));
+    assert.equal(p.name, 'Projeto com espaços');
+    for (const [name, key] of [['Zeta', 'ZETA'], ['Ágata', 'AGAT'], ['beta', 'BETA']]) await env.gs.createProject(tokens[OWNER], org.id, entity(name, key));
+    assert.deepEqual((await env.gs.listProjects(tokens[MEMBER], org.id)).map((x) => x.name), ['Ágata', 'beta', 'Projeto com espaços', 'Zeta']);
+  });
+});
+

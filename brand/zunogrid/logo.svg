@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -30 312 94" role="img" aria-label="Zunogrid">
+  <!-- Letras monolinha próprias (traço 10, pontas redondas). Cores: ver brand/README.md -->
+  <path d="M0 0 H30 L0 40 H30" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(44 0)" d="M0 0 V25 A15 15 0 0 0 30 25 V0 M30 25 V40" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(88 0)" d="M0 0 V40 M0 15 A15 15 0 0 1 30 15 V40" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="147" cy="20" r="15" fill="none" stroke="#6a2bbd" stroke-width="10"/>
+  <circle cx="191" cy="20" r="15" fill="none" stroke="#6a2bbd" stroke-width="10"/>
+  <path transform="translate(176 0)" d="M30 0 V43 A15 15 0 0 1 2 51" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(220 0)" d="M0 0 V40 M0 15 A15 15 0 0 1 22 2" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(256 0)" d="M0 0 V40" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="-17" r="6.5" fill="#ffc21a"/>
+  <circle cx="285" cy="20" r="15" fill="none" stroke="#6a2bbd" stroke-width="10"/>
+  <path transform="translate(270 0)" d="M30 -24 V40" fill="none" stroke="#6a2bbd" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

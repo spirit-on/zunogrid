@@ -1,0 +1,153 @@
+.summaryCard {
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 120ms ease;
+
+  &:hover {
+    border-color: var(--mantine-color-brand-5);
+  }
+}
+
+/* Alternativas: uma por linha no celular, duas a partir de 36em. */
+.options {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+
+  @media (min-width: 36em) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 64px;
+  padding: 10px 14px;
+  border-radius: var(--mantine-radius-sm);
+  border: 2px solid var(--opt);
+  background: var(--opt-light);
+  color: var(--mantine-color-text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition:
+    transform 100ms ease,
+    opacity 150ms ease;
+
+  &:is(button):not(:disabled) {
+    cursor: pointer;
+  }
+
+  &:is(button):not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-color-brand-5);
+    outline-offset: 2px;
+  }
+
+  &[data-chosen] {
+    background: var(--opt);
+    color: var(--mantine-color-white);
+  }
+
+  &[data-dim] {
+    opacity: 0.45;
+  }
+
+  &[data-correct] {
+    box-shadow: 0 0 0 3px var(--mantine-color-teal-6);
+  }
+}
+
+.letter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--opt);
+  color: var(--mantine-color-white);
+  font-weight: 700;
+
+  [data-chosen] & {
+    background: var(--mantine-color-white);
+    color: var(--opt);
+  }
+}
+
+.timeBar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--mantine-color-default-border);
+  overflow: hidden;
+
+  & > div {
+    height: 100%;
+    background: var(--mantine-color-brand-6);
+    transition: width 200ms linear;
+  }
+}
+
+.countdown {
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-brand-6);
+}
+
+.bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--opt);
+  min-width: 4px;
+}
+
+/* Pódio: 2º, 1º, 3º, com alturas diferentes. */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--mantine-spacing-xs);
+  max-width: 520px;
+  margin-inline: auto;
+  width: 100%;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.block {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8px;
+  border-radius: var(--mantine-radius-xs) var(--mantine-radius-xs) 0 0;
+  color: var(--mantine-color-white);
+  font-weight: 700;
+  font-size: 28px;
+}
+
+.rankRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+
+  &[data-me] {
+    background: var(--mantine-color-brand-light);
+  }
+}

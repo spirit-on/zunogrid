@@ -1,0 +1,351 @@
+# Zunogrid
+
+Web app interno no **Firebase**: Hosting (front), Cloud Functions (back), Firestore (banco), Firebase Auth (login) e
+Cloud Storage (anexos). Projeto `zunogrid`, região `southamerica-east1` (São Paulo). Até a branch `apps-script-final`
+era Google Apps Script com planilhas; os dados não foram migrados (o Firebase começou vazio).
+
+**Nome:** o produto se chama **Zunogrid** (antes, Smarthub). O nome antigo continua só por dentro, onde trocar
+quebraria algo: pasta do repositório, pacotes `@smarthub/*` e chaves `smarthub.*` do `localStorage`.
+
+## Stack
+
+Monorepo com **pnpm** workspaces (`pnpm-workspace.yaml`). Não use npm/yarn.
+
+| Pacote             | O que é                                                                                  |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `apps/web`         | React + Vite + TypeScript + Mantine. Build em `dist/web` (site do Hosting).              |
+| `apps/server`      | Cloud Functions em TypeScript (Node 22). esbuild → `dist/functions/` (código + package.json). |
+| `packages/shared`  | Tipos usados pelo front e pelo back (consumido direto do código-fonte `.ts`, sem build). |
+
+Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/` (regras do Firestore e do Storage).
+
+## Comandos
+
+- `pnpm dev` — front local no Vite, com respostas falsas de `apps/web/src/api/mock.ts` (`VITE_FIREBASE=1` usa o
+  Firebase de verdade).
+- `pnpm typecheck` — `tsc` em todos os workspaces.
+- `pnpm test` — testes do servidor (bundle real + plataforma em memória).
+- `pnpm build` — limpa `dist/`, builda web e server.
+- `pnpm run deploy` — build + `firebase deploy` (tudo). `deploy:web`, `deploy:functions` e `deploy:rules` fazem uma
+  parte só. Use `pnpm run deploy` (`pnpm deploy` é um comando nativo do pnpm).
+
+## Regras de arquitetura (obrigatórias)
+
+1. **Só `apps/server/src/platform` conhece o Firebase Admin SDK** (`firebase.ts`; `memory.ts` é a versão dos testes).
+   O resto do server usa as interfaces de `platform/types.ts` por `platform()` (`platform/context.ts`). Banco: só
+   `apps/server/src/db` (coleções via `defineTable`/`orgRepository`); arquivos: só `apps/server/src/storage`.
+2. **O front fala com o back apenas por `apps/web/src/api`.** Componentes e hooks nunca usam o SDK do Firebase
+   diretamente; chamam `api.<função>()` (Promise), `auth.*` (login) ou `watchVersion` (ao vivo). O SDK fica em
+   `api/firebase.ts` (a configuração web do Firebase é pública; quem protege são as regras e o servidor).
+3. **Uma Cloud Function só, `api`** (`apps/server/src/functions.ts`, callable): o front manda `{ name, args }` e ela
+   chama `handlers[name]` (`apps/server/src/index.ts`). A identidade vem do token do Firebase Auth (só e-mail
+   verificado), posta no contexto da chamada (`runCall`); o 1º argumento "token" das funções sobrou do Apps Script e
+   é ignorado. **Qualquer visitante pode chamar qualquer nome**: toda função passa por `expose()` (`api/expose.ts`),
+   valida as entradas (`api/validate.ts`) e exige sessão (`requireSession`) quando for dado protegido.
+4. **O contrato front↔back vive em `packages/shared`** (`ServerApi`; o servidor implementa `ServerImpl`, a mesma
+   coisa com Promises). Para expor uma função nova:
+   1. declare a assinatura em `ServerApi` (`packages/shared/src/index.ts`);
+   2. implemente no server e inclua no objeto `handlers` de `apps/server/src/index.ts` (tipado, então o compilador
+      acusa se faltar);
+   3. adicione o método em `apps/web/src/api/index.ts` e o mock em `apps/web/src/api/mock.ts`.
+5. **Só dados serializáveis** cruzam a Function: primitivos, arrays e objetos simples. Datas viajam como string ISO;
+   nada de `Date`, classes, `Map`/`Set` ou funções.
+6. **Tudo é assíncrono no servidor.** Toda chamada ao banco, ao Storage, ao Auth ou a e-mail leva `await`: sem ele a
+   Function pode terminar antes da gravação. Os testes acusam ("operação sem await").
+
+## Mobile first (obrigatório)
+
+O Zunogrid precisa funcionar bem no celular. Toda tela nasce para o celular e depois se amplia para telas maiores.
+
+1. **Projete para 360px primeiro.** O estilo base é o do celular; telas maiores entram com breakpoints *min-width*
+   (`{ base: ..., sm: ... }` nas style props do Mantine, `visibleFrom`/`hiddenFrom`, `@media (min-width: ...)` no
+   CSS). Nunca escreva o desktop primeiro e "conserte" o celular com `max-width`.
+2. **Nada de rolagem horizontal** de 320px para cima. Tabelas largas viram cartões/lista no celular ou ficam dentro de
+   `Table.ScrollContainer`.
+3. **Campos com fonte ≥ 16px** (abaixo disso o Safari do iOS dá zoom ao focar). O tema já põe `size: 'md'` como padrão
+   em inputs e botões — não reduza para `sm`/`xs` em campos de formulário.
+4. **Alvos de toque ≥ 44px** em telas de toque. Botões e inputs `md` (42px) atendem; ícones, links soltos, avatar e
+   burger usam a classe utilitária `touch-target` (`apps/web/src/styles/global.css`), que só age em
+   `pointer: coarse` e não muda o desktop.
+5. **Nada que dependa de hover.** Toda ação precisa ser acessível por toque (tooltip é complemento, não a única forma
+   de descobrir algo).
+6. **Navegação:** no celular o `AppShell.Navbar` fica recolhido atrás do `Burger` (`collapsed: { mobile: !opened }`).
+7. **Altura:** use `100dvh` (não `100vh`, que ignora a barra do navegador no celular).
+8. **Verifique em 320px, 360px e 768px** além do desktop antes de dar uma tela por pronta: sem rolagem horizontal,
+   campos ≥ 16px, alvos ≥ 44px (40px para o olho do `PasswordInput`, que fica dentro do campo).
+
+O `viewport` é definido em `apps/web/index.html`.
+
+## Front: UI
+
+- Mantine é a biblioteca de UI; tema em `apps/web/src/theme.ts` (paleta `brand` = roxo da Spiriton, `cursorType:
+  'pointer'` porque o Mantine 7+ não põe cursor de mãozinha por padrão).
+- Fonte: **IBM Plex Sans** (400/500/600/700, subconjunto latin), embutida no `index.html` via
+  `styles/fonts.css` (`@fontsource/ibm-plex-sans`, só woff2), servida com o app. Não use Google Fonts.
+- Marca: `brand/zunogrid/` (logo escrito e isotipo; ver `brand/README.md`). No app: `Logo` e `Isotype`
+  (`components/Isotype.tsx`). Fundo das páginas liso e neutro (`--zg-page-bg` em `styles/global.css`); nada de
+  brilho/degradê roxo.
+- Telas de login (`pages/auth/AuthLayout`): no celular só o formulário; a partir de 62em, painel da marca à
+  esquerda (roxo profundo, frases que se escrevem — `Typewriter`, respeita "reduzir movimento") e formulário à
+  direita.
+- **Rodapé em toda tela** (`components/legal/AppFooter`): "Empowered by Spiriton" (link para o site) · Privacidade ·
+  Termos de uso, discreto e no fim da página (não fixo). Já está em `GridPage`, `AuthLayout`, `PublicFormPage`,
+  editor de formulário e `ProjectShell`; layout novo com `AppShell` próprio precisa incluí-lo. Política e Termos
+  abrem num modal (não trocam de rota: não perde formulário preenchido e funciona no iframe). Textos em
+  `components/legal/texts.tsx` — **rascunho, falta revisão jurídica**; ao mudar o que o sistema coleta ou com quem
+  compartilha, atualize os textos e `LEGAL_UPDATED_AT`. O quadro do CRM (`BoardViewport`) desconta o rodapé e a margem de baixo
+  do conteúdo ao calcular a altura (não use "o que sobra abaixo no documento": a `GridPage` estica o conteúdo).
+- Ícones: `@tabler/icons-react` (o padrão do Mantine). Não desenhe SVG de ícone à mão.
+- **Layout quadrado e em largura total** (preferência do time): `defaultRadius: 'xs'` no tema; cards, modais e
+  popovers com `radius="sm"` (não use `md`/`lg`/`xl` em blocos; círculo só em avatar e bolinhas). Telas ocupam a
+  largura toda: `GridPage` é sempre `fluid` (sem `size`), nada de `maw` limitando a página; grades ganham colunas
+  em telas largas (`xl`). Exceção: a página pública do formulário fica estreita (leitura).
+- Tema claro é o padrão; o usuário alterna com `ColorSchemeToggle` e a escolha fica em `localStorage`
+  (`smarthub.color-scheme`). O script inline em `apps/web/index.html` aplica o tema salvo antes do React montar —
+  se mudar a chave, mude nos dois lugares.
+
+## Front: rotas e autenticação
+
+- Roteamento com `createHashRouter` (react-router) em `apps/web/src/router.tsx`: as rotas vivem no fragmento
+  (`#/login`, `#/organizacoes`, `#/o/ACME/projetos/SHV`), herança do Apps Script mantida para os links já enviados.
+- **Rota padrão é `#/login`.** `GuestOnly` manda quem já está logado para `#/organizacoes`; `RequireAuth` manda anônimos
+  para `#/login`.
+- Telas de auth (`apps/web/src/pages/auth/`): login (só e-mail e senha, no **Firebase Auth**, pelo navegador:
+  `auth.loginWithPassword`; o login com Google foi retirado de propósito), `esqueci-senha` (pede código de 6 dígitos
+  por e-mail) e `redefinir-senha` (código + nova senha; o servidor confere o código e grava a senha no Firebase Auth).
+  Não há cadastro aberto: usuários são cadastrados na tela **Usuários** (`#/usuarios`, OWNER/ADMIN global, pelo menu
+  do avatar) e o **primeiro acesso** usa o mesmo fluxo de redefinição (`?primeiro-acesso=1`), que cria a conta no Auth.
+- Sessão: o Firebase Auth guarda o login no navegador; ao abrir, `auth.restoreSession` espera o Auth e chama
+  `getSession` (cadastro ativo em `usuarios`). Sem cadastro ativo, desloga.
+- Mock do dev (`src/api/mock.ts`): senha `senha1234` para qualquer e-mail, código `123456`.
+  Papel pelo e-mail: contém `membro` → MEMBER, contém `admin` → ADMIN, senão OWNER.
+- Funções protegidas recebem um "token" como 1º argumento (ignorado pelo servidor). Se o servidor responder `SESSION_EXPIRED_MESSAGE`
+  (`packages/shared`), o wrapper de `src/api` avisa o `AuthProvider` (`onSessionExpired`), que desloga e volta ao login.
+
+## Organizações > Apps (estilo Odoo)
+
+- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Assinar).
+  Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Projetos lista
+  os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`.
+  `#/o/:orgKey/membros` gerencia quem participa; `#/o/:orgKey/aplicativos` é a loja de apps. Quem só está em uma org (e não é OWNER/ADMIN global) pula direto
+  para ela.
+- **Catálogo de apps** em `packages/shared` (`APPS`: id, nome, descrição, categoria (`APP_CATEGORIES`), texto e
+  lista do "Saiba mais", `status: 'ready' | 'soon'`). App `soon` aparece no lançador e abre `apps/ComingSoonPage`.
+  A org guarda só os **desinstalados** (`organizacoes.apps_desligados`), então app novo nasce instalado em todas.
+- **Loja de aplicativos** (`#/o/:orgKey/aplicativos`, `apps/AppStorePage`): categorias e filtro instalados/não
+  instalados na barra lateral (selects no celular), busca, cards com Instalar/Abrir, "Saiba mais" e ⋮ → Desinstalar.
+  Todo membro vê a loja; instalar/desinstalar (`setOrgApps`) é de quem gerencia a org. Desinstalar só tira o app
+  do menu: os dados ficam. Telas de app passam pelo `AppGate` (inexistente ou não instalado → aviso). Por
+  enquanto todo membro vê todos os apps instalados.
+- **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
+  `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
+  é de quem gerencia a org. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo
+  (`getContact`). CPF/CNPJ são validados (dígitos verificadores) no front e no servidor e guardados só com dígitos.
+  Marcadores vão como **nomes** no `ContactInput`; o servidor reaproveita (sem diferenciar maiúsculas) ou cria.
+  O CEP preenche o endereço pela ViaCEP, chamada direto do navegador; se falhar, a pessoa preenche à mão.
+  Lista: tabela com colunas escolhidas (`smarthub.contacts.columns`) no desktop, cards no celular.
+  Além do telefone principal: `extraPhones` (até 5, com rótulo; coluna `telefones` em JSON), `instagram` (só o
+  usuário, sem @) e `followers`.
+- **App CRM** (`apps/web/src/apps/crm`, `apps/server/src/crm`; fases em `docs/roadmap-crm.md`): oportunidades
+  ("deals" no código) num funil de etapas por org (coleções `crm_etapas`, `crm_oportunidades`, `crm_historico`,
+  `crm_marcadores`, `crm_tarefas`). O funil padrão nasce na primeira abertura (`getCrmBoard`, que traz etapas, oportunidades,
+  marcadores e pessoas numa chamada só). Tipos de etapa: `SLEEPING` (adormecidos, fora do total), `OPEN`, `WON` e
+  `LOST` (fixos, no fim). Receita em **centavos** (inteiro). Probabilidade vazia = a da etapa. A etapa só muda por
+  `moveDeal` (registra no histórico; perder exige motivo); `updateDeal` ignora `stageId`. Responsáveis: membros da
+  org e quem está usando. Qualquer membro cria, edita, move e anexa; excluir oportunidade, configurar o funil e
+  mexer em marcadores é de quem gerencia. Quadro: colunas com arrastar no desktop (≥ 62em; `useBoardDrag`, por eventos de ponteiro, não o
+  arrastar nativo: cartão flutuante inclinado, coluna de destino destacada, espaço onde o cartão vai cair e rolagem
+  automática do quadro e da coluna perto das bordas; Esc cancela), uma etapa por
+  vez no celular; todo card tem o menu "Mover" (toque/teclado). Prioridade em estrelas (0–3, `setDealPriority` direto do
+  card). Ficha em página inteira: barra de controle presa no topo (caminho, Salvar, Ganha/Perdida, etapas em setas
+  — `StageBar`), campos com rótulo ao lado (`components/FieldRow`) e o Histórico numa coluna à direita (≥ 75em). No desktop o quadro (`BoardViewport`) ocupa a tela até o rodapé, cada coluna rola
+  por dentro e há um mini-mapa (estilo Jira) quando as colunas passam da largura. Barras de rolagem discretas: classe
+  `soft-scroll` (`styles/global.css`).
+  **Tarefas** (fase 2): título, tipo, responsável e prazo (AAAA-MM-DD, "hoje" no fuso do Brasil: `todayInBrazil`).
+  Qualquer membro cria, edita e conclui; excluir é de quem criou ou de quem gerencia; concluir vai para o histórico.
+  **Roteiro**: cada etapa guarda tarefas-modelo (coluna `tarefas` em JSON de `crm_etapas`); ao entrar na etapa
+  (criar ou mover), a oportunidade ganha as que ainda não tem em aberto, com o primeiro responsável e prazo "+N
+  dias". Mover com tarefa aberta só avisa (`OpenTasksModal`), não bloqueia. No quadro, o contador de tarefas do cartão abre as tarefas em aberto como sub-cartões (`CardTasks`), com
+  concluir ali mesmo; quais cartões estão abertos fica em `smarthub.crm.expanded.<org>`, e as tarefas vêm de
+  `listCrmTasks` numa chamada só, quando o primeiro cartão abre (rebusca só se o nº de abertas de um cartão mudar).
+  `#/o/:orgKey/crm/tarefas` lista as
+  tarefas em aberto da org (Minhas/Todas, por prazo). **Menções**: `@Nome` na nota (`apps/crm/mentions.tsx`); o
+  front manda os e-mails citados em `addDealNote` e o servidor confere que são da org e avisa cada um por e-mail
+  (`sendEmail`), sem desfazer a nota se o envio falhar.
+  **Formulários na oportunidade**: aba Formulários da ficha gera um **link individual** de um formulário do app
+  Formulários (abaixo): guarda **cópia** dele, vale de 1 a 90 dias, é respondido uma vez; os arquivos viram anexos
+  da oportunidade e os responsáveis recebem e-mail.
+- **App Formulários** (`apps/web/src/apps/forms`, `apps/server/src/forms`, `packages/shared/src/forms.ts`; coleções
+  `formularios`, `formularios_links`, `formularios_respostas`), estilo Google Forms: lista, editor em cartões
+  (pergunta ativa abre os controles; 15 tipos, inclusive CPF/CNPJ, arquivo, escala linear, classificação em
+  estrelas e as duas grades: linhas em `rows`, colunas em `options`; a resposta da grade vai com `grid` por linha),
+  **tema** (cor de destaque de `FORM_COLORS` e fundo neutro ou na cor; `themeVars` troca a cor principal do Mantine
+  só dentro do formulário) e **capa** (imagem 4:1 reduzida no navegador até 45 mil caracteres, coluna `capa`; o
+  link individual do CRM usa o tema e a capa do formulário de origem), Visualizar, Compartilhar e aba
+  Respostas (resumo com barras, uma a uma, CSV com `;` e BOM). Qualquer membro cria e edita; excluir formulário é
+  de quem criou ou de quem gerencia; excluir resposta é de quem gerencia. Formulários padrão (Demonstração,
+  Contrato) nascem na primeira listagem. Cada formulário tem um **link aberto** (desligado ao nascer;
+  `setFormAccepting`), com várias respostas. Respostas dos links individuais do CRM também entram em
+  `formularios_respostas` (com `oportunidade_id`). `listFormTemplates` não exige o app instalado (o CRM usa).
+  **Links públicos**: `<APP_URL>/#/formulario/<token>` (64 hex), do link aberto (`formularios.token`) ou individual
+  (`formularios_links.token`); links antigos `?formulario=<token>` viram `#/formulario/<token>` (`PublicFormPage`,
+  fora dos guardas de login; campos em `apps/forms/FormFields`, também usados na
+  pré-visualização). Rodapé da página pública (`FormChrome`/`FormFooter`, no
+  espírito do Google Forms): aviso para não enviar senhas, quem criou, "Denunciar" (e-mail para o atendimento da
+  Spiriton) e a marca. `getPublicForm`, `uploadPublicFormFile` e `submitPublicForm` são **públicas** (sem sessão):
+  só o token dá acesso, e a página não recebe nada além do formulário e do nome/logo da org. Tokens ficam em texto
+  puro (o link precisa poder ser copiado de novo). Arquivos do link aberto: anexos com dono `formularios`
+  (registro = id do formulário), no máximo 60 por hora por formulário (contador em `_temporarios`), cada um usável em uma
+  resposta só; saem com a resposta ou o formulário (ninguém exclui solto). Arquivo enviado e nunca usado numa
+  resposta fica no Storage (órfão).
+- **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
+  categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
+  navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o
+  servidor só guarda nomes (`itens`, com `out` = já saiu), opções (`removeWinner`, `duration`) e os últimos 50
+  resultados. A tela salva sozinha (~1 s depois da última mudança, uma chamada por vez). Roleta nova já nasce com os
+  membros ativos da org (`listWheels` devolve os nomes). Com "tirar quem sair", o nome só sai quando o resultado
+  fecha (até lá o marcador aponta para ele). Canvas desenhado uma vez e girado por CSS; som pelo Web Audio
+  (`smarthub.roleta.sound`), confete em canvas; "reduzir movimento" encurta o giro e tira o confete. Tela cheia é
+  um overlay fixo (a Fullscreen API não é garantida em todo celular). Qualquer membro cria e edita; excluir é
+  de quem criou ou de quem gerencia.
+- **App Retrospectiva** (`apps/web/src/apps/retro`, `apps/server/src/retro`, `packages/shared/src/retro.ts`; coleções
+  `retros`, `retro_cartoes`, `retro_acoes`; id do app `retro`): quadro com colunas (modelos em `RETRO_TEMPLATES`;
+  colunas fixas depois de criada) e etapas escrever → votar → discutir → concluída. **Ao vivo**: cada quadro tem o
+  documento `live/retro.<id>` no Firestore (versão, org e quem está na tela; nada sigiloso), trocado a cada alteração
+  (`lib/live.ts`). A tela escuta esse documento (`useLive` → `watchVersion`; a regra do Firestore só deixa membros da
+  org lerem) e, quando a versão muda, chama `pollRetro`, que só manda o quadro se a versão mudou. Busca de reserva a
+  cada 12 s (3 s se o canal falhar). Presença ("no quadro agora"): marcas no mesmo documento, últimos 25 s,
+  regravadas no máximo a cada 8 s. Toda alteração devolve o quadro novo, e
+  consultas que começaram antes dela são descartadas. **O servidor aplica o sigilo**: na escrita com "esconder", o
+  texto alheio não sai do servidor; votos totais só aparecem depois da votação; anônima não manda autor (o e-mail
+  fica gravado para dar direito a editar). Votos limitados por pessoa, relidos sob lock. Quem conduz (quem criou ou
+  quem gerencia a org) muda etapa, cronômetro (`cronometro_fim`) e opções e exclui; cartão: quem escreveu edita
+  (até concluir), quem escreveu ou quem conduz exclui; ações (texto, responsável membro da org, prazo, cartão de
+  origem) a partir da etapa "discutir", excluir é de quem criou ou de quem conduz. Cada busca custa algumas
+  leituras no Firestore: pensado para um time (até ~15 pessoas), não para plateias.
+  **Grupos**: cartão com `grupo` = id do cartão que encabeça (mesma coluna; agrupar com um membro vai para quem
+  encabeça, e os do grupo de quem entra vão junto). Pelo menu "Agrupar com…" (toque, sem arrastar), a partir da
+  votação (ou já na escrita, se não esconde). Grupo vota como um só (`voteRetroCard` põe o voto em quem encabeça e
+  tira de onde houver voto seu); excluir quem encabeça promove o mais antigo do grupo.
+  **Ações entre retros**: ficam na retro de origem (não são copiadas). O quadro traz `previousActions`: as das retros
+  mais antigas da org em aberto ou feitas desde que esta começou (`feita_em`), para revisar no topo. `#/o/:orgKey/retro/acoes`
+  lista as de todas (`listRetroActions`); `setRetroActionDone` marca de qualquer lugar (qualquer membro) e troca a
+  versão das retros mais novas, para quem está nelas ver.
+- **App Planning Poker** (`apps/web/src/apps/poker`, `apps/server/src/poker`, `packages/shared/src/poker.ts`; coleções
+  `poker_salas`, `poker_itens`; id do app `poker`): salas com baralho (`POKER_DECKS`: Fibonacci, camisetas, potências
+  de 2 ou "do meu jeito"; a sala guarda **cópia** das cartas) e lista de histórias. Uma história por vez em votação
+  (`item_atual`); os votos da rodada ficam na história (`votos`, JSON `{email: carta}`). **O servidor aplica o
+  sigilo**: antes de revelar, só sai quem votou (a carta de cada um, só a própria). Depois de revelar: média,
+  distribuição, consenso e sugestão (`pokerStats`, compartilhado; "?" e "☕" ficam fora). Quem conduz (quem criou ou
+  quem gerencia) mexe nas histórias, escolhe a atual, revela, pede outra rodada (apaga os votos) e fecha a
+  estimativa ("Salvar e próxima" passa para a próxima sem estimativa). Sem história: "Rodada rápida" cria uma.
+  **Ao vivo** igual à Retrospectiva: `live/poker.<id>` por `lib/live.ts` (`liveChannel`), no front
+  `apps/live/useLive.ts` (escuta a versão; alterações devolvem a sala; buscas antigas são descartadas). A presença do Poker traz e-mail e nome (a mesa junta quem está na sala com quem votou).
+- **App Quiz** (`apps/web/src/apps/quiz`, `apps/server/src/quiz`, `packages/shared/src/quiz.ts`; coleções `quizzes` e
+  `quiz_partidas`; id do app `quiz`): quizzes salvos (até 30 perguntas de 2–4 alternativas, tempo 10/20/30/60 s) e
+  partidas. A partida guarda **cópia** das perguntas; quem a começa conduz e não joga; os outros entram (inclusive no
+  meio). Cada pergunta abre `QUIZ_GET_READY_MS` (4 s) depois do comando (dá tempo de a consulta chegar a todos) e o
+  tempo vale pelo **relógio do servidor** (`inicio`/`fim`); a tela acerta a diferença de relógio com `serverNow` de
+  cada consulta (`useQuizGame`). A pergunta fecha sozinha no fim do tempo ou quando todos respondem: a versão da
+  partida ganha `:c` ao fechar (o documento `live/quiz.<id>` não muda: a tela busca de novo quando o tempo acaba). Resposta: uma por pessoa,
+  aceita até 1,5 s depois do fim (atraso da rede); pontos por acerto `quizPoints` (1000 na hora, até 500 no fim).
+  **Sigilo no servidor**: a certa e a contagem por alternativa só saem depois de fechar, e o ranking de uma pergunta
+  aberta não inclui os pontos dela. `advanceQuizGame` recebe a etapa que a tela mostrava (`step`) e não faz nada se
+  já mudou (clique duplo não pula pergunta). Editar o quiz e ver as respostas é de quem criou ou de quem gerencia;
+  qualquer membro começa uma partida. Alternativas por letra e cor (A–D), sem formas de outros produtos.
+  Testes de prazo: `env.state.clockOffset` (`test/helpers.mjs`) adianta o relógio do processo.
+- **Anexos** (`components/attachments/AttachmentsPanel`, `apps/server/src/attachments`, `storage/files.ts`): até
+  10 MB por arquivo, extensões em `ATTACHMENT_EXTENSIONS`, no Cloud Storage em
+  `anexos/<org>/<app>/<registro>/<uuid>-<nome>` (coleção `anexos` com o registro; campo `arquivo` = caminho). Sem
+  link público nem acesso direto (as regras do Storage negam tudo): envio e download passam pela Function (base64).
+  Excluir apaga de vez. Quem enxerga o registro enxerga os anexos; para outro app ter anexos, acrescente o dono em
+  `AttachmentOwner` e em `OWNERS` (`attachments/service.ts`).
+- **Para construir um app:** troque o `status` para `ready`, crie a rota `o/:orgKey/<id>` em `router.tsx` antes de
+  `:appId`, envolva a página em `<AppGate app="<id>">` e use `useOrg()` para a org atual.
+- **Ícones dos apps** (`apps/AppIcon.tsx`): desenho próprio, 64×64, 2–3 formas chapadas sobrepostas, paleta da
+  Spiriton. Não copie ícones de outros produtos (nem do Odoo).
+- Cards ou ícones: toda grade (orgs, apps, projetos) tem o seletor de visão (`entities/view.tsx`); a escolha fica
+  em `localStorage` (`smarthub.grid-view`), padrão cards.
+- Organização e projeto têm a mesma forma (`EntityInput`: nome 2–60, chave `^[A-Z][A-Z0-9]{1,9}$` sugerida pelo
+  nome com `suggestKey` até a pessoa editar, logo opcional) e usam os mesmos componentes: `entities/EntityGrid`
+  (grade, busca, modo "Gerenciar" — tocar no bloco edita, nada depende de hover) e `entities/EntityFormModal`.
+  Chave de org é única no Zunogrid; de projeto, única dentro da org. Vínculos usam o `id` (UUID), não a chave.
+- **Quem vê e quem faz** (servidor em `apps/server/src/orgs/access.ts`, relendo o banco a cada chamada):
+
+  | | Vê a org e seus projetos | Cria/edita projetos e membros | Cria/edita orgs |
+  |---|---|---|---|
+  | OWNER/ADMIN global (`usuarios.papel`) | todas | todas | sim |
+  | ADMIN da org (`membros_organizacao.papel`) | a org | a org | não |
+  | membro da org | a org | não | não |
+  | fora da org | não ("não encontrada") | não | não |
+
+  O front recebe `Organization.canManage`/`myRole` já calculados; esconde botões, mas quem manda é o servidor.
+  "Não existe" e "não é seu" dão a mesma mensagem (não revela quais orgs/projetos existem).
+- Membro só entra se o e-mail estiver em `usuarios`; usuário desativado aparece como "Inativo" na lista.
+- Logo: o front recorta em quadrado e reduz no canvas (`entities/logo.ts`, WebP → PNG → JPEG, 256→96 px) e o
+  servidor aceita só `data:image/(png|webp|jpeg);base64`, até 45 mil caracteres (fica no próprio documento).
+- Estado no front: `OrganizationsProvider` carrega as orgs uma vez; `OrgLayout` acha a org pela chave da URL e
+  carrega os projetos dela (`useOrg()`); `entities/useList` faz o carregar/`upsert`/`remove`.
+
+### Backend (`apps/server`)
+
+- **Login e usuários**: Firebase Auth (e-mail e senha). Quem pode entrar é a coleção `usuarios` (id = e-mail):
+  `nome`, `ativo` (`SIM`/`NAO`), `papel` (`OWNER`, `ADMIN` ou vazio), `senha_definida`, `ultimo_login_em`. Cadastro
+  pela tela Usuários (`users/service.ts`): só OWNER mexe em OWNER; ninguém se desativa nem troca o próprio papel;
+  desativar bloqueia a conta no Auth e derruba as sessões. Os e-mails do parâmetro `OWNER_EMAILS` viram OWNER no
+  primeiro acesso (o banco começa vazio). O servidor relê o cadastro a cada chamada: desativar ou trocar o papel vale
+  na hora.
+- **Primeiro acesso / esqueci a senha** (`auth/password-reset.ts`): código de 6 dígitos por e-mail (HMAC em
+  `codigos_redefinicao`, nunca o código; vale 15 min, máx. 5 tentativas, uso único; segredo em `_config/auth`). O
+  servidor cria a conta no Auth se faltar, grava a senha, marca o e-mail como verificado e derruba as outras sessões
+  (revoga no Auth e grava `sessoes_validas_apos`: login com `auth_time` anterior deixa de valer na hora, sem esperar
+  o token de 1 h vencer).
+  `requestPasswordReset` nunca revela se o e-mail existe; reenvio com intervalo de 30 s e no máximo 5 e-mails/hora.
+  Excesso de senhas erradas: proteção do próprio Firebase Auth.
+- **Só e-mail verificado identifica alguém** (`functions.ts`), então uma conta criada fora do primeiro acesso não
+  vale. Mesmo assim, deixe o cadastro pelo navegador desligado no console (Authentication → Configurações).
+- **Banco** (`db/table.ts`): cada antiga aba virou uma coleção, com documentos de campos de texto. `defineTable`
+  declara (id do documento = campo `id`, ou `idOf`, ou UUID); `orgRepository` dá o CRUD por `org_id` (consulta
+  indexada). Membros: id `<org>_<email>`. Leituras ficam em cache durante a chamada; gravar limpa o cache da coleção.
+  Coleções internas: `_travas`, `_temporarios` (contadores com prazo, `lib/cache.ts`), `_config`. As regras
+  (`firebase/firestore.rules`) negam tudo ao navegador, menos ler `live/*`.
+- **Trava** (`lib/lock.ts`, `withScriptLock(fn, chave)`): aluguel num documento de `_travas`, por transação. Use uma
+  chave por recurso quando der (`retro.<id>`, `poker.<id>`, `quiz.<id>`); sem chave, é uma trava global.
+- **E-mails** (`mail.ts`): Resend, com a chave no segredo `RESEND_API_KEY` das Functions. Links usam `APP_URL`.
+- Erros: lance `PublicError` para mensagens ao usuário; o resto vira mensagem genérica e vai para o log.
+- **Configuração** (parâmetros das Functions; ver `platform/types.ts` e `functions.ts`): `APP_URL` (padrão
+  `https://zunogrid.web.app`), `OWNER_EMAILS`, `MAIL_FROM`, `MAIL_REPLY_TO`, em `apps/server/.env.zunogrid` (fora do
+  git, copiado pelo build); segredo `RESEND_API_KEY` (`pnpm exec firebase functions:secrets:set RESEND_API_KEY`).
+
+### Testes do servidor
+
+`pnpm test` builda o servidor (`.test-build/server.mjs`) e o executa no Node com a plataforma em memória
+(`src/platform/memory.ts`) no lugar do Firebase (`test/helpers.mjs`). `env.gs.<função>(token, ...)` chama como a
+Function chamaria; o token dos testes é `tok:<email>`. Cada operação no banco em memória espera um ciclo, então uma
+gravação sem `await` faz o teste falhar ("operação sem await"). Toda mudança em autenticação precisa de teste em
+`apps/server/test/`. Não há emuladores do Firebase no projeto (precisariam de Java); as regras do Firestore não têm
+teste automático.
+
+## Observações
+
+- O time usa **contas pessoais** (Gmail, Outlook etc., sem Google Workspace). Por isso a identidade é do próprio app
+  (e-mail e senha no Firebase Auth), sem login com Google.
+- Favicon: o Vite embute `brand/zunogrid/isotipo.svg` (e PNGs) como data URI no `index.html` (plugin em
+  `apps/web/vite.config.ts`).
+- Custos: plano Blaze (pago por uso). Cada chamada é uma invocação da Function e algumas leituras no Firestore; as
+  telas ao vivo escutam um documento pequeno em vez de consultar a cada 3 s.
+
+## Setup inicial
+
+1. `pnpm install`
+2. No console do Firebase (projeto `zunogrid`): plano Blaze (com alerta de orçamento); Firestore em
+   `southamerica-east1`, modo produção; Authentication com o provedor "E-mail/senha" e o cadastro pelo navegador
+   desligado; Storage com o bucket padrão.
+3. `pnpm exec firebase login`
+4. `pnpm exec firebase functions:secrets:set RESEND_API_KEY` (chave do Resend, com o domínio
+   `notifications.spiriton.com.br` verificado lá).
+5. Crie `apps/server/.env.zunogrid` (fora do git; o build copia para `dist/functions`) a partir de
+   `apps/server/.env.example`, com `OWNER_EMAILS` = o seu e-mail.
+6. `pnpm run deploy`.
+7. Abra o app, use "Primeiro acesso? Defina sua senha" com o e-mail de `OWNER_EMAILS` e cadastre as outras pessoas
+   em Usuários.
