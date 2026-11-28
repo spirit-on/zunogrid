@@ -18,7 +18,7 @@ describe('primeiro acesso e redefinição de senha', () => {
 
     await env.gs.resetPassword({ email: ANA, code, newPassword: 'senhaforte1' });
     const account = env.state.authUsers.get(ANA);
-    assert.match(account.password, /^[0-9a-f]{64}$/, 'no Firebase Auth fica uma senha aleatória (a antiga para de valer)');
+    assert.match(account.password, /^[0-9a-f]{64}Zg9!$/, 'no Firebase Auth fica uma senha aleatória (a antiga para de valer)');
     const [credential] = env.records('credenciais');
     assert.equal(credential.email, ANA);
     assert.match(credential.hash, /^scrypt\$16384\$8\$1\$/);

@@ -98,8 +98,9 @@ export async function resetWithCode(email: string, code: string, newPassword: st
     const { auth } = platform();
     const account = (await auth.getUserByEmail(email)) ?? (await auth.createUser(email, user.data.nome));
     await saveCredential(email, await hashPassword(newPassword));
-    // No Firebase Auth fica uma senha aleatória: nenhuma senha antiga continua valendo por lá.
-    await auth.setPassword(account.uid, randomBytes(32).toString('hex'));
+    // No Firebase Auth fica uma senha aleatória: nenhuma senha antiga continua valendo por lá. O sufixo cumpre a
+    // política de senha do projeto (maiúscula, minúscula, número e símbolo).
+    await auth.setPassword(account.uid, `${randomBytes(32).toString('hex')}Zg9!`);
     if (account.disabled) await auth.setDisabled(account.uid, false);
     await auth.revokeSessions(account.uid);
     await updateUser(user, { senha_definida: 'SIM', sessoes_validas_apos: new Date().toISOString() });
