@@ -66,3 +66,17 @@ a,
   --zg-logo: #ae8ae4;
   --zg-page-bg: var(--mantine-color-dark-8);
 }
+
+/*
+ * Esquema de cores explícito para o light-dark() funcionar no build. O minificador de CSS do Vite (lightningcss)
+ * troca light-dark() por variáveis (--lightningcss-light/--lightningcss-dark), que ele só define onde encontra
+ * "color-scheme: light|dark" literal. O Mantine usa "color-scheme: var(...)", então sem estas regras as cores com
+ * light-dark() (cartões do CRM, barras, mini-mapa, etapas…) somem em produção, embora funcionem no pnpm dev.
+ */
+:root[data-mantine-color-scheme='light'] {
+  color-scheme: light;
+}
+
+:root[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
+}
