@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { clearCache, lockScope, platform } from '../platform/context';
+import { clearCache, heldLocks, lockScope, platform } from '../platform/context';
 import { PublicError } from './errors';
 
 const TTL_MS = 30_000;
@@ -17,6 +17,8 @@ const WAIT_MS = 20_000;
 export async function withScriptLock<T>(fn: () => Promise<T> | T, key?: string): Promise<T> {
   const scope = lockScope();
   key ??= scope ? `org.${scope}` : 'global';
+  const held = heldLocks();
+  if (held.has(key)) return await fn(); // a chamada já tem esta trava
   const { store } = platform();
   const holder = randomUUID();
   const deadline = Date.now() + WAIT_MS;
@@ -27,9 +29,11 @@ export async function withScriptLock<T>(fn: () => Promise<T> | T, key?: string):
     delay = Math.min(delay * 2, 500);
   }
   clearCache();
+  held.add(key);
   try {
     return await fn();
   } finally {
+    held.delete(key);
     clearCache();
     await store.unlock(key, holder);
   }

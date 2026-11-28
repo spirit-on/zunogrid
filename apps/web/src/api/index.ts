@@ -14,6 +14,7 @@ import {
 } from '@smarthub/shared';
 import { callFunction, firebaseAuth, watchLive } from './firebase';
 import { mockServer } from './mock';
+import { watchMockPublic } from './mock-live';
 
 type AsyncApi = {
   [K in ServerFunctionName]: (
@@ -161,6 +162,15 @@ export function watchVersion(key: string, onVersion: (version: string) => void, 
   );
 }
 
+/**
+ * Visão pública de uma sessão ao vivo (documento live_pub/{liveId}, ver shared/live.ts): chama `onData` a cada
+ * mudança. No mock, um armazenamento em memória com o mesmo comportamento (mock-live.ts).
+ */
+export function watchPublic(liveId: string, onData: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
+  if (useMocks) return watchMockPublic(liveId, onData);
+  return watchLive(liveId, onData, onError, 'live_pub');
+}
+
 /** Auth do lado do navegador (não passa pelo servidor). */
 export const auth = { loginWithPassword, localUserEmail, restoreSession, logout };
 
@@ -257,11 +267,17 @@ export const api: AsyncApi = {
   saveQuiz: (token, orgId, quizId, input) => call('saveQuiz', token, orgId, quizId, input),
   deleteQuiz: (token, quizId) => call('deleteQuiz', token, quizId),
   startQuizGame: (token, quizId) => call('startQuizGame', token, quizId),
-  pollQuizGame: (token, gameId, version) => call('pollQuizGame', token, gameId, version),
+  openQuizGame: (token, gameId) => call('openQuizGame', token, gameId),
   joinQuizGame: (token, gameId) => call('joinQuizGame', token, gameId),
   answerQuiz: (token, gameId, index, option) => call('answerQuiz', token, gameId, index, option),
+  closeQuizQuestion: (token, gameId, step) => call('closeQuizQuestion', token, gameId, step),
   advanceQuizGame: (token, gameId, step) => call('advanceQuizGame', token, gameId, step),
   deleteQuizGame: (token, gameId) => call('deleteQuizGame', token, gameId),
+  getLiveInvite: (invite) => call('getLiveInvite', invite),
+  resolveLivePin: (pin) => call('resolveLivePin', pin),
+  joinAsGuest: (invite, nickname) => call('joinAsGuest', invite, nickname),
+  setLiveShare: (token, kind, id, enabled) => call('setLiveShare', token, kind, id, enabled),
+  getLiveShare: (token, kind, id) => call('getLiveShare', token, kind, id),
 };
 
 /** Token de formulário público num link antigo (?formulario=<token>); os novos já abrem em #/formulario/<token>. */

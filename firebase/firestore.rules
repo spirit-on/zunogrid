@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Tudo passa pela Cloud Function `api` (Admin SDK, que ignora estas regras). O navegador só LÊ os documentos
-// "ao vivo" (live/{prefixo}.{id}: versão e quem está na tela, nada sigiloso), e só se for da organização deles.
+// "ao vivo" (live/{prefixo}.{id}: versão e quem está na tela, nada sigiloso), e só se for da organização deles, e a
+// visão pública das sessões ao vivo (live_pub/{id}).
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
@@ -22,6 +23,13 @@ service cloud.firestore {
       // Documento que ainda não existe não tem nada para mostrar (a tela começa a escutar antes da 1ª consulta).
       allow read: if signedIn() && active() && (resource == null || canSee(resource.data.org));
       allow write: if false;
+    }
+
+    // Visão pública de uma sessão ao vivo (Quiz/Poker/Retro): o id é aleatório e só chega a quem abre a sessão pela
+    // Function (membro ou convidado). Sem listar: só quem tem o id lê. O servidor não põe nada sigiloso aqui.
+    match /live_pub/{id} {
+      allow get: if true;
+      allow list, write: if false;
     }
 
     match /{document=**} {

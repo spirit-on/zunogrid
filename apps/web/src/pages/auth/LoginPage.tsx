@@ -97,6 +97,13 @@ export function LoginPage() {
           Defina sua senha
         </Anchor>
       </Text>
+
+      <Text size="sm" c="dimmed" ta="center">
+        Recebeu um PIN de Quiz?{' '}
+        <Anchor component={Link} to="/entrar" size="sm" className="touch-target">
+          Entrar com o PIN
+        </Anchor>
+      </Text>
     </Stack>
   );
 }

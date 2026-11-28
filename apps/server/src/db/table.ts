@@ -26,6 +26,8 @@ export interface Table<C extends string> {
   find(predicate: (row: Record<C, string>) => boolean): Promise<TableRow<C> | null>;
   byDocId(id: string): Promise<TableRow<C> | null>;
   insert(data: Partial<Record<C, string>>): Promise<TableRow<C>>;
+  /** Como `insert`, mas só se o documento ainda não existir (null se já existia). Atômico no Firestore. */
+  create(data: Partial<Record<C, string>>): Promise<TableRow<C> | null>;
   update(row: TableRow<C>, patch: Partial<Record<C, string>>): Promise<void>;
   deleteRows(rows: TableRow<C>[]): Promise<void>;
 }
@@ -76,6 +78,13 @@ function openTable<C extends string>(name: string, columns: readonly C[], idOf?:
       await store().set(name, id, record);
       clearCache(name);
       return { docId: id, data: record };
+    },
+    async create(data) {
+      const record = normalize(data);
+      const id = idOf?.(record) || ((columns as readonly string[]).includes('id') && (record as Record<string, string>).id) || randomUUID();
+      const created = await store().create(name, id, record);
+      clearCache(name);
+      return created ? { docId: id, data: record } : null;
     },
     async update(row, patch) {
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => (columns as readonly string[]).includes(k) && v !== undefined)) as Record<string, string>;

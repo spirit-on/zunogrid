@@ -35,6 +35,9 @@ export const router = createHashRouter([
   { index: true, element: <Navigate to="/login" replace /> },
   // Fora dos guardas: o cliente não tem conta.
   { path: 'formulario/:token', lazy: page(() => import('./pages/public/PublicFormPage'), 'PublicFormPage') },
+  // Convidados dos apps ao vivo (sem login): link do convite e entrada pelo PIN.
+  { path: 'ao-vivo/:invite', lazy: page(() => import('./pages/live/LiveGuestPage'), 'LiveGuestPage') },
+  { path: 'entrar', lazy: page(() => import('./pages/live/LivePinPage'), 'LivePinPage') },
   {
     element: <GuestOnly />,
     children: [

@@ -30,7 +30,8 @@ import type {
   PublicFormUpload,
 } from './forms';
 import type { Wheel, WheelInput, WheelList } from './wheels';
-import type { Quiz, QuizGame, QuizGameSummary, QuizInput, QuizList, QuizPoll } from './quiz';
+import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
+import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
 import type { RetroActionInput, RetroActionItem, RetroBoard, RetroInput, RetroPhase, RetroPoll, RetroSettings, RetroSummary } from './retro';
 
@@ -403,6 +404,7 @@ export * from './wheels';
 export * from './retro';
 export * from './poker';
 export * from './quiz';
+export * from './live';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -565,8 +567,22 @@ export interface ServerApi {
   /** `value` vazio tira a estimativa. `advance`: passa para a próxima história sem estimativa. */
   setPokerEstimate(token: string, itemId: string, value: string, advance: boolean): PokerRoom;
   /*
+   * Convidados dos apps ao vivo (ver live.ts). `token` nas funções abaixo e nas do Quiz/Poker/Retro: a sessão (membro)
+   * ou a credencial de convidado (`guest:...`).
+   */
+  /** O que o link mostra antes de entrar. Público. */
+  getLiveInvite(invite: string): LiveInvite;
+  /** PIN de 6 dígitos → convite. Público, com limite de tentativas. */
+  resolveLivePin(pin: string): { invite: string };
+  /** Entra como convidado com um apelido (`invite`: o token do link). */
+  joinAsGuest(invite: string, nickname: string): GuestJoin;
+  /** Liga/desliga o convite de fora (quem conduz). Desligar tira o acesso de todos os convidados. */
+  setLiveShare(token: string, kind: LiveKind, id: string, enabled: boolean): LiveShare;
+  getLiveShare(token: string, kind: LiveKind, id: string): LiveShare;
+  /*
    * App Quiz. Todo membro da org cria quizzes e começa partidas; editar, ver as respostas e excluir um quiz é de quem
-   * criou ou de quem gerencia. Quem começa a partida conduz (não joga); os outros entram e respondem.
+   * criou ou de quem gerencia. Quem começa a partida conduz (não joga); os outros (membros e convidados) entram e
+   * respondem.
    */
   listQuizzes(token: string, orgId: string): QuizList;
   /** Com as respostas certas: só quem pode editar. */
@@ -576,15 +592,18 @@ export interface ServerApi {
   deleteQuiz(token: string, quizId: string): void;
   /** Começa uma partida (sala de espera) com uma cópia das perguntas. */
   startQuizGame(token: string, quizId: string): QuizGameSummary;
-  pollQuizGame(token: string, gameId: string, version: string | null): QuizPoll;
-  joinQuizGame(token: string, gameId: string): QuizGame;
+  /** Abre a partida: visão pública (depois chega pelo documento ao vivo), a sua e o relógio do servidor. */
+  openQuizGame(token: string, gameId: string): QuizView;
+  joinQuizGame(token: string, gameId: string): QuizView;
   /** Resposta da pergunta `index` (a aberta). Uma por pessoa, sem trocar. */
-  answerQuiz(token: string, gameId: string, index: number, option: number): QuizGame;
+  answerQuiz(token: string, gameId: string, index: number, option: number): QuizView;
+  /** Fecha a pergunta cujo tempo acabou (qualquer participante; o servidor confere o relógio). */
+  closeQuizQuestion(token: string, gameId: string, step: string): QuizView;
   /**
    * Quem conduz avança: sala → 1ª pergunta; pergunta aberta → encerra o tempo; fechada → próxima (ou pódio).
    * `step` é a etapa que a tela mostrava; se já mudou, não faz nada (dois cliques não pulam duas).
    */
-  advanceQuizGame(token: string, gameId: string, step: string): QuizGame;
+  advanceQuizGame(token: string, gameId: string, step: string): QuizView;
   deleteQuizGame(token: string, gameId: string): void;
   /** Estrelas direto no card (0 a 3), sem mexer no resto. */
   setDealPriority(token: string, dealId: string, priority: number): DealSummary;

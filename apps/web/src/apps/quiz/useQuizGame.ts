@@ -1,33 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { QuizGame } from '@smarthub/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { composeQuizGame, type QuizMe, type QuizPublic } from '@smarthub/shared';
 import { api } from '../../api';
-import { useSession } from '../../auth/useAuth';
-import { useLive } from '../live/useLive';
+import { useLiveView } from '../live/useLiveView';
 
 /**
- * Partida ao vivo (ver `useLive`) com o relógio acertado pelo do servidor: a diferença é medida em cada consulta
- * (descontando metade do tempo de ida e volta), para a contagem bater com a de todo mundo.
+ * Partida ao vivo (ver `useLiveView`): visão pública escutada no Firestore + a sua, montadas no formato da tela.
+ * `token`: a sessão (membro) ou a credencial de convidado.
  */
-export function useQuizGame(gameId: string) {
-  const { token } = useSession();
-  const offset = useRef(0);
-  const best = useRef(Infinity);
-  const load = useCallback(
-    async (version: string | null) => {
-      const sent = Date.now();
-      const r = await api.pollQuizGame(token, gameId, version);
-      const received = Date.now();
-      // Guarda a medida da consulta mais rápida (a menos incerta).
-      if (r.game && received - sent <= best.current) {
-        best.current = received - sent;
-        offset.current = Date.parse(r.game.serverNow) - (sent + received) / 2;
-      }
-      return { version: r.version, data: r.game, online: null };
-    },
-    [token, gameId],
-  );
-  const { data: game, ...rest } = useLive<QuizGame, null>(`${token}:${gameId}`, `quiz.${gameId}`, load, null);
-  return { game, ...rest, token, serverNow: () => Date.now() + offset.current };
+export function useQuizGame(token: string, gameId: string) {
+  const live = useLiveView<QuizPublic, QuizMe>(`${token}:${gameId}`, () => api.openQuizGame(token, gameId));
+  const game = useMemo(() => (live.pub && live.me ? composeQuizGame(live.pub, live.me) : null), [live.pub, live.me]);
+  return { ...live, game };
 }
 
 /** Relógio que atualiza a tela a cada `ms` enquanto `active`. */

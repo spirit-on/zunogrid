@@ -26,6 +26,7 @@ import { createCrmMock, type MockContext } from './mock-crm';
 import { createWheelsMock } from './mock-wheels';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
+import { createLiveMock } from './mock-live';
 import { createQuizMock } from './mock-quiz';
 
 /**
@@ -221,7 +222,8 @@ const crmMock = createCrmMock(mockContext);
 const wheelsMock = createWheelsMock(mockContext);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
-const quizMock = createQuizMock(mockContext);
+const liveMock = createLiveMock(mockContext);
+const quizMock = createQuizMock(mockContext, liveMock);
 
 /** Mock do servidor; `loginWithPassword` faz o papel do Firebase Auth. */
 export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInput): AuthSession } = {
@@ -230,6 +232,7 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   ...retroMock,
   ...pokerMock,
   ...quizMock,
+  ...liveMock.api,
   listContacts(token, orgId) {
     requireContactsApp(token, orgId);
     return load<StoredContact[]>(KEYS.contacts, [])

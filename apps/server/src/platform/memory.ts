@@ -1,10 +1,29 @@
 import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, Platform, Store, StoredDoc, ConfigKey } from './types';
 
 /** Plataforma em memória, para os testes (o mesmo papel dos fakes do Apps Script de antes). */
+/**
+ * Como o merge do Firestore: mapas se mesclam; null *dentro de um mapa* apaga o campo (FieldValue.delete); null no
+ * primeiro nível fica null.
+ */
+function mergeDoc(target: Record<string, unknown>, patch: Record<string, unknown>, nested: boolean, keepNulls = false): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...target };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) {
+      if (nested && !keepNulls) delete out[k];
+      else out[k] = null;
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const current = out[k];
+      out[k] = mergeDoc(current && typeof current === 'object' && !Array.isArray(current) ? (current as Record<string, unknown>) : {}, v as Record<string, unknown>, true, keepNulls);
+    } else out[k] = structuredClone(v);
+  }
+  return out;
+}
+
 export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) {
   const collections = new Map<string, Map<string, Record<string, string>>>();
   const locks = new Map<string, { holder: string; until: number }>();
   const live = new Map<string, Record<string, unknown>>();
+  const pub = new Map<string, Record<string, unknown>>();
   const coll = (name: string) => {
     let c = collections.get(name);
     if (!c) collections.set(name, (c = new Map()));
@@ -28,6 +47,11 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
       const d = coll(name).get(id);
       return d ? copy(id, d) : null;
     },
+    async create(name, id, data) {
+      if (coll(name).has(id)) return false;
+      coll(name).set(id, { ...data });
+      return true;
+    },
     async set(name, id, data) {
       coll(name).set(id, { ...data });
     },
@@ -50,20 +74,17 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
       if (locks.get(key)?.holder === holder) locks.delete(key);
     },
     async mergeLive(key, data) {
-      // Como o merge do Firestore: mapas se mesclam; null apaga o campo do mapa.
-      const merge = (target: Record<string, unknown>, patch: Record<string, unknown>) => {
-        const out: Record<string, unknown> = { ...target };
-        for (const [k, v] of Object.entries(patch)) {
-          if (v === null) delete out[k];
-          else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = merge((out[k] as Record<string, unknown>) ?? {}, v as Record<string, unknown>);
-          else out[k] = v;
-        }
-        return out;
-      };
-      live.set(key, merge(live.get(key) ?? {}, data));
+      live.set(key, mergeDoc(live.get(key) ?? {}, data, false));
     },
     async getLive(key) {
       const d = live.get(key);
+      return d ? structuredClone(d) : null;
+    },
+    async mergePublic(id, data) {
+      pub.set(id, mergeDoc(pub.get(id) ?? {}, data, false, true));
+    },
+    async getPublic(id) {
+      const d = pub.get(id);
       return d ? structuredClone(d) : null;
     },
   };
@@ -116,5 +137,5 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
   };
 
   const platform: Platform = { store, auth, mailer, files, config: (key) => config[key] ?? null };
-  return { platform, collections, users, outbox, blobs, live };
+  return { platform, collections, users, outbox, blobs, live, pub };
 }

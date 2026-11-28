@@ -12,12 +12,16 @@ export interface CallContext {
   email: string | null;
   /** `auth_time` do token (segundos), quando a chamada veio do Firebase Auth. */
   authTime?: number;
+  /** IP de quem chamou (limites de tentativas). */
+  ip?: string;
   cache: Map<string, Promise<StoredDoc[]>>;
   /**
    * Organização cujos dados a chamada mexe (posta ao conferir o acesso; ver lib/lock). `null` = mais de uma: a trava
    * volta a ser a global.
    */
   lockScope?: string | null;
+  /** Travas que esta chamada já tem (pedir de novo a mesma não espera por si mesma). */
+  heldLocks?: Set<string>;
 }
 
 const storage = new AsyncLocalStorage<CallContext>();
@@ -29,8 +33,8 @@ export function setPlatform(platform: Platform) {
   fallback = platform;
 }
 
-export function runCall<T>(platform: Platform, email: string | null, fn: () => Promise<T>, authTime?: number): Promise<T> {
-  return storage.run({ platform, email: email ? email.toLowerCase() : null, authTime, cache: new Map() }, fn);
+export function runCall<T>(platform: Platform, email: string | null, fn: () => Promise<T>, authTime?: number, ip?: string): Promise<T> {
+  return storage.run({ platform, email: email ? email.toLowerCase() : null, authTime, ip, cache: new Map() }, fn);
 }
 
 export function context(): CallContext {
@@ -43,6 +47,7 @@ export function context(): CallContext {
 export const platform = () => context().platform;
 export const callerEmail = () => context().email;
 export const callerAuthTime = () => context().authTime;
+export const callerIp = () => context().ip ?? 'desconhecido';
 
 /** Marca a organização da chamada (a trava padrão passa a ser a dela). Duas orgs diferentes: volta à global. */
 export function setLockScope(orgId: string) {
@@ -53,6 +58,7 @@ export function setLockScope(orgId: string) {
 }
 
 export const lockScope = () => storage.getStore()?.lockScope ?? null;
+export const heldLocks = () => (context().heldLocks ??= new Set());
 
 export function clearCache(collection?: string) {
   const { cache } = context();

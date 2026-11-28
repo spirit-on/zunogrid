@@ -19,6 +19,8 @@ export interface Store {
   /** Quantos documentos batem (contagem no Firestore: 1 leitura a cada 1000, sem trazer os documentos). */
   count(collection: string, filters: Record<string, string>): Promise<number>;
   get(collection: string, id: string): Promise<StoredDoc | null>;
+  /** Cria só se não existir; devolve false se já existia (sem trava: o Firestore garante). */
+  create(collection: string, id: string, data: Record<string, string>): Promise<boolean>;
   /** Cria ou substitui. */
   set(collection: string, id: string, data: Record<string, string>): Promise<void>;
   update(collection: string, id: string, patch: Record<string, string>): Promise<void>;
@@ -32,6 +34,13 @@ export interface Store {
   /** Canal "ao vivo" (doc `live/{key}`, lido pelo navegador): mescla campos (mapas se mesclam; null num mapa apaga). */
   mergeLive(key: string, data: Record<string, unknown>): Promise<void>;
   getLive(key: string): Promise<Record<string, unknown> | null>;
+  /**
+   * Visão pública de uma sessão ao vivo (doc `live_pub/{id}`, lido direto pelo navegador de quem tem o id; ver
+   * shared/live.ts). Mapas se mesclam (campos ausentes ficam); null grava null (não apaga), então um mapa que precisa
+   * ser trocado inteiro passa antes por null.
+   */
+  mergePublic(id: string, data: Record<string, unknown>): Promise<void>;
+  getPublic(id: string): Promise<Record<string, unknown> | null>;
 }
 
 export interface AuthUserRecord {

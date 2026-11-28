@@ -241,19 +241,39 @@ O `viewport` é definido em `apps/web/index.html`.
   estimativa ("Salvar e próxima" passa para a próxima sem estimativa). Sem história: "Rodada rápida" cria uma.
   **Ao vivo** igual à Retrospectiva: `live/poker.<id>` por `lib/live.ts` (`liveChannel`), no front
   `apps/live/useLive.ts` (escuta a versão; alterações devolvem a sala; buscas antigas são descartadas). A presença do Poker traz e-mail e nome (a mesa junta quem está na sala com quem votou).
-- **App Quiz** (`apps/web/src/apps/quiz`, `apps/server/src/quiz`, `packages/shared/src/quiz.ts`; coleções `quizzes` e
-  `quiz_partidas`; id do app `quiz`): quizzes salvos (até 30 perguntas de 2–4 alternativas, tempo 10/20/30/60 s) e
-  partidas. A partida guarda **cópia** das perguntas; quem a começa conduz e não joga; os outros entram (inclusive no
-  meio). Cada pergunta abre `QUIZ_GET_READY_MS` (4 s) depois do comando (dá tempo de a consulta chegar a todos) e o
-  tempo vale pelo **relógio do servidor** (`inicio`/`fim`); a tela acerta a diferença de relógio com `serverNow` de
-  cada consulta (`useQuizGame`). A pergunta fecha sozinha no fim do tempo ou quando todos respondem: a versão da
-  partida ganha `:c` ao fechar (o documento `live/quiz.<id>` não muda: a tela busca de novo quando o tempo acaba). Resposta: uma por pessoa,
-  aceita até 1,5 s depois do fim (atraso da rede); pontos por acerto `quizPoints` (1000 na hora, até 500 no fim).
-  **Sigilo no servidor**: a certa e a contagem por alternativa só saem depois de fechar, e o ranking de uma pergunta
-  aberta não inclui os pontos dela. `advanceQuizGame` recebe a etapa que a tela mostrava (`step`) e não faz nada se
-  já mudou (clique duplo não pula pergunta). Editar o quiz e ver as respostas é de quem criou ou de quem gerencia;
-  qualquer membro começa uma partida. Alternativas por letra e cor (A–D), sem formas de outros produtos.
-  Testes de prazo: `env.state.clockOffset` (`test/helpers.mjs`) adianta o relógio do processo.
+- **App Quiz** (`apps/web/src/apps/quiz`, `apps/server/src/quiz`, `packages/shared/src/quiz.ts`; coleções `quizzes`,
+  `quiz_partidas`, `quiz_jogadores` e `quiz_respostas`; id do app `quiz`): quizzes salvos (até 30 perguntas de 2–4
+  alternativas, tempo 10/20/30/60 s) e partidas. A partida guarda **cópia** das perguntas; quem a começa conduz e não
+  joga; os outros (membros **e convidados**) entram, inclusive no meio. Cada pergunta abre `QUIZ_GET_READY_MS` (4 s)
+  depois do comando e o tempo vale pelo **relógio do servidor** (`inicio`/`fim`; a tela acerta a diferença com
+  `serverNow`). **Ao vivo pelo documento público** (ver "Ao vivo + convidados" abaixo): entrar e responder **não usam
+  trava** (documento por jogador `<partida>_<chave>` e por resposta `<partida>_<pergunta>_<chave>`, criados com
+  `create`, que falha se já existir) e só mesclam um campo na visão pública; abrir/fechar pergunta e o pódio regravam a
+  visão sob a trava `quiz.<id>`. A pergunta fecha quando todos respondem, quando quem conduz encerra ou pelo relógio:
+  a tela pede `closeQuizQuestion` (quem conduz logo depois da tolerância, os jogadores um pouco depois) e o servidor
+  confere o prazo. Ao fechar, soma os pontos no `placar` e publica a certa, a contagem e os pontos de cada um.
+  Resposta aceita até 1,5 s depois do fim; pontos por acerto `quizPoints` (1000 na hora, até 500 no fim).
+  `advanceQuizGame` recebe a etapa que a tela mostrava (`step`) e não faz nada se já mudou. Editar o quiz e ver as
+  respostas é de quem criou ou de quem gerencia; qualquer membro começa uma partida. Alternativas por letra e cor
+  (A–D), sem formas de outros produtos. Testes de prazo: `env.state.clockOffset` (`test/helpers.mjs`).
+- **Ao vivo + convidados** (`packages/shared/src/live.ts`, `apps/server/src/live/`, `apps/web/src/apps/live/`,
+  `pages/live/`; hoje só o Quiz usa — Poker e Retro ainda no modelo antigo de `live/` + `poll*`):
+  - **Visão pública** em `live_pub/{liveId}` (Firestore, `allow get` para qualquer um, sem listar; o id é aleatório
+    e só chega por quem abre a sessão pela Function). O servidor monta só o que todos podem ver (sem e-mails: cada
+    participante tem uma **chave opaca**, `m…` para membro e `g…` para convidado) e grava com `mergePublic` (mapas se
+    mesclam; null grava null). `seq` cresce a cada regravação; `gone: true` = apagada ou convite desligado (a tela
+    abre de novo). O que é só seu (`me`: chave, se conduz, suas respostas) vem nas respostas da Function.
+  - No front, `useLiveView` abre (`open*`), escuta o documento (`watchPublic`) e só chama a Function para agir;
+    `pending` dá o carregando dos botões. Sem canal (erro/mock), abre de novo a cada 4 s.
+  - **Convite**: quem conduz (ou quem gerencia) liga em "Convidar" (`setLiveShare`): token de 64 hex (link
+    `#/ao-vivo/<token>`, com QR) e **PIN de 6 dígitos** (`convites_pin`, id = PIN, vale 12 h; `#/entrar`, também
+    linkado no login; 20 tentativas por IP a cada 10 min). Convidado entra só com **apelido** (`joinAsGuest`, limites
+    por convite e por IP) e recebe uma credencial (`convidados`, segredo só em SHA-256) guardada no navegador
+    (`smarthub.live.guest.<convite>`), mandada no 1º argumento: `guest:<convite>:<id>:<segredo>` (`liveCaller` /
+    `participantOf` no servidor). Desligar apaga PIN e convidados e troca o `liveId`. Apps registram como achar a
+    sessão com `registerLiveKind`. `getLiveInvite`, `resolveLivePin` e `joinAsGuest` são públicas. O IP vem do
+    `X-Forwarded-For` (`callerIp`).
+  - A trava (`withScriptLock`) é **reentrante** dentro da mesma chamada (pedir a mesma chave de novo não espera).
 - **Anexos** (`components/attachments/AttachmentsPanel`, `apps/server/src/attachments`, `storage/files.ts`): até
   10 MB por arquivo, extensões em `ATTACHMENT_EXTENSIONS`, no Cloud Storage em
   `anexos/<org>/<app>/<registro>/<uuid>-<nome>` (coleção `anexos` com o registro; campo `arquivo` = caminho). Sem

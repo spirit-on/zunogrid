@@ -1,8 +1,19 @@
-import { QUIZ_GET_READY_MS, quizPoints, type Quiz, type QuizGame, type QuizGameSummary, type QuizPhase, type QuizQuestion, type ServerApi } from '@smarthub/shared';
+import {
+  QUIZ_GET_READY_MS,
+  quizPoints,
+  type Quiz,
+  type QuizGameSummary,
+  type QuizPhase,
+  type QuizPublic,
+  type QuizQuestion,
+  type QuizView,
+  type ServerApi,
+} from '@smarthub/shared';
 import type { MockContext } from './mock-crm';
+import { registerMockLiveKind, writeMockPublic, type MockParticipant, type createLiveMock } from './mock-live';
 
-/** App Quiz no servidor falso do `pnpm dev`. */
-const KEYS = { quizzes: 'smarthub.mock.quizzes', games: 'smarthub.mock.quiz-games' };
+/** App Quiz no servidor falso do `pnpm dev` (mesmo modelo do servidor: visão pública + a sua). */
+const KEYS = { quizzes: 'smarthub.mock.quizzes', games: 'smarthub.mock.quiz-games-v2' };
 
 type StoredQuiz = { id: string; orgId: string; title: string; questions: QuizQuestion[]; createdAt: string; createdBy: string; updatedAt: string };
 type StoredGame = {
@@ -15,19 +26,27 @@ type StoredGame = {
   index: number;
   startsAt: string;
   endsAt: string;
-  players: Record<string, string>;
+  closed: boolean;
+  /** chave → nome e se é convidado. */
+  players: Record<string, { n: string; g: boolean }>;
+  /** pergunta → chave → [opção, ms]. */
   answers: Record<string, Record<string, [number, number]>>;
+  scores: Record<string, number>;
+  invite: string;
+  liveId: string;
+  seq: number;
   createdAt: string;
   createdBy: string;
-  version: number;
 };
 
 type QuizMock = Pick<
   ServerApi,
-  'listQuizzes' | 'getQuiz' | 'saveQuiz' | 'deleteQuiz' | 'startQuizGame' | 'pollQuizGame' | 'joinQuizGame' | 'answerQuiz' | 'advanceQuizGame' | 'deleteQuizGame'
+  'listQuizzes' | 'getQuiz' | 'saveQuiz' | 'deleteQuiz' | 'startQuizGame' | 'openQuizGame' | 'joinQuizGame' | 'answerQuiz' | 'closeQuizQuestion' | 'advanceQuizGame' | 'deleteQuizGame'
 >;
 
-export function createQuizMock(ctx: MockContext): QuizMock {
+const GAME_NOT_FOUND = 'Partida não encontrada.';
+
+export function createQuizMock(ctx: MockContext, live: ReturnType<typeof createLiveMock>): QuizMock {
   const { load, save } = ctx;
   const quizzes = () => load<StoredQuiz[]>(KEYS.quizzes, []);
   const games = () => load<StoredGame[]>(KEYS.games, []);
@@ -44,55 +63,25 @@ export function createQuizMock(ctx: MockContext): QuizMock {
     const { session, org } = requireApp(token, quiz.orgId);
     return { quiz, session, canEdit: org.canManage || quiz.createdBy === session.user.email };
   }
-  function findGame(token: string, id: string) {
+  const gameById = (id: string) => {
     const game = games().find((g) => g.id === id);
-    if (!game) throw new Error('Partida não encontrada.');
-    const { session, org } = requireApp(token, game.orgId);
-    return { game, session, email: session.user.email, isHost: game.createdBy === session.user.email, canManage: org.canManage };
+    if (!game) throw new Error(GAME_NOT_FOUND);
+    return game;
+  };
+  function findGame(token: string, id: string) {
+    const game = gameById(id);
+    const p = live.participant(token, 'quiz', game, GAME_NOT_FOUND);
+    return { game, p, isHost: !!p.email && game.createdBy === p.email };
   }
-  const saveGame = (game: StoredGame) => save(KEYS.games, games().map((g) => (g.id === game.id ? { ...game, version: game.version + 1 } : g)));
 
-  const toQuiz = (q: StoredQuiz): Quiz => ({ id: q.id, organizationId: q.orgId, title: q.title, questions: q.questions, createdByName: ctx.nameFromEmail(q.createdBy), createdAt: q.createdAt, updatedAt: q.updatedAt });
-  const summaryOf = (g: StoredGame): QuizGameSummary => ({ id: g.id, title: g.title, phase: g.phase, playerCount: Object.keys(g.players).length, hostName: ctx.nameFromEmail(g.createdBy), createdAt: g.createdAt });
-
-  function stateOf(g: StoredGame, at = Date.now()) {
-    const current = g.answers[String(g.index)] ?? {};
-    const playerCount = Object.keys(g.players).length;
-    const closed = g.phase === 'question' && (at >= Date.parse(g.endsAt) || (playerCount > 0 && Object.keys(current).length >= playerCount));
-    return { closed, step: g.phase === 'question' ? `q${g.index}:${closed ? 'closed' : 'open'}` : g.phase };
-  }
-  const versionOf = (g: StoredGame) => `${g.version}${stateOf(g).closed ? ':c' : ''}`;
-
-  function gameFor(token: string, id: string): QuizGame {
-    const { game: g, email, isHost, canManage } = findGame(token, id);
-    const { closed, step } = stateOf(g);
-    const last = g.phase === 'podium' ? g.questions.length - 1 : g.phase === 'question' ? (closed ? g.index : g.index - 1) : -1;
-    const pointsAt = (i: number, who: string) => {
-      const a = g.answers[String(i)]?.[who];
-      const q = g.questions[i];
-      return a && q && a[0] === q.correct ? quizPoints(a[1], q.seconds) : 0;
-    };
-    const scored = Object.entries(g.players)
-      .map(([e, name]) => {
-        let score = 0;
-        for (let i = 0; i <= last; i++) score += pointsAt(i, e);
-        return { email: e, name, score };
-      })
-      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pt-BR'));
+  function publish(g: StoredGame) {
     const q = g.questions[g.index];
     const current = g.answers[String(g.index)] ?? {};
-    const counts = q ? q.options.map((_, i) => Object.values(current).filter(([o]) => o === i).length) : [];
-    return {
+    const pub: QuizPublic = {
       id: g.id,
-      organizationId: g.orgId,
-      quizId: g.quizId,
       title: g.title,
       phase: g.phase,
       hostName: ctx.nameFromEmail(g.createdBy),
-      isHost,
-      canDelete: isHost || canManage,
-      joined: email in g.players,
-      players: scored.map((p) => ({ ...p, rank: scored.findIndex((x) => x.score === p.score) + 1 })),
       questionCount: g.questions.length,
       question:
         g.phase === 'question' && q
@@ -103,20 +92,67 @@ export function createQuizMock(ctx: MockContext): QuizMock {
               seconds: q.seconds,
               startsAt: g.startsAt,
               endsAt: g.endsAt,
-              closed,
-              answeredCount: Object.keys(current).length,
-              myAnswer: current[email]?.[0] ?? null,
-              correct: closed ? q.correct : null,
-              counts: closed ? counts : null,
-              myPoints: closed && email in g.players ? pointsAt(g.index, email) : null,
+              closed: g.closed,
+              correct: g.closed ? q.correct : null,
+              counts: g.closed ? q.options.map((_, i) => Object.values(current).filter(([o]) => o === i).length) : null,
+              points: g.closed ? Object.fromEntries(Object.entries(current).map(([k, [o, ms]]) => [k, o === q.correct ? quizPoints(ms, q.seconds) : 0])) : null,
             }
           : null,
-      step,
+      step: g.phase === 'question' ? `q${g.index}:${g.closed ? 'closed' : 'open'}` : g.phase,
+      players: Object.fromEntries(Object.entries(g.players).map(([k, p]) => [k, { ...p, s: g.scores[k] ?? 0 }])),
+      answered: Object.fromEntries(Object.entries(g.answers).map(([i, a]) => [`q${i}`, Object.fromEntries(Object.keys(a).map((k) => [k, true]))])),
+      guests: !!g.invite,
+      seq: g.seq,
+    };
+    writeMockPublic(g.liveId, pub as unknown as Record<string, unknown>);
+  }
+  function saveGame(game: StoredGame) {
+    const next = { ...game, seq: game.seq + 1 };
+    save(KEYS.games, games().map((g) => (g.id === game.id ? next : g)));
+    publish(next);
+    return next;
+  }
+
+  registerMockLiveKind('quiz', {
+    app: 'quiz',
+    sessions: () => games().map((g) => ({ id: g.id, orgId: g.orgId, title: g.title, invite: g.invite, liveId: g.liveId, createdBy: g.createdBy, ended: g.phase === 'podium' })),
+    save: (id, patch) => save(KEYS.games, games().map((g) => (g.id === id ? { ...g, ...(patch.invite !== undefined ? { invite: patch.invite } : {}), ...(patch.liveId ? { liveId: patch.liveId } : {}) } : g))),
+    publish: (id) => saveGame(gameById(id)),
+  });
+
+  function view(id: string, p: MockParticipant): QuizView {
+    const g = gameById(id);
+    const host = !!p.email && g.createdBy === p.email;
+    const myAnswers: Record<string, number> = {};
+    if (p.key) for (const [i, a] of Object.entries(g.answers)) if (a[p.key]) myAnswers[i] = a[p.key]![0];
+    const raw = localStorage.getItem(`smarthub.mock.live_pub.${g.liveId}`);
+    if (!raw) publish(g);
+    return {
+      liveId: g.liveId,
+      pub: JSON.parse(localStorage.getItem(`smarthub.mock.live_pub.${g.liveId}`)!) as QuizPublic,
+      me: {
+        key: host ? null : p.key,
+        name: p.name,
+        isHost: host,
+        canDelete: host || p.canManage,
+        canInvite: host || p.canManage,
+        guest: p.guest,
+        myAnswers,
+        organizationId: p.guest ? '' : g.orgId,
+        quizId: p.guest ? '' : g.quizId,
+      },
       serverNow: now(),
-      createdAt: g.createdAt,
-      version: versionOf(g),
     };
   }
+
+  function close(g: StoredGame) {
+    const q = g.questions[g.index]!;
+    const scores = { ...g.scores };
+    for (const [k, [o, ms]] of Object.entries(g.answers[String(g.index)] ?? {})) if (o === q.correct) scores[k] = (scores[k] ?? 0) + quizPoints(ms, q.seconds);
+    return saveGame({ ...g, closed: true, scores });
+  }
+  const summaryOf = (g: StoredGame): QuizGameSummary => ({ id: g.id, title: g.title, phase: g.phase, playerCount: Object.keys(g.players).length, hostName: ctx.nameFromEmail(g.createdBy), createdAt: g.createdAt });
+  const toQuiz = (q: StoredQuiz): Quiz => ({ id: q.id, organizationId: q.orgId, title: q.title, questions: q.questions, createdByName: ctx.nameFromEmail(q.createdBy), createdAt: q.createdAt, updatedAt: q.updatedAt });
 
   return {
     listQuizzes(token, orgId) {
@@ -160,59 +196,92 @@ export function createQuizMock(ctx: MockContext): QuizMock {
     },
     startQuizGame(token, quizId) {
       const { quiz, session } = findQuiz(token, quizId);
-      const game: StoredGame = { id: crypto.randomUUID(), orgId: quiz.orgId, quizId, title: quiz.title, questions: quiz.questions, phase: 'lobby', index: 0, startsAt: '', endsAt: '', players: {}, answers: {}, createdAt: now(), createdBy: session.user.email, version: 1 };
+      const game: StoredGame = {
+        id: crypto.randomUUID(),
+        orgId: quiz.orgId,
+        quizId,
+        title: quiz.title,
+        questions: quiz.questions,
+        phase: 'lobby',
+        index: 0,
+        startsAt: '',
+        endsAt: '',
+        closed: false,
+        players: {},
+        answers: {},
+        scores: {},
+        invite: '',
+        liveId: crypto.randomUUID(),
+        seq: 1,
+        createdAt: now(),
+        createdBy: session.user.email,
+      };
       save(KEYS.games, [...games(), game]);
+      publish(game);
       return summaryOf(game);
     },
-    pollQuizGame(token, gameId, version) {
-      const { game } = findGame(token, gameId);
-      const current = versionOf(game);
-      return { version: current, game: version === current ? null : gameFor(token, gameId) };
+    openQuizGame(token, gameId) {
+      const { p } = findGame(token, gameId);
+      return view(gameId, p);
     },
     joinQuizGame(token, gameId) {
-      const { game, email, isHost, session } = findGame(token, gameId);
+      const { game, p, isHost } = findGame(token, gameId);
+      if (!p.key) throw new Error('Entre com um apelido para participar.');
       if (isHost) throw new Error('Quem conduz a partida não joga.');
       if (game.phase === 'podium') throw new Error('Esta partida já terminou.');
-      if (!(email in game.players)) saveGame({ ...game, players: { ...game.players, [email]: session.user.name } });
-      return gameFor(token, gameId);
+      if (!game.players[p.key]) {
+        let name = p.name;
+        const taken = new Set(Object.values(game.players).map((x) => x.n.toLowerCase()));
+        for (let n = 2; p.guest && taken.has(name.toLowerCase()); n++) name = `${p.name} ${n}`;
+        saveGame({ ...game, players: { ...game.players, [p.key]: { n: name, g: p.guest } } });
+      }
+      return view(gameId, p);
     },
     answerQuiz(token, gameId, index, option) {
-      const { game, email } = findGame(token, gameId);
+      const { game, p } = findGame(token, gameId);
       const at = Date.now();
-      if (!(email in game.players)) throw new Error('Entre na partida para responder.');
-      if (game.phase !== 'question' || game.index !== index) throw new Error('Esta pergunta não está aberta.');
+      if (!p.key || !game.players[p.key]) throw new Error('Entre na partida para responder.');
+      if (game.phase !== 'question' || game.index !== index || game.closed) throw new Error('Esta pergunta não está aberta.');
       if (at < Date.parse(game.startsAt) - 500) throw new Error('A pergunta ainda não abriu.');
       if (at > Date.parse(game.endsAt) + 1500) throw new Error('O tempo acabou.');
       const mine = { ...(game.answers[String(index)] ?? {}) };
-      if (mine[email]) throw new Error('Você já respondeu esta pergunta.');
+      if (mine[p.key]) throw new Error('Você já respondeu esta pergunta.');
       const q = game.questions[index]!;
-      mine[email] = [option, Math.min(q.seconds * 1000, Math.max(0, at - Date.parse(game.startsAt)))];
-      saveGame({ ...game, answers: { ...game.answers, [String(index)]: mine } });
-      return gameFor(token, gameId);
+      mine[p.key] = [option, Math.min(q.seconds * 1000, Math.max(0, at - Date.parse(game.startsAt)))];
+      const saved = saveGame({ ...game, answers: { ...game.answers, [String(index)]: mine } });
+      if (Object.keys(mine).length >= Object.keys(saved.players).length) close(saved);
+      return view(gameId, p);
+    },
+    closeQuizQuestion(token, gameId, step) {
+      const { game, p } = findGame(token, gameId);
+      const current = game.phase === 'question' ? `q${game.index}:${game.closed ? 'closed' : 'open'}` : game.phase;
+      if (current === step && game.phase === 'question' && !game.closed && Date.now() >= Date.parse(game.endsAt) + 1500) close(game);
+      return view(gameId, p);
     },
     advanceQuizGame(token, gameId, step) {
-      const { game, isHost } = findGame(token, gameId);
+      const { game, p, isHost } = findGame(token, gameId);
       if (!isHost) throw new Error('Só quem conduz a partida pode avançar.');
-      const state = stateOf(game);
-      if (state.step !== step) return gameFor(token, gameId);
+      const current = game.phase === 'question' ? `q${game.index}:${game.closed ? 'closed' : 'open'}` : game.phase;
+      if (current !== step) return view(gameId, p);
       const open = (index: number) => {
         const start = Date.now() + QUIZ_GET_READY_MS;
-        saveGame({ ...game, phase: 'question', index, startsAt: new Date(start).toISOString(), endsAt: new Date(start + game.questions[index]!.seconds * 1000).toISOString() });
+        saveGame({ ...game, phase: 'question', index, closed: false, startsAt: new Date(start).toISOString(), endsAt: new Date(start + game.questions[index]!.seconds * 1000).toISOString() });
       };
       if (game.phase === 'lobby') {
         if (!Object.keys(game.players).length) throw new Error('Ninguém entrou na partida ainda.');
         open(0);
-      } else if (game.phase === 'question' && !state.closed) saveGame({ ...game, endsAt: now() });
+      } else if (game.phase === 'question' && !game.closed) close({ ...game, endsAt: now() });
       else if (game.phase === 'question') {
         if (game.index + 1 < game.questions.length) open(game.index + 1);
         else saveGame({ ...game, phase: 'podium' });
       }
-      return gameFor(token, gameId);
+      return view(gameId, p);
     },
     deleteQuizGame(token, gameId) {
-      const { isHost, canManage } = findGame(token, gameId);
-      if (!isHost && !canManage) throw new Error('Só quem conduz a partida (ou quem gerencia a organização) pode excluí-la.');
+      const { game, isHost, p } = findGame(token, gameId);
+      if (!isHost && !p.canManage) throw new Error('Só quem conduz a partida (ou quem gerencia a organização) pode excluí-la.');
       save(KEYS.games, games().filter((g) => g.id !== gameId));
+      writeMockPublic(game.liveId, { gone: true });
     },
   };
 }

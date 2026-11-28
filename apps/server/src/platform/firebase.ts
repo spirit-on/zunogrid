@@ -8,6 +8,17 @@ import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Store, StoredDo
  */
 const LIVE = 'live';
 const LOCKS = '_travas';
+const LIVE_PUBLIC = 'live_pub';
+
+/** Merge do Firestore: null dentro de um mapa = apagar o campo (FieldValue.delete), como na versão em memória. */
+function mergePayload(data: Record<string, unknown>): Record<string, unknown> {
+  const convert = (value: unknown, nested: boolean): unknown => {
+    if (value === null) return nested ? FieldValue.delete() : null;
+    if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, convert(v, true)]));
+    return value;
+  };
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, convert(v, false)]));
+}
 
 /** Tudo é texto (como nas abas da planilha); o que vier diferente vira texto. */
 const asStrings = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v == null ? '' : String(v)]));
@@ -39,6 +50,15 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     async get(collection, id) {
       const snap = await db.collection(collection).doc(id).get();
       return snap.exists ? doc(snap) : null;
+    },
+    async create(collection, id, data) {
+      try {
+        await db.collection(collection).doc(id).create(data);
+        return true;
+      } catch (error) {
+        if ((error as { code?: number }).code === 6) return false; // ALREADY_EXISTS
+        throw error;
+      }
     },
     async set(collection, id, data) {
       await db.collection(collection).doc(id).set(data);
@@ -72,14 +92,14 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
       });
     },
     async mergeLive(key, data) {
-      // null dentro de um mapa = apagar o campo (FieldValue.delete), como na versão em memória.
-      const convert = (value: unknown, nested: boolean): unknown => {
-        if (value === null) return nested ? FieldValue.delete() : null;
-        if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, convert(v, true)]));
-        return value;
-      };
-      const payload = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, convert(v, false)]));
-      await db.collection(LIVE).doc(key).set({ ...payload, atualizado: FieldValue.serverTimestamp() }, { merge: true });
+      await db.collection(LIVE).doc(key).set({ ...mergePayload(data), atualizado: FieldValue.serverTimestamp() }, { merge: true });
+    },
+    async mergePublic(id, data) {
+      await db.collection(LIVE_PUBLIC).doc(id).set(data, { merge: true });
+    },
+    async getPublic(id) {
+      const snap = await db.collection(LIVE_PUBLIC).doc(id).get();
+      return snap.exists ? (snap.data() ?? null) : null;
     },
     async getLive(key) {
       const snap = await db.collection(LIVE).doc(key).get();

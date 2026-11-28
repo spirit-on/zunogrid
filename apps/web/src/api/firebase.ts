@@ -48,8 +48,13 @@ export async function callFunction(name: string, args: unknown[]): Promise<unkno
   return result.data;
 }
 
-/** Escuta um documento "ao vivo" (live/{key}); devolve a função que para de escutar. */
-export function watchLive(key: string, onChange: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
+/** Escuta um documento "ao vivo" (live/{key} ou live_pub/{id}); devolve a função que para de escutar. */
+export function watchLive(
+  key: string,
+  onChange: (data: Record<string, unknown> | null) => void,
+  onError: () => void,
+  collection: 'live' | 'live_pub' = 'live',
+): () => void {
   firestore ??= import('firebase/firestore').then((sdk) => ({ sdk, db: sdk.getFirestore(firebaseApp()) }));
   let stop: (() => void) | null = null;
   let stopped = false;
@@ -57,7 +62,7 @@ export function watchLive(key: string, onChange: (data: Record<string, unknown> 
     ({ sdk, db }) => {
       if (stopped) return;
       stop = sdk.onSnapshot(
-        sdk.doc(db, 'live', key),
+        sdk.doc(db, collection, key),
         (snap) => onChange(snap.exists() ? (snap.data() as Record<string, unknown>) : null),
         () => onError(),
       );

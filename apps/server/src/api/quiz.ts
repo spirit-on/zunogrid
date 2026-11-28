@@ -1,6 +1,7 @@
 import { QUIZ_LIMITS as L, QUIZ_SECONDS, type QuizInput, type QuizQuestion, type ServerImpl } from '@smarthub/shared';
 import { requireSession } from '../auth/guard';
 import { PublicError } from '../lib/errors';
+import { liveCaller } from '../live/participants';
 import * as quiz from '../quiz/service';
 import { expose } from './expose';
 import { requireObject, requireString } from './validate';
@@ -42,7 +43,7 @@ const integer = (value: unknown, message: string) => {
 
 type QuizApi = Pick<
   ServerImpl,
-  'listQuizzes' | 'getQuiz' | 'saveQuiz' | 'deleteQuiz' | 'startQuizGame' | 'pollQuizGame' | 'joinQuizGame' | 'answerQuiz' | 'advanceQuizGame' | 'deleteQuizGame'
+  'listQuizzes' | 'getQuiz' | 'saveQuiz' | 'deleteQuiz' | 'startQuizGame' | 'openQuizGame' | 'joinQuizGame' | 'answerQuiz' | 'closeQuizQuestion' | 'advanceQuizGame' | 'deleteQuizGame'
 >;
 
 export const quizApi: QuizApi = {
@@ -55,19 +56,16 @@ export const quizApi: QuizApi = {
   }),
   deleteQuiz: expose('deleteQuiz', async (token, quizId) => quiz.deleteQuiz((await requireSession(token)), id(quizId, 'Quiz'))),
   startQuizGame: expose('startQuizGame', async (token, quizId) => quiz.startQuizGame((await requireSession(token)), id(quizId, 'Quiz'))),
-  pollQuizGame: expose('pollQuizGame', async (token, gameId, version) => {
-    const session = await requireSession(token);
-    const known = typeof version === 'string' && version.length <= 80 ? version : null;
-    return quiz.pollQuizGame(session, id(gameId, 'Partida'), known);
-  }),
-  joinQuizGame: expose('joinQuizGame', async (token, gameId) => quiz.joinQuizGame((await requireSession(token)), id(gameId, 'Partida'))),
-  answerQuiz: expose('answerQuiz', async (token, gameId, index, option) => {
-    const session = await requireSession(token);
-    return quiz.answerQuiz(session, id(gameId, 'Partida'), integer(index, 'Pergunta inválida.'), integer(option, 'Alternativa inválida.'));
-  }),
-  advanceQuizGame: expose('advanceQuizGame', async (token, gameId, step) => {
-    const session = await requireSession(token);
-    return quiz.advanceQuizGame(session, id(gameId, 'Partida'), requireString(step, 'Etapa inválida.', 20));
-  }),
+  openQuizGame: expose('openQuizGame', async (token, gameId) => quiz.openQuizGame(await liveCaller(token), id(gameId, 'Partida'))),
+  joinQuizGame: expose('joinQuizGame', async (token, gameId) => quiz.joinQuizGame(await liveCaller(token), id(gameId, 'Partida'))),
+  answerQuiz: expose('answerQuiz', async (token, gameId, index, option) =>
+    quiz.answerQuiz(await liveCaller(token), id(gameId, 'Partida'), integer(index, 'Pergunta inválida.'), integer(option, 'Alternativa inválida.')),
+  ),
+  closeQuizQuestion: expose('closeQuizQuestion', async (token, gameId, step) =>
+    quiz.closeQuizQuestion(await liveCaller(token), id(gameId, 'Partida'), requireString(step, 'Etapa inválida.', 20)),
+  ),
+  advanceQuizGame: expose('advanceQuizGame', async (token, gameId, step) =>
+    quiz.advanceQuizGame(await liveCaller(token), id(gameId, 'Partida'), requireString(step, 'Etapa inválida.', 20)),
+  ),
   deleteQuizGame: expose('deleteQuizGame', async (token, gameId) => quiz.deleteQuizGame((await requireSession(token)), id(gameId, 'Partida'))),
 };

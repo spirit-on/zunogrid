@@ -11,6 +11,7 @@ import { authApi } from './api/auth';
 import { contactsApi } from './api/contacts';
 import { crmApi } from './api/crm';
 import { formsApi } from './api/forms';
+import { liveApi } from './api/live';
 import { orgsApi } from './api/orgs';
 import { pokerApi } from './api/poker';
 import { quizApi } from './api/quiz';
@@ -29,8 +30,10 @@ export const handlers: ServerImpl = {
   ...retroApi,
   ...pokerApi,
   ...quizApi,
+  ...liveApi,
 };
 
 export { runCall, setPlatform } from './platform/context';
 export { declaredTables } from './db';
 export { PublicError } from './lib/errors';
+export { composeQuizGame } from '@smarthub/shared'; // testes

@@ -23,6 +23,8 @@ export function orgRepository<C extends string>(name: string, columns: readonly 
     /** Primeiro registro (de qualquer organização) com `field` igual a `value` (consulta indexada). */
     findBy: async (field: Col, value: string): Promise<TableRow<Col> | null> => (value ? ((await table().where(field, value))[0] ?? null) : null),
     insert: (data: Record<Col, string>) => table().insert(data),
+    /** Só se ainda não existir (null se já existia): uma vez por chave sem precisar de trava. */
+    create: (data: Record<Col, string>) => table().create(data),
     update: (row: TableRow<Col>, patch: Partial<Record<Col, string>>) => table().update(row, patch),
     remove: async (rows: TableRow<Col>[]) => {
       if (rows.length) await table().deleteRows(rows);

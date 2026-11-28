@@ -75,6 +75,7 @@ export function createEnv(config = {}) {
     files: mem.blobs,
     authUsers: mem.users,
     live: mem.live,
+    pub: mem.pub,
   };
   return { gs, mem, state, records, sheet: (name) => ({ records: () => records(name) }) };
 }
