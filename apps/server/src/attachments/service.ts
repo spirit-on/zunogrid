@@ -6,11 +6,12 @@ import {
   type AttachmentInfo,
   type AttachmentOwner,
   type AttachmentUpload,
+  type AppRole,
   type AuthSession,
 } from '@smarthub/shared';
 import { addHistory, requireDeal } from '../crm/service';
 import { attachmentsTable, forms, userNames, type AttachmentRow } from '../db';
-import { requireOrgAccess } from '../orgs/access';
+import { requireAppRole, requireOrgAccess } from '../orgs/access';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
@@ -19,7 +20,10 @@ import { toAttachmentInfo } from './store';
 
 interface OwnerAccess {
   orgId: string;
-  canManage: boolean;
+  /** Papel no app do registro dono. */
+  appRole: AppRole;
+  /** Exclui anexo de qualquer pessoa (Administrador do app; os formulários não deixam ninguém excluir solto). */
+  canDeleteAny: boolean;
   /** Registra no histórico do registro dono (se ele tiver histórico). */
   log(text: string): Promise<void>;
 }
@@ -33,15 +37,16 @@ const OWNERS: Record<AttachmentOwner, (session: AuthSession, recordId: string) =
     // Arquivos enviados pelo link aberto: quem vê o formulário vê as respostas. Só se apagam com a resposta.
     const form = await forms.byId(recordId);
     if (!form) throw new PublicError('Formulário não encontrado.');
-    await requireOrgAccess(session, form.data.org_id);
+    const access = await requireOrgAccess(session, form.data.org_id);
     // Ninguém exclui um arquivo solto: ele sai junto com a resposta (deleteFormResponse) ou com o formulário.
-    return { orgId: form.data.org_id, canManage: false, log: async () => undefined };
+    return { orgId: form.data.org_id, appRole: access.appRoles.formularios, canDeleteAny: false, log: async () => undefined };
   },
   async crm(session, recordId) {
     const { row, access } = await requireDeal(session, recordId);
     return {
       orgId: row.data.org_id,
-      canManage: access.canManage,
+      appRole: access.appRole,
+      canDeleteAny: access.appRole === 'ADMIN',
       log: async (text) => {
         await addHistory(row.data.org_id, recordId, 'ATTACHMENT', text, session.user.email);
       },
@@ -53,6 +58,7 @@ const NOT_FOUND = 'Anexo não encontrado.';
 
 export async function uploadAttachment(session: AuthSession, input: AttachmentUpload): Promise<AttachmentInfo> {
   const owner = await OWNERS[input.owner](session, input.recordId);
+  requireAppRole(owner, 'EDITOR');
   const row = await storeAttachment(owner.orgId, input, session.user.email);
   await owner.log(`Anexou ${input.name} (${formatBytes(Number(row.data.tamanho))}).`);
   return toAttachmentInfo(row, await userNames());
@@ -110,8 +116,9 @@ export async function downloadAttachment(session: AuthSession, id: string): Prom
 
 export async function deleteAttachment(session: AuthSession, id: string): Promise<void> {
   const { row, owner } = await requireAttachment(session, id);
-  if (row.data.enviado_por.toLowerCase() !== session.user.email && !owner.canManage) {
-    throw new PublicError('Só quem enviou o arquivo (ou quem gerencia a organização) pode excluí-lo.');
+  requireAppRole(owner, 'EDITOR');
+  if (row.data.enviado_por.toLowerCase() !== session.user.email && !owner.canDeleteAny) {
+    throw new PublicError('Só quem enviou o arquivo (ou administradores deste app) pode excluí-lo.');
   }
   await withScriptLock(async () => {
     const again = await attachmentsTable.byId(id);

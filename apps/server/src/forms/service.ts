@@ -45,7 +45,7 @@ import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { setLockScope } from '../platform/context';
 import { appUrl, emailHtml, sendEmail } from '../mail';
-import { requireOrgAccess, type OrgAccess } from '../orgs/access';
+import { requireAppRole, requireOrgAccess, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /** Dono dos anexos enviados pelo link aberto (registro = id do formulário). */
 export const FORMS_OWNER = 'formularios';
@@ -69,7 +69,7 @@ const NOT_FOUND_FORM = 'Formulário não encontrado.';
 const publicUrl = (token: string) => `${appUrl()}/#/formulario/${token}`;
 const nameOf = (names: Map<string, string>, email: string) => names.get(email.toLowerCase()) || email.split('@')[0] || '';
 
-function toForm(row: FormRow, access: OrgAccess & { email: string }, names: Map<string, string>, counts: Map<string, number>): FormTemplate {
+function toForm(row: FormRow, access: FormsAccess, names: Map<string, string>, counts: Map<string, number>): FormTemplate {
   const d = row.data;
   return {
     id: d.id,
@@ -84,7 +84,7 @@ function toForm(row: FormRow, access: OrgAccess & { email: string }, names: Map<
     responseCount: counts.get(d.id) ?? 0,
     createdBy: d.criado_por,
     createdByName: d.criado_por ? nameOf(names, d.criado_por) : 'Zunogrid',
-    canDelete: access.canManage || d.criado_por.toLowerCase() === access.email,
+    canDelete: access.appRole === 'ADMIN' || (access.appRole === 'EDITOR' && d.criado_por.toLowerCase() === access.email),
     updatedAt: d.atualizado_em,
     updatedByName: d.atualizado_por ? nameOf(names, d.atualizado_por) : '',
   };
@@ -100,13 +100,22 @@ async function responseCounts(orgId: string, formIds: string[]): Promise<Map<str
 
 const formRows = async (orgId: string) => (await forms.list(orgId)).sort((a, b) => a.data.nome.localeCompare(b.data.nome, 'pt-BR'));
 
-/** Acesso à org com o e-mail de quem está usando (para "quem criou"). */
-async function orgAccess(session: AuthSession, orgId: string): Promise<OrgAccess & { email: string }> {
-  return { ...await requireOrgAccess(session, orgId), email: session.user.email.toLowerCase() };
+const APP = 'formularios' as const;
+type FormsAccess = AppAccess & { email: string };
+
+/**
+ * Acesso ao app Formulários com o e-mail de quem está usando (para "quem criou"). `installed: false` só para listar os
+ * modelos (o CRM usa, mesmo sem o app instalado).
+ */
+async function orgAccess(session: AuthSession, orgId: string, installed = true): Promise<FormsAccess> {
+  const email = session.user.email.toLowerCase();
+  if (installed) return { ...await requireOrgApp(session, orgId, APP), email };
+  const access = await requireOrgAccess(session, orgId);
+  return { ...access, appRole: access.appRoles[APP], email };
 }
 
 /** Acha o formulário e confere o acesso ("não é seu" = "não existe"). */
-async function requireForm(session: AuthSession, id: string): Promise<{ row: FormRow; access: OrgAccess & { email: string } }> {
+async function requireForm(session: AuthSession, id: string): Promise<{ row: FormRow; access: FormsAccess }> {
   const row = await forms.byId(id);
   if (!row) throw new PublicError(NOT_FOUND_FORM);
   try {
@@ -123,7 +132,7 @@ async function formFor(session: AuthSession, row: FormRow): Promise<FormTemplate
 }
 
 export async function listFormTemplates(session: AuthSession, orgId: string): Promise<FormTemplate[]> {
-  const access = await orgAccess(session, orgId);
+  const access = await orgAccess(session, orgId, false);
   let rows = await formRows(orgId);
   if (!rows.length) {
     // Primeira vez: formulários padrão. Uma org que apagou todos ganha de novo (melhor que uma tela vazia).
@@ -155,7 +164,7 @@ export async function listFormTemplates(session: AuthSession, orgId: string): Pr
 }
 
 export async function saveFormTemplate(session: AuthSession, orgId: string, id: string | null, input: FormTemplateInput): Promise<FormTemplate> {
-  await orgAccess(session, orgId);
+  requireAppRole(await orgAccess(session, orgId), 'EDITOR');
   return withScriptLock(async () => {
     const clash = (await forms.list(orgId)).find((t) => t.data.id !== id && t.data.nome.toLowerCase() === input.name.toLowerCase());
     if (clash) throw new PublicError(`Já existe um formulário chamado "${clash.data.nome}".`);
@@ -181,15 +190,17 @@ export async function saveFormTemplate(session: AuthSession, orgId: string, id: 
 }
 
 export async function setFormAccepting(session: AuthSession, id: string, accepting: boolean): Promise<FormTemplate> {
-  const { row } = await requireForm(session, id);
+  const { row, access } = await requireForm(session, id);
+  requireAppRole(access, 'EDITOR');
   await withScriptLock(async () => await forms.update(row, { aceita_respostas: accepting ? 'SIM' : '' }));
   return await formFor(session, row);
 }
 
 export async function deleteFormTemplate(session: AuthSession, id: string): Promise<void> {
   const { row, access } = await requireForm(session, id);
-  if (!access.canManage && row.data.criado_por.toLowerCase() !== access.email) {
-    throw new PublicError('Só quem criou o formulário (ou quem gerencia a organização) pode excluí-lo.');
+  requireAppRole(access, 'EDITOR');
+  if (access.appRole !== 'ADMIN' && row.data.criado_por.toLowerCase() !== access.email) {
+    throw new PublicError('Só quem criou o formulário (ou administradores deste app) pode excluí-lo.');
   }
   const orgId = row.data.org_id;
   // Links individuais já enviados guardam a própria cópia do formulário e as respostas: continuam na oportunidade.
@@ -228,7 +239,7 @@ export async function deleteFormResponse(session: AuthSession, responseId: strin
   const row = await formResponses.byId(responseId);
   if (!row) throw new PublicError('Resposta não encontrada.');
   const { access } = await requireForm(session, row.data.formulario_id);
-  if (!access.canManage) throw new PublicError('Só quem gerencia a organização pode excluir respostas.');
+  requireAppRole(access, 'ADMIN', 'Só administradores deste app podem excluir respostas.');
   await withScriptLock(async () => {
     const again = await formResponses.byId(responseId);
     if (!again) return;
@@ -280,7 +291,7 @@ export async function removeDealForms(orgId: string, dealId: string): Promise<vo
 }
 
 export async function createDealFormLink(session: AuthSession, dealId: string, templateId: string, days: number): Promise<Deal> {
-  const { row: deal } = await requireDeal(session, dealId);
+  const { row: deal } = await requireDeal(session, dealId, 'EDITOR');
   const orgId = deal.data.org_id;
   const template = await forms.byId(templateId);
   if (!template || template.data.org_id !== orgId) throw new PublicError(NOT_FOUND_FORM);
@@ -312,7 +323,7 @@ export async function createDealFormLink(session: AuthSession, dealId: string, t
 export async function cancelDealFormLink(session: AuthSession, linkId: string): Promise<Deal> {
   const link = await formLinks.byId(linkId);
   if (!link) throw new PublicError('Link não encontrado.');
-  const { row: deal } = await requireDeal(session, link.data.oportunidade_id);
+  const { row: deal } = await requireDeal(session, link.data.oportunidade_id, 'EDITOR');
   await withScriptLock(async () => {
     const again = await formLinks.byId(linkId);
     if (!again || statusOf(again) !== 'OPEN') return;

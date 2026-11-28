@@ -166,7 +166,7 @@ describe('formulários', () => {
     await assert.rejects(() => env.gs.deleteAttachment(tokens[ORG_ADMIN], file.id), /Só quem enviou/);
     await assert.rejects(() => env.gs.uploadAttachment(tokens[MEMBER], { owner: 'formularios', recordId: withFile.id, name: 'x.pdf', mimeType: 'application/pdf', data: 'JVBERg==' }), /Requisição inválida/);
 
-    await assert.rejects(() => env.gs.deleteFormResponse(tokens[MEMBER], cv.id), /Só quem gerencia/);
+    await assert.rejects(() => env.gs.deleteFormResponse(tokens[MEMBER], cv.id), /Só administradores deste app/);
     await env.gs.deleteFormResponse(tokens[ORG_ADMIN], cv.id);
     assert.equal((await env.gs.listFormResponses(tokens[MEMBER], withFile.id)).length, 0);
     await assert.rejects(() => env.gs.downloadAttachment(tokens[MEMBER], file.id), /não encontrado/);
@@ -259,5 +259,65 @@ describe('formulários', () => {
     const linkPage = await env.gs.getPublicForm(tokenOf(withLink.forms[0].url));
     assert.equal(linkPage.cover, COVER);
     assert.equal(linkPage.theme.color, 'teal');
+  });
+});
+
+describe('formulários: papéis', () => {
+  const input = (name) => ({ name, description: '', fields: [{ id: 'a1', type: 'short', label: 'Nome', help: '', required: true, options: [] }] });
+  const as = (env, tokens, org, role, apps = {}) => env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role, apps });
+
+  test('Leitor vê formulários e respostas, não cria nem edita nem liga link', async () => {
+    const { env, tokens, org, byName, deal } = await setup();
+    await as(env, tokens, org, 'VIEWER');
+    const forms = await env.gs.listFormTemplates(tokens[MEMBER], org.id);
+    assert.ok(forms.every((f) => !f.canDelete));
+    await env.gs.listFormResponses(tokens[MEMBER], byName('Contrato').id);
+    await assert.rejects(() => env.gs.saveFormTemplate(tokens[MEMBER], org.id, null, input('Novo')), /não tem permissão/);
+    await assert.rejects(() => env.gs.saveFormTemplate(tokens[MEMBER], org.id, byName('Contrato').id, input('Contrato')), /não tem permissão/);
+    await assert.rejects(() => env.gs.setFormAccepting(tokens[MEMBER], byName('Contrato').id, true), /não tem permissão/);
+    await assert.rejects(() => env.gs.createDealFormLink(tokens[MEMBER], deal.id, byName('Contrato').id, 30), /não tem permissão/);
+  });
+
+  test('Editor exclui o seu, não o alheio; Administrador do app exclui qualquer e exclui respostas', async () => {
+    const { env, tokens, org } = await setup();
+    const mine = await env.gs.saveFormTemplate(tokens[MEMBER], org.id, null, input('Meu'));
+    const theirs = await env.gs.saveFormTemplate(tokens[ORG_ADMIN], org.id, null, input('Do gerente'));
+    const list = await env.gs.listFormTemplates(tokens[MEMBER], org.id);
+    assert.equal(list.find((f) => f.id === mine.id).canDelete, true);
+    assert.equal(list.find((f) => f.id === theirs.id).canDelete, false);
+    await assert.rejects(() => env.gs.deleteFormTemplate(tokens[MEMBER], theirs.id), /administradores deste app/);
+    await env.gs.deleteFormTemplate(tokens[MEMBER], mine.id);
+    await as(env, tokens, org, 'VIEWER', { formularios: 'ADMIN' });
+    assert.ok((await env.gs.listFormTemplates(tokens[MEMBER], org.id)).every((f) => f.canDelete));
+    await env.gs.deleteFormTemplate(tokens[MEMBER], theirs.id);
+  });
+
+  test('Editor rebaixado a Leitor não exclui o próprio formulário', async () => {
+    const { env, tokens, org } = await setup();
+    const mine = await env.gs.saveFormTemplate(tokens[MEMBER], org.id, null, input('Meu'));
+    await as(env, tokens, org, 'VIEWER');
+    await assert.rejects(() => env.gs.deleteFormTemplate(tokens[MEMBER], mine.id), /não tem permissão/);
+  });
+
+  test('formulários exigem o app instalado, menos listFormTemplates', async () => {
+    const { env, tokens, org } = await setup();
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['crm']);
+    await assert.rejects(() => env.gs.saveFormTemplate(tokens[MEMBER], org.id, null, input('Xis')), /não está instalado/);
+    assert.ok((await env.gs.listFormTemplates(tokens[MEMBER], org.id)).length > 0);
+  });
+
+  test('anexos: Leitor do CRM baixa e não envia; Editor exclui o que enviou; Administrador do app exclui o alheio', async () => {
+    const { env, tokens, org, deal } = await setup();
+    const pdf = Buffer.from('%PDF-1').toString('base64');
+    const up = (who) => env.gs.uploadAttachment(tokens[who], { owner: 'crm', recordId: deal.id, name: 'a.pdf', mimeType: 'application/pdf', data: pdf });
+    const theirs = await up(ORG_ADMIN);
+    const mine = await up(MEMBER);
+    await assert.rejects(() => env.gs.deleteAttachment(tokens[MEMBER], theirs.id), /administradores deste app/);
+    await env.gs.deleteAttachment(tokens[MEMBER], mine.id);
+    await as(env, tokens, org, 'EDITOR', { crm: 'VIEWER' });
+    await env.gs.downloadAttachment(tokens[MEMBER], theirs.id);
+    await assert.rejects(() => up(MEMBER), /não tem permissão/);
+    await as(env, tokens, org, 'EDITOR', { crm: 'ADMIN' });
+    await env.gs.deleteAttachment(tokens[MEMBER], theirs.id);
   });
 });
