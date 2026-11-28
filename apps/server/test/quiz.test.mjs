@@ -227,3 +227,36 @@ describe('quiz', () => {
     same(await env.gs.listQuizzes(tokens[ANA], org.id), { quizzes: [], games: [] });
   });
 });
+
+describe('quiz: papéis', () => {
+  test('Leitor joga e não cria', async () => {
+    const { env, tokens, org, quiz, wait } = await setup();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: BIA, role: 'VIEWER', apps: {} });
+    const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
+    await env.gs.joinQuizGame(tokens[BIA], game.id);
+    await env.gs.advanceQuizGame(tokens[HOST], game.id, 'lobby');
+    wait(5000);
+    await env.gs.answerQuiz(tokens[BIA], game.id, 0, 1);
+    await assert.rejects(() => env.gs.saveQuiz(tokens[BIA], org.id, null, { title: 'Meu', questions: QUESTIONS }), /não tem permissão/);
+    await assert.rejects(() => env.gs.startQuizGame(tokens[BIA], quiz.id), /não tem permissão/);
+    assert.ok((await env.gs.listQuizzes(tokens[BIA], org.id)).quizzes.every((q) => !q.canEdit));
+  });
+
+  test('Administrador do app edita quiz alheio e exclui partida; Editor não', async () => {
+    const { env, tokens, org, quiz } = await setup();
+    const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
+    await assert.rejects(() => env.gs.saveQuiz(tokens[BIA], org.id, quiz.id, { title: 'x', questions: QUESTIONS }), /administradores deste app/);
+    await assert.rejects(() => env.gs.deleteQuizGame(tokens[BIA], game.id), /administradores deste app/);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: BIA, role: 'EDITOR', apps: { quiz: 'ADMIN' } });
+    assert.ok((await env.gs.listQuizzes(tokens[BIA], org.id)).quizzes.every((q) => q.canEdit));
+    await env.gs.saveQuiz(tokens[BIA], org.id, quiz.id, { title: 'Editado', questions: QUESTIONS });
+    await env.gs.deleteQuizGame(tokens[BIA], game.id);
+  });
+
+  test('Editor rebaixado a Leitor não edita o próprio quiz', async () => {
+    const { env, tokens, org, quiz } = await setup();
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ANA, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.saveQuiz(tokens[ANA], org.id, quiz.id, { title: 'x', questions: QUESTIONS }), /não tem permissão/);
+    await assert.rejects(() => env.gs.getQuiz(tokens[ANA], quiz.id), /não tem permissão/);
+  });
+});

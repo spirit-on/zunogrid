@@ -2,7 +2,7 @@ import { DEFAULT_WHEEL_DURATION, type AuthSession, type Wheel, type WheelEntry, 
 import { userNames, wheels, type WheelRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
-import { activeMemberNames, requireOrgApp, type OrgAccess } from '../orgs/access';
+import { activeMemberNames, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const NOT_FOUND = 'Roleta não encontrada.';
 const now = () => new Date().toISOString();
@@ -15,7 +15,7 @@ function parseJson<T>(json: string, fallback: T): T {
   }
 }
 
-type Access = OrgAccess & { email: string };
+type Access = AppAccess & { email: string };
 
 async function access(session: AuthSession, orgId: string): Promise<Access> {
   return { ...await requireOrgApp(session, orgId, 'roleta'), email: session.user.email.toLowerCase() };
@@ -33,6 +33,9 @@ async function requireWheel(session: AuthSession, id: string): Promise<{ row: Wh
   }
 }
 
+/** Administrador do app, ou quem criou (sendo pelo menos Editor). */
+const canDelete = (row: WheelRow, who: Access) => who.appRole === 'ADMIN' || (who.appRole === 'EDITOR' && row.data.criado_por.toLowerCase() === who.email);
+
 const nameOf = (names: Map<string, string>, email: string) => names.get(email.toLowerCase()) || email.split('@')[0] || '';
 
 function toWheel(row: WheelRow, who: Access, names: Map<string, string>): Wheel {
@@ -48,7 +51,7 @@ function toWheel(row: WheelRow, who: Access, names: Map<string, string>): Wheel 
     history: parseJson<WheelResult[]>(d.historico, []),
     createdBy: d.criado_por,
     createdByName: nameOf(names, d.criado_por),
-    canDelete: who.canManage || d.criado_por.toLowerCase() === who.email,
+    canDelete: canDelete(row, who),
     updatedAt: d.atualizado_em,
     updatedByName: d.atualizado_por ? nameOf(names, d.atualizado_por) : '',
   };
@@ -68,6 +71,7 @@ export async function listWheels(session: AuthSession, orgId: string): Promise<W
 
 export async function saveWheel(session: AuthSession, orgId: string, id: string | null, input: WheelInput): Promise<Wheel> {
   const who = await access(session, orgId);
+  requireAppRole(who, 'EDITOR'); // Leitor gira na tela, mas não grava nomes nem resultados
   const columns = {
     nome: input.name,
     itens: JSON.stringify(input.entries),
@@ -88,8 +92,7 @@ export async function saveWheel(session: AuthSession, orgId: string, id: string 
 
 export async function deleteWheel(session: AuthSession, id: string): Promise<void> {
   const { row, access: who } = await requireWheel(session, id);
-  if (!who.canManage && row.data.criado_por.toLowerCase() !== who.email) {
-    throw new PublicError('Só quem criou a roleta (ou quem gerencia a organização) pode excluí-la.');
-  }
+  requireAppRole(who, 'EDITOR');
+  if (!canDelete(row, who)) throw new PublicError('Só quem criou a roleta (ou administradores deste app) pode excluí-la.');
   await wheels.remove([row]);
 }

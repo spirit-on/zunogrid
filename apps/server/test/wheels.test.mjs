@@ -85,3 +85,26 @@ describe('roleta', () => {
     await assert.rejects(() => env.gs.listWheels(tokens[MEMBER], org.id), /não está instalado/);
   });
 });
+
+describe('roleta: papéis', () => {
+  test('Leitor lista e não salva', async () => {
+    const { env, tokens, org } = await setup();
+    const w = await env.gs.saveWheel(tokens[OTHER], org.id, null, input);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: {} });
+    const list = await env.gs.listWheels(tokens[MEMBER], org.id);
+    assert.equal(list.wheels.length, 1);
+    assert.equal(list.wheels[0].canDelete, false);
+    await assert.rejects(() => env.gs.saveWheel(tokens[MEMBER], org.id, null, input), /não tem permissão/);
+    await assert.rejects(() => env.gs.saveWheel(tokens[MEMBER], org.id, w.id, input), /não tem permissão/);
+  });
+
+  test('Editor rebaixado a Leitor não exclui a própria; Administrador do app exclui a alheia', async () => {
+    const { env, tokens, org } = await setup();
+    const mine = await env.gs.saveWheel(tokens[MEMBER], org.id, null, input);
+    const theirs = await env.gs.saveWheel(tokens[OTHER], org.id, null, { ...input, name: 'Outra' });
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.deleteWheel(tokens[MEMBER], mine.id), /não tem permissão/);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: { roleta: 'ADMIN' } });
+    await env.gs.deleteWheel(tokens[MEMBER], theirs.id);
+  });
+});

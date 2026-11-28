@@ -21,7 +21,7 @@ import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { participantOf, requireKey, type LiveCaller, type Participant } from '../live/participants';
 import { registerLiveKind, type LiveSession } from '../live/share';
-import { requireOrgApp, type OrgAccess } from '../orgs/access';
+import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 import { platform } from '../platform/context';
 
 const QUIZ_NOT_FOUND = 'Quiz não encontrado.';
@@ -31,7 +31,7 @@ const LATE_GRACE_MS = 1500;
 const RECENT_GAMES = 20;
 const now = () => new Date().toISOString();
 
-type Access = OrgAccess & { email: string };
+type Access = AppAccess & { email: string };
 
 const PHASE_TO_SHEET: Record<QuizPhase, string> = { lobby: 'SALA', question: 'PERGUNTA', podium: 'PODIO' };
 const phaseOf = (value: string): QuizPhase =>
@@ -63,7 +63,14 @@ async function guarded<T>(fn: () => Promise<T>, message: string): Promise<T> {
 
 /* ------------------------------------------------------------ Quizzes */
 
-const canEdit = (row: QuizRow, who: Access) => who.canManage || row.data.criado_por.toLowerCase() === who.email;
+/** Administrador do app, ou quem criou (sendo pelo menos Editor). */
+const canEdit = (row: QuizRow, who: Access) => who.appRole === 'ADMIN' || (who.appRole === 'EDITOR' && row.data.criado_por.toLowerCase() === who.email);
+
+/** Recusa de quem não pode editar: Leitor ouve "sem permissão"; Editor, quem pode. */
+function requireEdit(row: QuizRow, who: Access, what: string): void {
+  requireAppRole(who, 'EDITOR');
+  if (!canEdit(row, who)) throw new PublicError(`Só quem criou o quiz (ou administradores deste app) pode ${what}.`);
+}
 const questionsOf = (json: string) => parseJson<QuizQuestion[]>(json, []);
 
 async function requireQuiz(session: AuthSession, id: string): Promise<{ row: QuizRow; who: Access }> {
@@ -108,7 +115,7 @@ export async function listQuizzes(session: AuthSession, orgId: string): Promise<
 
 export async function getQuiz(session: AuthSession, id: string): Promise<Quiz> {
   const { row, who } = await requireQuiz(session, id);
-  if (!canEdit(row, who)) throw new PublicError('Só quem criou o quiz (ou quem gerencia a organização) pode ver as respostas e editar.');
+  requireEdit(row, who, 'ver as respostas e editar');
   return quizOf(row, await userNames());
 }
 
@@ -116,11 +123,11 @@ export async function saveQuiz(session: AuthSession, orgId: string, id: string |
   if (id) {
     const { row, who } = await requireQuiz(session, id);
     if (row.data.org_id !== orgId) throw new PublicError(QUIZ_NOT_FOUND);
-    if (!canEdit(row, who)) throw new PublicError('Só quem criou o quiz (ou quem gerencia a organização) pode editar.');
+    requireEdit(row, who, 'editar');
     await withScriptLock(async () => await quizzes.update((await quizzes.byId(id)) ?? row, { titulo: input.title, perguntas: JSON.stringify(input.questions), atualizado_em: now() }));
     return quizOf((await quizzes.byId(id))!, await userNames());
   }
-  await access(session, orgId);
+  requireAppRole(await access(session, orgId), 'EDITOR');
   const newId = uuid();
   await withScriptLock(async () =>
     await quizzes.insert({ id: newId, org_id: orgId, titulo: input.title, perguntas: JSON.stringify(input.questions), criado_em: now(), criado_por: session.user.email, atualizado_em: now() }),
@@ -130,7 +137,7 @@ export async function saveQuiz(session: AuthSession, orgId: string, id: string |
 
 export async function deleteQuiz(session: AuthSession, id: string): Promise<void> {
   const { row, who } = await requireQuiz(session, id);
-  if (!canEdit(row, who)) throw new PublicError('Só quem criou o quiz (ou quem gerencia a organização) pode excluí-lo.');
+  requireEdit(row, who, 'excluí-lo');
   // As partidas guardam cópia das perguntas: continuam valendo.
   await withScriptLock(async () => {
     const again = await quizzes.byId(id);
@@ -311,7 +318,8 @@ function sessionOf(row: QuizGameRow): LiveSession {
 }
 
 export async function startQuizGame(session: AuthSession, quizId: string): Promise<QuizGameSummary> {
-  const { row } = await requireQuiz(session, quizId);
+  const { row, who } = await requireQuiz(session, quizId);
+  requireAppRole(who, 'EDITOR');
   const questions = questionsOf(row.data.perguntas);
   if (!questions.length) throw new PublicError('Este quiz ainda não tem perguntas.');
   const id = uuid();
@@ -454,7 +462,8 @@ export async function advanceQuizGame(caller: LiveCaller, id: string, step: stri
 export async function deleteQuizGame(session: AuthSession, id: string): Promise<void> {
   const row = await requireGameRow(id);
   const who = await guarded(() => access(session, row.data.org_id), GAME_NOT_FOUND);
-  if (row.data.criado_por.toLowerCase() !== who.email && !who.canManage) throw new PublicError('Só quem conduz a partida (ou quem gerencia a organização) pode excluí-la.');
+  requireAppRole(who, 'EDITOR');
+  if (row.data.criado_por.toLowerCase() !== who.email && who.appRole !== 'ADMIN') throw new PublicError('Só quem conduz a partida (ou administradores deste app) pode excluí-la.');
   await withScriptLock(async () => {
     const again = await quizGames.byId(id);
     if (!again) return;
