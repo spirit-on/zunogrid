@@ -27,7 +27,8 @@ function requireManager(session: AuthSession) {
 
 export async function listUsers(session: AuthSession): Promise<ManagedUser[]> {
   requireManager(session);
-  const [rows, locks] = await Promise.all([listUserRows(), activeLocks()]);
+  const rows = await listUserRows();
+  const locks = await activeLocks(rows.map((row) => row.data.email));
   return rows.map((row) => toManaged(row, locks.get(row.data.email.toLowerCase()) ?? null)).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'pt-BR'));
 }
 

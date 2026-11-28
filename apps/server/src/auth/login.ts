@@ -1,5 +1,5 @@
 import { findCredential, findUserByEmail, isUserActive, loginLocksTable, type LoginLockRow } from '../db';
-import { cacheIncrement } from '../lib/cache';
+import { cacheGet, cacheIncrement, cachePut } from '../lib/cache';
 import { PublicError } from '../lib/errors';
 import { networkOf } from '../lib/ip';
 import { withScriptLock } from '../lib/lock';
@@ -23,6 +23,8 @@ const ERRORS_BEFORE_LOCK = 5;
 const RESET_AFTER_MS = 24 * 3_600_000;
 const NETWORK_ERRORS = 30;
 const NETWORK_WINDOW_S = 600;
+/** Forma mínima de e-mail (sem `/`, que não pode ir num id de documento). */
+const EMAIL_SHAPE = /^(?=.{3,254}$)[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 
 export const WRONG_LOGIN = 'E-mail ou senha incorretos.';
 const TOTAL_LOCK = 'Conta bloqueada. Redefina sua senha pelo "Esqueci a senha".';
@@ -49,12 +51,13 @@ export async function lockOf(email: string): Promise<LoginLock | null> {
   return activeLock(await loginLocksTable().byDocId(email.toLowerCase()));
 }
 
-/** Bloqueios vigentes de todos (para a tela Usuários, numa consulta só). */
-export async function activeLocks(): Promise<Map<string, LoginLock>> {
+/** Bloqueios vigentes dos e-mails pedidos (tela Usuários): só lê os desses e-mails, não a coleção toda. */
+export async function activeLocks(emails: string[]): Promise<Map<string, LoginLock>> {
+  const rows = await Promise.all(emails.map((email) => loginLocksTable().byDocId(email.toLowerCase())));
   const out = new Map<string, LoginLock>();
-  for (const row of await loginLocksTable().all()) {
+  for (const row of rows) {
     const lock = activeLock(row);
-    if (lock) out.set(row.data.email, lock);
+    if (row && lock) out.set(row.data.email, lock);
   }
   return out;
 }
@@ -122,12 +125,27 @@ async function sendTotalLockEmail(email: string): Promise<void> {
 /** Confere e-mail e senha e devolve o custom token do Firebase Auth. */
 export async function signInWithPassword(rawEmail: string, password: string): Promise<{ customToken: string }> {
   const email = rawEmail.trim().toLowerCase();
-  // Rede e conta: reserva antes de conferir (incrementa e compara); o acerto devolve a reserva.
-  const network = `login-rede:${networkOf(callerIp())}`;
-  const networkCount = (delta: number) => withScriptLock(async () => await cacheIncrement(network, NETWORK_WINDOW_S, delta), 'login-rede');
-  if ((await networkCount(1)) > NETWORK_ERRORS) {
+  // Rede e conta: reserva antes de conferir (incrementa e compara); o acerto devolve a reserva. Passou de 30 erros, a
+  // rede fica bloqueada 10 min a partir dali (chave própria; a janela do contador pode estar quase no fim).
+  const net = networkOf(callerIp());
+  const network = `login-rede:${net}`;
+  const blocked = `login-rede-bloqueio:${net}`;
+  const networkCount = (delta: number) => withScriptLock(async () => await cacheIncrement(network, NETWORK_WINDOW_S, delta), `login-rede.${net}`);
+  if (await cacheGet(blocked)) throw new PublicError(NETWORK_LOCK);
+  const attempts = await networkCount(1);
+  if (attempts > NETWORK_ERRORS) {
     await networkCount(-1);
     throw new PublicError(NETWORK_LOCK);
+  }
+  const networkFailed = async () => {
+    if (attempts >= NETWORK_ERRORS) await cachePut(blocked, '1', NETWORK_WINDOW_S);
+  };
+
+  // E-mail malformado: confere contra o hash fixo (mesmo tempo) e não grava bloqueio (não enche a coleção de lixo).
+  if (!EMAIL_SHAPE.test(email)) {
+    await verifyPassword(password, null);
+    await networkFailed();
+    throw new PublicError(WRONG_LOGIN);
   }
   let reserved: Awaited<ReturnType<typeof reserveAttempt>>;
   try {
@@ -140,6 +158,7 @@ export async function signInWithPassword(rawEmail: string, password: string): Pr
   const [user, credential] = await Promise.all([findUserByEmail(email), findCredential(email)]);
   const usable = user && isUserActive(user) ? (credential?.data.hash ?? null) : null;
   if (!(await verifyPassword(password, usable))) {
+    await networkFailed();
     if (reserved.becameTotal) await sendTotalLockEmail(email);
     throw new PublicError(reserved.lock ? lockMessage(reserved.lock) : WRONG_LOGIN);
   }

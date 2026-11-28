@@ -154,6 +154,29 @@ describe('login com bloqueio escalonado', () => {
     await login(env, BIA, PASS);
   });
 
+  test('e-mail malformado: senha errada, sem gravar bloqueio', async () => {
+    const env = await ready();
+    for (const email of ['', 'a/b@exemplo.com', 'sem-arroba', 'x'.repeat(300)]) {
+      await assert.rejects(() => login(env, email, 'errada123'), WRONG);
+    }
+    assert.equal(env.records('bloqueios_login').length, 0);
+  });
+
+  test('rede: o bloqueio dura 10 min a partir do 30º erro', async () => {
+    const env = await ready();
+    for (let i = 0; i < 29; i++) {
+      env.state.ip = `10.7.7.${i}`;
+      await assert.rejects(() => login(env, `w${i}@exemplo.com`, 'errada123'), WRONG);
+    }
+    later(env, 9 * MIN);
+    await assert.rejects(() => login(env, 'w99@exemplo.com', 'errada123'), WRONG);
+    later(env, 9 * MIN);
+    env.state.ip = '10.7.7.250';
+    await assert.rejects(() => login(env, BIA, PASS), NETWORK, 'ainda dentro dos 10 min do 30º erro');
+    later(env, 2 * MIN);
+    await login(env, BIA, PASS);
+  });
+
   test('bloqueio total avisa por e-mail só quem tem cadastro ativo', async () => {
     const env = await ready();
     const toTotal = async (email) => {
