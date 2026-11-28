@@ -11,6 +11,7 @@ import {
   type StageTaskTemplate,
   TAG_COLORS,
   isTagColor,
+  type AppRole,
   type AuthSession,
   type CrmBoard,
   type CrmPerson,
@@ -48,7 +49,7 @@ import { listDealForms, removeDealForms } from '../forms/service';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { requireOrgApp, type OrgAccess } from '../orgs/access';
+import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const APP = 'crm';
 const NOT_FOUND = 'Oportunidade não encontrada.';
@@ -122,8 +123,7 @@ async function ensureStages(orgId: string): Promise<CrmStage[]> {
 }
 
 export async function saveCrmStages(session: AuthSession, orgId: string, input: CrmStageInput[]): Promise<CrmStage[]> {
-  const access = await requireOrgApp(session, orgId, APP);
-  if (!access.canManage) throw new PublicError('Só quem gerencia a organização pode mudar o funil.');
+  requireAppRole(await requireOrgApp(session, orgId, APP), 'ADMIN', 'Só administradores deste app podem mudar o funil.');
   await ensureStages(orgId);
   return withScriptLock(async () => {
     const existing = new Map((await stageRows(orgId)).map((row) => [row.data.id, row] as const));
@@ -273,16 +273,22 @@ export async function getCrmBoard(session: AuthSession, orgId: string): Promise<
   };
 }
 
-/** Acha a oportunidade e confere o acesso ("não é sua" = "não existe"). Usado também pelos anexos. */
-export async function requireDeal(session: AuthSession, id: string): Promise<{ row: CrmDealRow; access: OrgAccess }> {
+/**
+ * Acha a oportunidade e confere o acesso ("não é sua" = "não existe") e, se pedido, o papel mínimo no CRM. Usado
+ * também pelos anexos e pelos links de formulário.
+ */
+export async function requireDeal(session: AuthSession, id: string, min: AppRole = 'VIEWER'): Promise<{ row: CrmDealRow; access: AppAccess }> {
   const row = await crmDeals.byId(id);
   if (!row) throw new PublicError(NOT_FOUND);
+  let access: AppAccess;
   try {
-    return { row, access: await requireOrgApp(session, row.data.org_id, APP) };
+    access = await requireOrgApp(session, row.data.org_id, APP);
   } catch (error) {
     if (error instanceof PublicError && error.message === 'Organização não encontrada.') throw new PublicError(NOT_FOUND);
     throw error;
   }
+  requireAppRole(access, min);
+  return { row, access };
 }
 
 function toHistory(row: CrmHistoryRow, names: Map<string, string>): DealHistoryEntry {
@@ -413,7 +419,7 @@ async function dataColumns(orgId: string, session: AuthSession, input: DealInput
 }
 
 export async function createDeal(session: AuthSession, orgId: string, input: DealInput): Promise<Deal> {
-  await requireOrgApp(session, orgId, APP);
+  requireAppRole(await requireOrgApp(session, orgId, APP), 'EDITOR');
   const stage = await stageOf(orgId, input.stageId);
   if (stage.kind === 'WON' || stage.kind === 'LOST') throw new PublicError('Crie a oportunidade numa etapa em andamento.');
   return withScriptLock(async () => {
@@ -441,7 +447,7 @@ export async function createDeal(session: AuthSession, orgId: string, input: Dea
 
 /** Edita os dados. A etapa não muda aqui (use moveDeal, que registra no histórico e cuida de ganho/perda). */
 export async function updateDeal(session: AuthSession, id: string, input: DealInput): Promise<Deal> {
-  const { row: found } = await requireDeal(session, id);
+  const { row: found } = await requireDeal(session, id, 'EDITOR');
   const orgId = found.data.org_id;
   return withScriptLock(async () => {
     const row = await crmDeals.byId(id);
@@ -456,7 +462,7 @@ export async function updateDeal(session: AuthSession, id: string, input: DealIn
 }
 
 export async function setDealPriority(session: AuthSession, id: string, priority: number): Promise<DealSummary> {
-  const { row: found } = await requireDeal(session, id);
+  const { row: found } = await requireDeal(session, id, 'EDITOR');
   return withScriptLock(async () => {
     const row = await crmDeals.byId(id);
     if (!row) throw new PublicError(NOT_FOUND);
@@ -466,7 +472,7 @@ export async function setDealPriority(session: AuthSession, id: string, priority
 }
 
 export async function moveDeal(session: AuthSession, id: string, input: DealMoveInput): Promise<DealSummary> {
-  const { row: found } = await requireDeal(session, id);
+  const { row: found } = await requireDeal(session, id, 'EDITOR');
   const orgId = found.data.org_id;
   const stages = await ensureStages(orgId);
   const target = stages.find((s) => s.id === input.stageId);
@@ -539,7 +545,7 @@ async function applyStageTasks(orgId: string, dealId: string, stage: CrmStage, o
 
 export async function deleteDeal(session: AuthSession, id: string): Promise<void> {
   const { row, access } = await requireDeal(session, id);
-  if (!access.canManage) throw new PublicError('Só quem gerencia a organização pode excluir oportunidades.');
+  requireAppRole(access, 'ADMIN', 'Só administradores deste app podem excluir oportunidades.');
   const orgId = row.data.org_id;
   await withScriptLock(async () => {
     await crmHistory.remove(await crmHistory.listWhere(orgId, { oportunidade_id: id }));
@@ -552,7 +558,7 @@ export async function deleteDeal(session: AuthSession, id: string): Promise<void
 }
 
 export async function addDealNote(session: AuthSession, id: string, text: string, mentions: string[] = []): Promise<DealHistoryEntry> {
-  const { row, access } = await requireDeal(session, id);
+  const { row, access } = await requireDeal(session, id, 'EDITOR');
   const orgId = row.data.org_id;
   const known = new Map((await people(orgId, splitList(row.data.responsaveis))).map((p) => [p.email, p.name] as const));
   const unknown = mentions.find((email) => !known.has(email));
@@ -592,11 +598,11 @@ export async function addDealNote(session: AuthSession, id: string, text: string
 }
 
 export async function deleteDealNote(session: AuthSession, dealId: string, entryId: string): Promise<void> {
-  const { row, access } = await requireDeal(session, dealId);
+  const { row, access } = await requireDeal(session, dealId, 'EDITOR');
   const entry = await crmHistory.byId(entryId);
   if (!entry || entry.data.oportunidade_id !== row.data.id || entry.data.tipo !== 'NOTE') throw new PublicError('Nota não encontrada.');
-  if (entry.data.autor.toLowerCase() !== session.user.email && !access.canManage) {
-    throw new PublicError('Só quem escreveu a nota (ou quem gerencia a organização) pode apagá-la.');
+  if (entry.data.autor.toLowerCase() !== session.user.email && access.appRole !== 'ADMIN') {
+    throw new PublicError('Só quem escreveu a nota (ou administradores deste app) pode apagá-la.');
   }
   await withScriptLock(async () => {
     const again = await crmHistory.byId(entryId);
@@ -614,10 +620,11 @@ async function checkAssignee(orgId: string, session: AuthSession, deal: CrmDealR
   return assignee;
 }
 
-async function requireTask(session: AuthSession, taskId: string): Promise<{ task: CrmTaskRow; deal: CrmDealRow; access: OrgAccess }> {
+/** Tarefa e oportunidade dela; mexer em tarefa exige ser pelo menos Editor do CRM. */
+async function requireTask(session: AuthSession, taskId: string): Promise<{ task: CrmTaskRow; deal: CrmDealRow; access: AppAccess }> {
   const task = await crmTasks.byId(taskId);
   if (!task) throw new PublicError('Tarefa não encontrada.');
-  const { row, access } = await requireDeal(session, task.data.oportunidade_id);
+  const { row, access } = await requireDeal(session, task.data.oportunidade_id, 'EDITOR');
   return { task, deal: row, access };
 }
 
@@ -627,7 +634,7 @@ async function reload(deal: CrmDealRow) {
 }
 
 export async function addDealTask(session: AuthSession, dealId: string, input: DealTaskInput): Promise<Deal> {
-  const { row } = await requireDeal(session, dealId);
+  const { row } = await requireDeal(session, dealId, 'EDITOR');
   const orgId = row.data.org_id;
   return withScriptLock(async () => {
     if ((await crmTasks.listWhere(orgId, { oportunidade_id: dealId })).length >= CRM_LIMITS.dealTasks) {
@@ -679,8 +686,8 @@ export async function setDealTaskDone(session: AuthSession, taskId: string, done
 
 export async function deleteDealTask(session: AuthSession, taskId: string): Promise<Deal> {
   const { task, deal, access } = await requireTask(session, taskId);
-  if (task.data.criado_por.toLowerCase() !== session.user.email && !access.canManage) {
-    throw new PublicError('Só quem criou a tarefa (ou quem gerencia a organização) pode excluí-la.');
+  if (task.data.criado_por.toLowerCase() !== session.user.email && access.appRole !== 'ADMIN') {
+    throw new PublicError('Só quem criou a tarefa (ou administradores deste app) pode excluí-la.');
   }
   return withScriptLock(async () => {
     const again = await crmTasks.byId(taskId);
@@ -708,14 +715,14 @@ async function requireTagManager(session: AuthSession, id: string): Promise<CrmT
   const row = await crmTags.byId(id);
   const notFound = new PublicError('Marcador não encontrado.');
   if (!row) throw notFound;
-  let canManage: boolean;
+  let access: AppAccess;
   try {
-    canManage = (await requireOrgApp(session, row.data.org_id, APP)).canManage;
+    access = await requireOrgApp(session, row.data.org_id, APP);
   } catch (error) {
     if (error instanceof PublicError && error.message === 'Organização não encontrada.') throw notFound;
     throw error;
   }
-  if (!canManage) throw new PublicError('Só administradores da organização podem mudar marcadores.');
+  requireAppRole(access, 'ADMIN', 'Só administradores deste app podem mudar marcadores.');
   return row;
 }
 

@@ -135,7 +135,7 @@ describe('crm', () => {
   test('funil: só gestor muda; renomeia, cria, reordena; não exclui etapa com oportunidades', async () => {
     const { env, tokens, org, board, stage } = await setup();
     const inputs = board.stages.map(({ id, name, kind, probability }) => ({ id, name, kind, probability }));
-    await assert.rejects(() => env.gs.saveCrmStages(tokens[MEMBER], org.id, inputs), /Só quem gerencia/);
+    await assert.rejects(() => env.gs.saveCrmStages(tokens[MEMBER], org.id, inputs), /Só administradores deste app/);
 
     const next = inputs.map((s) => (s.name === 'Primeiro contato' ? { ...s, name: 'Contato iniciado' } : s));
     next.splice(5, 0, { id: null, name: 'Demonstração', kind: 'OPEN', probability: 50 });
@@ -158,7 +158,7 @@ describe('crm', () => {
     const { env, tokens, org, stage } = await setup();
     const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id));
     const file = await env.gs.uploadAttachment(tokens[MEMBER], { owner: 'crm', recordId: d.id, name: 'proposta.pdf', mimeType: 'application/pdf', data: Buffer.from('%PDF-1').toString('base64') });
-    await assert.rejects(() => env.gs.deleteDeal(tokens[MEMBER], d.id), /Só quem gerencia/);
+    await assert.rejects(() => env.gs.deleteDeal(tokens[MEMBER], d.id), /Só administradores deste app/);
     await env.gs.deleteDeal(tokens[ORG_ADMIN], d.id);
     await assert.rejects(() => env.gs.getDeal(tokens[OWNER], d.id), /Oportunidade não encontrada/);
     assert.equal(env.records('crm_historico').length, 0);
@@ -338,5 +338,80 @@ describe('anexos', () => {
     await env.gs.deleteAttachment(tokens[ORG_ADMIN], info.id);
     assert.equal((await env.gs.getDeal(tokens[MEMBER], d.id)).attachments.length, 0);
     assert.equal([...env.state.files.keys()].some((k) => k.endsWith('-contrato.pdf')), false);
+  });
+});
+
+describe('crm: papéis', () => {
+  const VIEWER = 'leitor@exemplo.com';
+  async function withViewer() {
+    const ctx = await setup();
+    const { env, tokens, org } = ctx;
+    env.mem.collections.get('usuarios').set(VIEWER, { email: VIEWER, nome: 'Leitor', ativo: 'SIM', papel: '', criado_em: '', criado_por: '', atualizado_em: '', ultimo_login_em: '', senha_definida: 'SIM' });
+    tokens[VIEWER] = `tok:${VIEWER}`;
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: VIEWER, role: 'VIEWER', apps: {} });
+    return ctx;
+  }
+
+  test('Leitor vê quadro, ficha e tarefas, e não grava', async () => {
+    const { env, tokens, org, stage } = await withViewer();
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id));
+    const full = await env.gs.addDealTask(tokens[MEMBER], d.id, task());
+    await env.gs.getCrmBoard(tokens[VIEWER], org.id);
+    await env.gs.getDeal(tokens[VIEWER], d.id);
+    await env.gs.listCrmTasks(tokens[VIEWER], org.id);
+    const t = full.tasks[0].id;
+    const denied = [
+      () => env.gs.createDeal(tokens[VIEWER], org.id, deal(stage('Leads').id)),
+      () => env.gs.updateDeal(tokens[VIEWER], d.id, deal(stage('Leads').id, { title: 'Outro' })),
+      () => env.gs.moveDeal(tokens[VIEWER], d.id, { stageId: stage('Follow-up').id }),
+      () => env.gs.setDealPriority(tokens[VIEWER], d.id, 2),
+      () => env.gs.addDealNote(tokens[VIEWER], d.id, 'oi'),
+      () => env.gs.addDealTask(tokens[VIEWER], d.id, task()),
+      () => env.gs.updateDealTask(tokens[VIEWER], t, task({ title: 'X' })),
+      () => env.gs.setDealTaskDone(tokens[VIEWER], t, true),
+      () => env.gs.deleteDealTask(tokens[VIEWER], t),
+    ];
+    for (const fn of denied) await assert.rejects(fn, /não tem permissão/);
+  });
+
+  test('Administrador do app (não admin da org) configura funil, marcadores e exclui oportunidade; Editor não', async () => {
+    const { env, tokens, org, board, stage } = await setup();
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id, { tags: ['Quente'] }));
+    const inputs = board.stages.map(({ id, name, kind, probability }) => ({ id, name, kind, probability }));
+    await assert.rejects(() => env.gs.saveCrmStages(tokens[MEMBER], org.id, inputs), /administradores deste app/);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'EDITOR', apps: { crm: 'ADMIN' } });
+    await env.gs.saveCrmStages(tokens[MEMBER], org.id, inputs);
+    const [tag] = (await env.gs.getCrmBoard(tokens[MEMBER], org.id)).tags;
+    await env.gs.updateCrmTag(tokens[MEMBER], tag.id, { name: 'Morno', color: 'red' });
+    await env.gs.deleteDeal(tokens[MEMBER], d.id);
+  });
+
+  test('Editor exclui a própria nota/tarefa, não a alheia; Administrador do app exclui a alheia', async () => {
+    const { env, tokens, org, stage } = await setup();
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id));
+    const note = await env.gs.addDealNote(tokens[ORG_ADMIN], d.id, 'Do gerente');
+    const t = (await env.gs.addDealTask(tokens[ORG_ADMIN], d.id, task())).tasks[0].id;
+    await assert.rejects(() => env.gs.deleteDealNote(tokens[MEMBER], d.id, note.id), /administradores deste app/);
+    await assert.rejects(() => env.gs.deleteDealTask(tokens[MEMBER], t), /administradores deste app/);
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: { crm: 'ADMIN' } });
+    await env.gs.deleteDealNote(tokens[MEMBER], d.id, note.id);
+    await env.gs.deleteDealTask(tokens[MEMBER], t);
+  });
+
+  test('Editor rebaixado a Leitor não apaga a própria nota', async () => {
+    const { env, tokens, org, stage } = await setup();
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id));
+    const note = await env.gs.addDealNote(tokens[MEMBER], d.id, 'Minha');
+    await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'VIEWER', apps: {} });
+    await assert.rejects(() => env.gs.deleteDealNote(tokens[MEMBER], d.id, note.id), /não tem permissão/);
+  });
+
+  test('Leitor pode ser responsável e mencionado', async () => {
+    const { env, tokens, org, stage } = await withViewer();
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id, { owners: [VIEWER] }));
+    assert.ok(d.owners.some((o) => (o.email ?? o) === VIEWER));
+    const before = env.state.outbox.length;
+    await env.gs.addDealNote(tokens[MEMBER], d.id, '@Leitor olha isso', [VIEWER]);
+    assert.ok(env.state.outbox.slice(before).some((m) => m.to === VIEWER));
   });
 });
