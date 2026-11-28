@@ -268,7 +268,7 @@ O `viewport` é definido em `apps/web/index.html`.
     `pending` dá o carregando dos botões. Sem canal (erro/mock), abre de novo a cada 4 s.
   - **Convite**: quem conduz (ou quem gerencia) liga em "Convidar" (`setLiveShare`): token de 64 hex (link
     `#/ao-vivo/<token>`, com QR) e **PIN de 6 dígitos** (`convites_pin`, id = PIN, vale 12 h; `#/entrar`, também
-    linkado no login; 20 tentativas por IP e 300 erros no total a cada 10 min). Convidado entra só com **apelido** (`joinAsGuest`, limites
+    linkado no login; 20 tentativas por IP a cada 10 min; com mais de 300 erros no total, cai para 3 por IP, sem bloquear quem tem o PIN certo). Convidado entra só com **apelido** (`joinAsGuest`, limites
     por convite e por IP) e recebe uma credencial (`convidados`, segredo só em SHA-256) guardada no navegador
     (`smarthub.live.guest.<convite>`), mandada no 1º argumento: `guest:<convite>:<id>:<segredo>` (`liveCaller` /
     `participantOf` no servidor). Desligar apaga PIN e convidados e troca o `liveId` (o documento antigo vira só `{ gone: true }`, com `replacePublic`). Apps registram como achar a

@@ -160,6 +160,21 @@ describe('quiz', () => {
     await assert.rejects(() => env.gs.resolveLivePin('123456'), /Muitas tentativas/);
   });
 
+  test('PIN: muitos erros no total apertam o limite por IP, sem bloquear quem tem o PIN', async () => {
+    const { env, tokens, quiz } = await setup();
+    const game = await env.gs.startQuizGame(tokens[HOST], quiz.id);
+    const share = await env.gs.setLiveShare(tokens[HOST], 'quiz', game.id, true);
+    const wrong = share.pin === '999999' ? '999998' : '999999';
+    for (let i = 0; i < 300; i++) {
+      env.state.ip = `10.0.${i >> 8}.${i & 255}`;
+      await assert.rejects(() => env.gs.resolveLivePin(wrong), /PIN não encontrado/);
+    }
+    env.state.ip = '10.9.9.9';
+    assert.equal((await env.gs.resolveLivePin(share.pin)).invite, share.token, 'PIN certo passa');
+    for (let i = 0; i < 2; i++) await assert.rejects(() => env.gs.resolveLivePin(wrong), /PIN não encontrado/);
+    await assert.rejects(() => env.gs.resolveLivePin(share.pin), /Muitas tentativas/, 'só 3 por IP');
+  });
+
   test('editar, ver respostas e excluir; encerrar o tempo; acesso', async () => {
     const { env, tokens, org, quiz } = await setup();
     const summary = (await env.gs.listQuizzes(tokens[BIA], org.id)).quizzes[0];

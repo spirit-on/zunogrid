@@ -50,7 +50,7 @@ export function createEnv(config = {}) {
     const [token, authTime] = typeof args[0] === 'string' && args[0].startsWith('tok:') ? args[0].slice(4).split('|') : [null];
     let result;
     try {
-      result = await runCall(mem.platform, token, () => fn(...args), authTime ? Number(authTime) : undefined);
+      result = await runCall(mem.platform, token, () => fn(...args), authTime ? Number(authTime) : undefined, state.ip);
     } catch (error) {
       // O front recebe só a mensagem (como Error), igual à Cloud Function.
       throw error?.name === 'PublicError' ? new Error(error.message) : error;
@@ -64,6 +64,8 @@ export function createEnv(config = {}) {
   const records = (collection) => [...(mem.collections.get(collection)?.values() ?? [])].map((d) => ({ ...d }));
 
   const state = {
+    /** IP de quem chama (X-Forwarded-For), para os limites por IP. */
+    ip: undefined,
     get clockOffset() {
       return clock.offset;
     },

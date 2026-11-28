@@ -43,8 +43,13 @@ function handler(kind: LiveKind): LiveKindHandler {
 
 const newInvite = () => (uuid() + uuid()).replace(/-/g, ''); // 64 hex
 const PIN_TRIES_PER_IP = 20;
-/** Erros de PIN de todo mundo em 10 min: acima disso, só pelo link (adivinhar entre 900 mil fica inviável). */
+/**
+ * Erros de PIN de todo mundo em 10 min. Acima disso (muitos IPs chutando), cada IP passa a ter só
+ * `PIN_TRIES_UNDER_ATTACK` tentativas: quem tem o PIN certo continua entrando, e chutar fica bem mais lento. Não
+ * bloqueia todo mundo (senão qualquer um derrubaria a entrada por PIN de propósito).
+ */
 const PIN_FAILURES_GLOBAL = 300;
+const PIN_TRIES_UNDER_ATTACK = 3;
 const JOINS_PER_INVITE_HOUR = 300;
 const JOINS_PER_IP_HOUR = 40;
 
@@ -138,8 +143,8 @@ export async function getLiveInvite(invite: string): Promise<LiveInvite> {
 export async function resolveLivePin(pin: string): Promise<{ invite: string }> {
   const busy = 'Muitas tentativas. Espere alguns minutos e tente de novo.';
   const tries = await withScriptLock(async () => await cacheIncrement(`pin-ip:${callerIp()}`, 600), 'convites');
-  if (tries > PIN_TRIES_PER_IP) throw new PublicError(busy);
-  if (Number(await cacheGet('pin-falhas')) >= PIN_FAILURES_GLOBAL) throw new PublicError(busy);
+  const underAttack = Number(await cacheGet('pin-falhas')) >= PIN_FAILURES_GLOBAL;
+  if (tries > (underAttack ? PIN_TRIES_UNDER_ATTACK : PIN_TRIES_PER_IP)) throw new PublicError(busy);
   const row = /^\d{6}$/.test(pin) ? await pinsTable().byDocId(pin) : null;
   const found = row && Date.parse(row.data.expira_em) > Date.now() ? await findByInvite(row.data.convite) : null;
   if (!row || !found) {
