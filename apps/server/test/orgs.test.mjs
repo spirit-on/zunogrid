@@ -487,3 +487,33 @@ describe('membros pela org', () => {
     assert.ok(env.records('usuarios').some((u) => u.email === MEMBER));
   });
 });
+
+describe('membros pela org: abusos', () => {
+  test('adicionar e remover em loop não manda e-mail sem limite para a mesma pessoa', async () => {
+    const { env, tokens, org } = await acme();
+    const before = env.state.outbox.length;
+    for (let i = 0; i < 4; i++) {
+      await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: OUTSIDER, role: 'EDITOR', apps: {} });
+      await env.gs.removeOrgMember(tokens[ORG_ADMIN], org.id, OUTSIDER);
+    }
+    assert.equal(env.state.outbox.length - before, 1, 'segundo aviso em menos de 30 s não sai');
+  });
+
+  test('dois admins se rebaixando ao mesmo tempo não deixam a org sem admin', async () => {
+    const { env, tokens, org } = await acme();
+    await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: MEMBER, role: 'ADMIN', apps: {} });
+    const results = await Promise.allSettled([
+      env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: ORG_ADMIN, role: 'EDITOR', apps: {} }),
+      env.gs.setOrgMember(tokens[MEMBER], org.id, { email: MEMBER, role: 'EDITOR', apps: {} }),
+    ]);
+    assert.equal(results.filter((r) => r.status === 'rejected').length, 1);
+    assert.equal(env.records('membros_organizacao').filter((m) => m.papel === 'ADMIN').length, 1);
+  });
+
+  test('e-mail de OWNER_EMAILS adicionado pela org continua virando OWNER', async () => {
+    const { env, tokens, org } = await acme();
+    env.mem.platform.config = (key) => (key === 'OWNER_EMAILS' ? 'chefe@exemplo.com' : key === 'APP_URL' ? 'https://zunogrid.test' : null);
+    await env.gs.setOrgMember(tokens[ORG_ADMIN], org.id, { email: 'chefe@exemplo.com', role: 'VIEWER', apps: {} });
+    assert.equal(env.records('usuarios').find((u) => u.email === 'chefe@exemplo.com').papel, 'OWNER');
+  });
+});

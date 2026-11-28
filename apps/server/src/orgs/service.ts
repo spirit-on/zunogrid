@@ -40,6 +40,7 @@ import { cacheGet, cacheIncrement, cachePut } from '../lib/cache';
 import { sha256Hex } from '../lib/crypto';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
+import { ensureBootstrapOwner } from '../auth/session';
 import { sendOrgInviteEmail } from '../mail';
 import { withScriptLock } from '../lib/lock';
 import {
@@ -175,14 +176,24 @@ export async function listOrgMembers(session: AuthSession, orgId: string): Promi
 /** Cadastros novos (gente que ainda não estava no Zunogrid) por org por dia. */
 const NEW_USERS_PER_DAY = 20;
 const NEW_USERS_WINDOW_S = 86_400;
-/** Reenvio de convite: mesmos limites do "Esqueci a senha". */
-const REINVITE_COOLDOWN_S = 30;
-const REINVITE_PER_HOUR = 5;
+/** Avisos de convite por destinatário: mesmos limites do "Esqueci a senha". */
+const INVITE_COOLDOWN_S = 30;
+const INVITES_PER_HOUR = 5;
 
 const memberName = (user: UserRow | null, email: string) => user?.data.nome || email.split('@')[0]!;
 
-/** Avisa por e-mail (falha só vai para o log: o vínculo já está gravado). */
+/**
+ * Avisa por e-mail quem entrou na org (com o primeiro acesso, se ainda não tem senha). Por destinatário: 30 s entre
+ * avisos e 5 por hora (acima disso não manda, em silêncio). Falha no envio só vai para o log: o vínculo fica.
+ */
 async function notifyMember(session: AuthSession, org: OrgRow, user: UserRow): Promise<void> {
+  const id = sha256Hex(user.data.email.toLowerCase());
+  const cooldown = `convite-org:${id}`;
+  const hourly = `convite-org-hora:${id}`;
+  if (await cacheGet(cooldown)) return;
+  if (Number((await cacheGet(hourly)) ?? '0') >= INVITES_PER_HOUR) return;
+  await cachePut(cooldown, '1', INVITE_COOLDOWN_S);
+  await cacheIncrement(hourly, 3600);
   try {
     await sendOrgInviteEmail({
       to: user.data.email,
@@ -196,11 +207,38 @@ async function notifyMember(session: AuthSession, org: OrgRow, user: UserRow): P
   }
 }
 
-/** Recusa tirar o último admin da org (quem é OWNER/ADMIN global pode: continua enxergando tudo). */
+/** Recusa tirar o último admin da org (quem é OWNER/ADMIN global pode: continua enxergando tudo). Chame sob membersLock. */
 async function keepOneAdmin(session: AuthSession, orgId: string, member: MemberRow | null, nextRole: OrgRole | null): Promise<void> {
   if (isGlobalManager(session.user.role) || !member || orgRoleOf(member) !== 'ADMIN' || nextRole === 'ADMIN') return;
   const admins = (await listOrgMemberRows(orgId)).filter((m) => orgRoleOf(m) === 'ADMIN');
   if (admins.length <= 1) throw new PublicError('Não dá para tirar o último administrador da organização. Promova outra pessoa antes.');
+}
+
+/** Trava dos vínculos da org: a conta de admins e a gravação andam juntas. */
+const membersLock = (orgId: string) => `membros.${orgId}`;
+
+/** Cadastro no Zunogrid para quem ainda não tem (até 20 por org por dia). Dado de fora da org: trava própria. */
+async function createUserFor(session: AuthSession, orgId: string, input: OrgMemberInput): Promise<UserRow> {
+  return withScriptLock(async () => {
+    await ensureBootstrapOwner(input.email); // e-mail de OWNER_EMAILS nasce OWNER, mesmo cadastrado pela org
+    const again = await findUserByEmail(input.email);
+    if (again) return again;
+    const key = `novos-usuarios:${orgId}`;
+    if (Number((await cacheGet(key)) ?? '0') >= NEW_USERS_PER_DAY) {
+      throw new PublicError(`Esta organização já cadastrou ${NEW_USERS_PER_DAY} pessoas novas hoje. Tente amanhã ou fale com o administrador do Zunogrid.`);
+    }
+    await cacheIncrement(key, NEW_USERS_WINDOW_S);
+    const at = now();
+    return insertUser({
+      email: input.email,
+      nome: input.name || input.email.split('@')[0]!,
+      papel: '',
+      ativo: 'SIM',
+      criado_em: at,
+      criado_por: session.user.email,
+      atualizado_em: at,
+    });
+  }, 'usuarios');
 }
 
 /**
@@ -211,39 +249,17 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
   const { org } = await requireOrgManager(session, orgId);
   const papel = roleToDb(input.role);
   const apps = exceptionsToDb(input.apps);
-  const existing = await findMember(orgId, input.email);
-  await keepOneAdmin(session, orgId, existing, input.role);
-
-  let user = await findUserByEmail(input.email);
-  if (user && !isUserActive(user)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
-  if (!user) {
-    // Dado de fora da org (o cadastro é do Zunogrid todo): trava própria.
-    user = await withScriptLock(async () => {
-      const again = await findUserByEmail(input.email);
-      if (again) return again;
-      const key = `novos-usuarios:${orgId}`;
-      if (Number((await cacheGet(key)) ?? '0') >= NEW_USERS_PER_DAY) {
-        throw new PublicError(`Esta organização já cadastrou ${NEW_USERS_PER_DAY} pessoas novas hoje. Tente amanhã ou fale com o administrador do Zunogrid.`);
-      }
-      await cacheIncrement(key, NEW_USERS_WINDOW_S);
-      const at = now();
-      return insertUser({
-        email: input.email,
-        nome: input.name || input.email.split('@')[0]!,
-        papel: '',
-        ativo: 'SIM',
-        criado_em: at,
-        criado_por: session.user.email,
-        atualizado_em: at,
-      });
-    }, 'usuarios');
-  }
-
-  if (existing) await updateMemberRow(existing, { papel, apps });
-  else {
-    await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
-    await notifyMember(session, org, user);
-  }
+  const known = await findUserByEmail(input.email);
+  if (known && !isUserActive(known)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
+  const { user, added } = await withScriptLock(async () => {
+    const existing = await findMember(orgId, input.email);
+    await keepOneAdmin(session, orgId, existing, input.role);
+    const row = known ?? (await createUserFor(session, orgId, input));
+    if (existing) await updateMemberRow(existing, { papel, apps });
+    else await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
+    return { user: row, added: !existing };
+  }, membersLock(orgId));
+  if (added) await notifyMember(session, org, user);
   return {
     email: input.email,
     name: memberName(user, input.email),
@@ -256,25 +272,20 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
 
 export async function removeOrgMember(session: AuthSession, orgId: string, email: string): Promise<void> {
   await requireOrgManager(session, orgId);
-  const member = await findMember(orgId, email);
-  await keepOneAdmin(session, orgId, member, null);
-  if (member) await deleteMemberRows([member]);
+  await withScriptLock(async () => {
+    const member = await findMember(orgId, email);
+    await keepOneAdmin(session, orgId, member, null);
+    if (member) await deleteMemberRows([member]);
+  }, membersLock(orgId));
 }
 
-/** Reenvia o convite de primeiro acesso (30 s entre envios, 5 por hora; acima disso, ignora em silêncio). */
+/** Reenvia o convite de primeiro acesso (mesmos limites do aviso: acima deles, ignora em silêncio). */
 export async function reinviteOrgMember(session: AuthSession, orgId: string, email: string): Promise<void> {
   const { org } = await requireOrgManager(session, orgId);
   const [member, user] = await Promise.all([findMember(orgId, email), findUserByEmail(email)]);
   if (!member || !user) throw new PublicError('Esta pessoa não é membro da organização.');
   if (user.data.senha_definida === 'SIM') throw new PublicError('Esta pessoa já definiu a senha.');
   if (!isUserActive(user)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
-  const id = sha256Hex(email.toLowerCase());
-  const cooldown = `convite-org:${id}`;
-  const hourly = `convite-org-hora:${id}`;
-  if (await cacheGet(cooldown)) return;
-  if (Number((await cacheGet(hourly)) ?? '0') >= REINVITE_PER_HOUR) return;
-  await cachePut(cooldown, '1', REINVITE_COOLDOWN_S);
-  await cacheIncrement(hourly, 3600);
   await notifyMember(session, org, user);
 }
 
