@@ -103,32 +103,41 @@ interface SentMessage {
   attachments: ChatAttachment[];
 }
 
-function titleFor(row: ChatConversationRow, authorName: string, names: Map<string, string>, others: number): { title: string; body: (preview: string) => string } {
+function titleFor(row: ChatConversationRow, authorName: string, others: number): { title: string; body: (preview: string) => string } {
   if (row.data.tipo === 'CANAL') return { title: `#${row.data.nome}`, body: (p) => `${authorName}: ${p}` };
   if (others > 1) return { title: `${authorName} (grupo)`, body: (p) => p };
-  void names;
   return { title: authorName, body: (p) => p };
 }
 
-/** Avisa os membros da conversa sobre uma mensagem nova (push ou aviso para o e-mail). */
+/**
+ * Avisa os membros da conversa sobre uma mensagem nova (push ou aviso para o e-mail). Tudo em paralelo (as pessoas e,
+ * de cada uma, os aparelhos): quem envia espera esta função, e em fila cada push (100–500 ms nos serviços do Google e
+ * da Apple) somava segundos ao envio.
+ */
 export async function notifyMessage(ctx: ConversationContext, row: ChatConversationRow, sent: SentMessage): Promise<void> {
   const orgId = row.data.org_id;
   const members = chatMembersOf(row).filter((e) => e !== sent.author);
   if (!members.length) return;
-  const names = await userNames();
-  const authorName = names.get(sent.author) || sent.author.split('@')[0]!;
+  const author = await findUserByEmail(sent.author);
+  const authorName = author?.data.nome || sent.author.split('@')[0]!;
   const preview = chatPreview(sent.text, sent.attachments) || 'Nova mensagem';
-  const { title, body } = titleFor(row, authorName, names, members.length);
+  const { title, body } = titleFor(row, authorName, members.length);
   const url = `${appUrl()}/#/o/${ctx.who.org.data.chave}/conversas/${row.data.id}`;
-  let keys: VapidKeys | null = null;
-  for (const email of members) {
-    const [member, status] = await Promise.all([chatMembers.byId(memberId(row.data.id, email)), chatStatus.byId(statusId(orgId, email))]);
-    if (!member || !(await stillInOrg(orgId, email))) continue;
+  const payload = JSON.stringify({ title, body: body(preview), tag: row.data.id, url });
+  let keys: Promise<VapidKeys> | null = null;
+
+  async function notifyOne(email: string): Promise<void> {
+    const [member, status, inOrg, subs] = await Promise.all([
+      chatMembers.byId(memberId(row.data.id, email)),
+      chatStatus.byId(statusId(orgId, email)),
+      stillInOrg(orgId, email),
+      chatPushTable().where('email', email),
+    ]);
+    if (!member || !inOrg) return;
     const mode = notifyOf(row, member);
-    if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) continue;
-    if (status?.data.nao_perturbe === 'SIM') continue;
-    if (Date.now() - (Date.parse(member.data.vendo_em || '') || 0) < VIEWING_MS) continue;
-    const subs = await chatPushTable().where('email', email);
+    if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) return;
+    if (status?.data.nao_perturbe === 'SIM') return;
+    if (Date.now() - (Date.parse(member.data.vendo_em || '') || 0) < VIEWING_MS) return;
     if (!subs.length) {
       await chatNotices.create({
         id: `${row.data.id}_${chatPersonKey(email)}`,
@@ -137,21 +146,27 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
         conversa_id: row.data.id,
         vence_em: new Date(Date.now() + EMAIL_AFTER_MS).toISOString(),
       });
-      continue;
+      return;
     }
-    keys ??= await vapidKeys();
-    const payload = JSON.stringify({ title, body: body(preview), tag: row.data.id, url });
-    for (const sub of subs) {
-      if (!isPushEndpoint(sub.data.endpoint)) continue;
-      try {
-        const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, payload, keys, appUrl());
-        if (result === 'gone') await chatPushTable().deleteRows([sub]);
-      } catch (error) {
-        // Push é melhor esforço: não desfaz a mensagem.
-        console.warn('[chat] push falhou', error);
-      }
-    }
+    keys ??= vapidKeys();
+    const vapid = await keys;
+    await Promise.all(
+      subs
+        .filter((sub) => isPushEndpoint(sub.data.endpoint))
+        .map(async (sub) => {
+          try {
+            const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, payload, vapid, appUrl());
+            if (result === 'gone') await chatPushTable().deleteRows([sub]);
+          } catch (error) {
+            // Push é melhor esforço: não desfaz a mensagem.
+            console.warn('[chat] push falhou', error);
+          }
+        }),
+    );
   }
+
+  const results = await Promise.allSettled(members.map(notifyOne));
+  for (const r of results) if (r.status === 'rejected') console.warn('[chat] aviso falhou', r.reason);
 }
 
 /**

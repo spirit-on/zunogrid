@@ -10,6 +10,20 @@ import { api, errorMessage, watchChat } from '../../api';
 
 const BACKUP_MS = 20_000;
 
+/**
+ * Mensagem minha a caminho do servidor: aparece na hora ("enviando") e sai da lista quando a resposta (ou a busca ao
+ * vivo) traz a mensagem de verdade. As da fila vão uma por vez, na ordem; a que falha fica para tentar de novo.
+ */
+export interface OutgoingMessage {
+  key: string;
+  input: ChatSendInput;
+  at: string;
+  status: 'sending' | 'failed';
+  error: string | null;
+  /** `seq` conhecido ao enfileirar: a mensagem de verdade vem depois dele. */
+  afterSeq: number;
+}
+
 export interface RoomState {
   status: 'loading' | 'ready' | 'error';
   error: string | null;
@@ -21,7 +35,11 @@ export interface RoomState {
   loadOlder(): Promise<void>;
   /** `seq` lido quando a conversa abriu (para a linha "novas"). */
   readAtOpen: number;
+  /** Enfileira e volta na hora (o resultado aparece em `outbox`). */
   send(input: ChatSendInput): Promise<void>;
+  outbox: OutgoingMessage[];
+  retry(key: string): void;
+  discard(key: string): void;
   edit(seq: number, text: string): Promise<void>;
   remove(seq: number): Promise<void>;
   react(seq: number, emoji: string): Promise<void>;
@@ -29,7 +47,9 @@ export interface RoomState {
   setConversation(c: ChatConversation): void;
 }
 
-export function useRoom(token: string, conversationId: string, onConversation: (c: ChatConversation) => void): RoomState {
+export function useRoom(token: string, conversationId: string, onConversation: (c: ChatConversation) => void, me: string): RoomState {
+  const meRef = useRef(me);
+  meRef.current = me;
   const [status, setStatus] = useState<RoomState['status']>('loading');
   const [error, setError] = useState<string | null>(null);
   const [conversation, setConversation] = useState<ChatConversation | null>(null);
@@ -41,6 +61,9 @@ export function useRoom(token: string, conversationId: string, onConversation: (
   const pulling = useRef(false);
   const again = useRef(false);
   const alive = useRef(true);
+  const [outbox, setOutbox] = useState<OutgoingMessage[]>([]);
+  const outboxRef = useRef<OutgoingMessage[]>([]);
+  const sendingRef = useRef(false);
   const onConversationRef = useRef(onConversation);
   onConversationRef.current = onConversation;
 
@@ -133,16 +156,72 @@ export function useRoom(token: string, conversationId: string, onConversation: (
 
   const act = useCallback(async (call: (since: number) => Promise<ChatSync>) => apply(await call(seqRef.current)), [apply]);
 
+  const setBox = useCallback((change: (list: OutgoingMessage[]) => OutgoingMessage[]) => {
+    outboxRef.current = change(outboxRef.current);
+    setOutbox(outboxRef.current);
+  }, []);
+
+  /** Manda a fila, uma por vez (a ordem da conversa é a do envio). */
+  const flush = useCallback(async () => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      for (;;) {
+        const next = outboxRef.current.find((o) => o.status === 'sending');
+        if (!next || !alive.current) return;
+        try {
+          const sync = await api.sendChatMessage(token, conversationId, next.input, seqRef.current);
+          apply(sync);
+          setBox((list) => list.filter((o) => o.key !== next.key));
+        } catch (err) {
+          setBox((list) => list.map((o) => (o.key === next.key ? { ...o, status: 'failed', error: errorMessage(err) } : o)));
+        }
+      }
+    } finally {
+      sendingRef.current = false;
+    }
+  }, [token, conversationId, apply, setBox]);
+
+  // Outra conversa: a fila é desta.
+  useEffect(() => {
+    outboxRef.current = [];
+    setOutbox([]);
+  }, [conversationId]);
+
+  const sorted = [...messages.values()].sort((a, b) => a.seq - b.seq);
+  // A busca ao vivo pode trazer a mensagem antes da resposta do envio: a pendente igual some (uma para uma).
+  const visibleOutbox = (() => {
+    const used = new Set<number>();
+    return outbox.filter((o) => {
+      const match = sorted.find(
+        (m) => !used.has(m.seq) && m.seq > o.afterSeq && m.author === meRef.current && m.text === o.input.text.trim() && m.attachments.length === o.input.attachments.length,
+      );
+      if (!match) return true;
+      used.add(match.seq);
+      return false;
+    });
+  })();
+
   return {
     status,
     error,
     conversation,
-    messages: [...messages.values()].sort((a, b) => a.seq - b.seq),
+    messages: sorted,
+    outbox: visibleOutbox,
+    retry: (key) => {
+      setBox((list) => list.map((o) => (o.key === key ? { ...o, status: 'sending', error: null } : o)));
+      void flush();
+    },
+    discard: (key) => setBox((list) => list.filter((o) => o.key !== key)),
     oldestPage,
     loadingOlder,
     loadOlder,
     readAtOpen,
-    send: (input) => act((since) => api.sendChatMessage(token, conversationId, input, since)),
+    send: async (input) => {
+      const item: OutgoingMessage = { key: crypto.randomUUID(), input, at: new Date().toISOString(), status: 'sending', error: null, afterSeq: seqRef.current };
+      setBox((list) => [...list, item]);
+      void flush();
+    },
     edit: (seq, text) => act((since) => api.editChatMessage(token, conversationId, seq, text, since)),
     remove: (seq) => act((since) => api.deleteChatMessage(token, conversationId, seq, since)),
     react: (seq, emoji) => act((since) => api.reactChatMessage(token, conversationId, seq, emoji, since)),

@@ -252,7 +252,9 @@ O `viewport` é definido em `apps/web/index.html`.
   a última mensagem — a lista e as não lidas saem daí, sem chamar a Function; `total − lida_total`), `live/chatu.<org>.<chave
   do e-mail>` (`dono`; muda quando entro/saio de conversas) e `live/chatp.<org>` (presença: online/ausente pela
   aba visível, regravada só ao mudar ou a cada 4 min; mais velha que 5 min = offline; não perturbe e frase vêm de
-  `chat_status`). Só a conversa aberta chama `pullChat` (e uma busca de reserva a cada 20 s). Quem participa sem
+  `chat_status`). Só a conversa aberta chama `pullChat` (e uma busca de reserva a cada 20 s). **Envio na hora**: a mensagem entra na tela como "enviando"
+  (`useRoom.outbox`, uma por vez e na ordem; falhou = "Tentar de novo"/"Descartar") e o servidor monta a resposta enquanto
+  os avisos saem, todos em paralelo (`notifyMessage`; em fila, cada push somava 100–500 ms ao envio). Quem participa sem
   vínculo na org (OWNER/ADMIN global) entra em `people` pelo cadastro.
   **Mídias** até 100 MB, **direto no Storage por link assinado**: `startChatUpload` dá um PUT de 15 min preso ao tipo
   (`anexos/<org>/conversas/<conversa>/…`), o envio fica 1 h em `chat_envios`; `sendChatMessage` confere o arquivo

@@ -1,5 +1,5 @@
 import { ActionIcon, CopyButton, Group, Menu, Text, Textarea, Button, Tooltip } from '@mantine/core';
-import { IconArrowBackUp, IconCopy, IconDots, IconPencil, IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
+import { IconAlertCircle, IconArrowBackUp, IconClock, IconCopy, IconDots, IconPaperclip, IconPencil, IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
 import { memo, useState } from 'react';
 import type { ChatMessage } from '@smarthub/shared';
 import { PersonAvatar, QUICK_REACTIONS } from './bits';
@@ -29,9 +29,11 @@ interface Props {
   replied: ChatMessage | null;
   actions: MessageActions;
   nameOf(email: string): string;
+  /** Minha mensagem ainda a caminho do servidor (sem ações; arquivos só contados). */
+  outgoing?: { status: 'sending' | 'failed'; error: string | null; files: number; retry(): void; discard(): void };
 }
 
-function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, people, replied, actions, nameOf }: Props) {
+function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, people, replied, actions, nameOf, outgoing }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(m.text);
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,11 @@ function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, pe
   };
 
   return (
-    <div className={`${classes.message} ${menu ? classes.messageActive : ''}`} id={`msg-${m.seq}`} style={{ paddingTop: head ? 8 : 2 }}>
+    <div
+      className={`${classes.message} ${menu ? classes.messageActive : ''}`}
+      id={outgoing ? undefined : `msg-${m.seq}`}
+      style={{ paddingTop: head ? 8 : 2, opacity: outgoing?.status === 'sending' ? 0.65 : undefined }}
+    >
       <div className={classes.messageGutter}>
         {head ? (
           <PersonAvatar email={m.author} name={m.authorName} person={people.get(m.author)} size={36} dot={false} />
@@ -125,6 +131,29 @@ function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, pe
             </div>
           )
         )}
+        {outgoing && outgoing.files > 0 && (
+          <Text size="sm" c="dimmed">
+            <IconPaperclip size={14} style={{ verticalAlign: -2 }} /> {outgoing.files === 1 ? '1 arquivo' : `${outgoing.files} arquivos`}
+          </Text>
+        )}
+        {outgoing?.status === 'sending' && (
+          <Text size="xs" c="dimmed" mt={2}>
+            <IconClock size={12} style={{ verticalAlign: -2 }} /> Enviando…
+          </Text>
+        )}
+        {outgoing?.status === 'failed' && (
+          <Group gap={6} mt={4} wrap="wrap">
+            <Text size="xs" c="red">
+              <IconAlertCircle size={12} style={{ verticalAlign: -2 }} /> Não enviada{outgoing.error ? `: ${outgoing.error}` : ''}
+            </Text>
+            <Button size="compact-sm" variant="light" onClick={outgoing.retry}>
+              Tentar de novo
+            </Button>
+            <Button size="compact-sm" variant="subtle" color="gray" onClick={outgoing.discard}>
+              Descartar
+            </Button>
+          </Group>
+        )}
         {!m.deleted && m.attachments.length > 0 && (
           <div className={classes.mediaGrid}>
             {m.attachments.map((a, i) => (
@@ -144,7 +173,7 @@ function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, pe
           </div>
         )}
       </div>
-      {!m.deleted && !editing && (
+      {!m.deleted && !editing && !outgoing && (
         <div className={classes.messageActions}>
           <Menu position="bottom-end" shadow="md" opened={menu} onChange={setMenu} withinPortal>
             <Menu.Target>

@@ -44,7 +44,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
   const { token } = useSession();
   const navigate = useNavigate();
   const { can } = useAppRole('conversas');
-  const room = useRoom(token, conversationId, chat.upsert);
+  const room = useRoom(token, conversationId, chat.upsert, chat.inbox?.me ?? '');
   const wide = useMediaQuery('(min-width: 75em)');
   const [membersOpen, setMembersOpen] = useState<boolean | null>(null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
@@ -321,6 +321,39 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
                     nameOf={chat.nameOf}
                   />
                 </Fragment>
+              );
+            })}
+            {room.outbox.map((o, i) => {
+              const prev = i === 0 ? messages[messages.length - 1] : null;
+              const m: ChatMessage = {
+                seq: -(i + 1),
+                author: me,
+                authorName: chat.nameOf(me),
+                text: o.input.text.trim(),
+                replyTo: o.input.replyTo,
+                attachments: [],
+                reactions: {},
+                mentions: o.input.mentions,
+                editedAt: '',
+                deleted: false,
+                createdAt: o.at,
+              };
+              const head = i === 0 && (!prev || prev.author !== me || prev.deleted || Date.parse(o.at) - Date.parse(prev.createdAt) > GROUP_MS || !!o.input.replyTo);
+              return (
+                <MessageItem
+                  key={o.key}
+                  m={m}
+                  conversationId={c.id}
+                  head={head}
+                  me={me}
+                  canDeleteAny={false}
+                  pinned={false}
+                  people={chat.people}
+                  replied={o.input.replyTo ? (bySeq.get(o.input.replyTo) ?? null) : null}
+                  actions={actions}
+                  nameOf={chat.nameOf}
+                  outgoing={{ status: o.status, error: o.error, files: o.input.attachments.length, retry: () => room.retry(o.key), discard: () => room.discard(o.key) }}
+                />
               );
             })}
           </div>

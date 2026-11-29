@@ -115,7 +115,9 @@ async function appendEvent(
 ): Promise<{ seq: number; row: ChatConversationRow }> {
   const seq = num(row.data.seq) + 1;
   const total = num(row.data.total) + (isMessage ? 1 : 0);
-  await chatMessages.insert({
+  // A mensagem e o contador juntos (a trava da conversa garante a ordem); o canal ao vivo só depois dos dois, porque é
+  // ele que faz as outras telas buscarem.
+  const insert = chatMessages.insert({
     id: messageId(row.data.id, seq),
     org_id: row.data.org_id,
     conversa_id: row.data.id,
@@ -135,7 +137,7 @@ async function appendEvent(
     criado_em: now(),
     ...fields,
   });
-  await chatConversations.update(row, { seq: String(seq), total: String(total), ...conversationPatch });
+  await Promise.all([insert, chatConversations.update(row, { seq: String(seq), total: String(total), ...conversationPatch })]);
   const fresh = (await chatConversations.byId(row.data.id))!;
   await writeLive(fresh);
   return { seq, row: fresh };
@@ -165,10 +167,14 @@ export async function sendChatMessage(session: AuthSession, conversationId: stri
     // As minhas contam como lidas.
     const member = await chatMembers.byId(memberId(conversationId, email));
     if (member) await chatMembers.update(member, { lida_seq: String(seq), lida_total: fresh.data.total });
-    return { row: (await chatConversations.byId(conversationId))!, seq, mentions, text, attachments };
+    return { row: fresh, seq, mentions, text, attachments };
   }, conversationLock(conversationId));
-  await notifyMessage(ctx, sent.row, { seq: sent.seq, author: email, text: sent.text, mentions: sent.mentions, attachments: sent.attachments });
-  return syncSince(ctx, since);
+  // A resposta (o que mudou desde `since`) é montada enquanto os avisos saem.
+  const [sync] = await Promise.all([
+    syncSince(ctx, since),
+    notifyMessage(ctx, sent.row, { seq: sent.seq, author: email, text: sent.text, mentions: sent.mentions, attachments: sent.attachments }),
+  ]);
+  return sync;
 }
 
 /** Muda uma mensagem (sob a trava) e grava o evento ATUALIZA com o estado novo. */

@@ -64,7 +64,13 @@ export const api = onCall(
       // próprio cliente e podem ser inventados).
       const forwarded = request.rawRequest?.headers['x-forwarded-for'];
       const ip = (typeof forwarded === 'string' ? forwarded.split(',').pop()!.trim() : '') || request.rawRequest?.ip || undefined;
-      return await runCall(getPlatform(), email, () => fn(...args), authTime, ip);
+      const started = Date.now();
+      try {
+        return await runCall(getPlatform(), email, () => fn(...args), authTime, ip);
+      } finally {
+        const ms = Date.now() - started;
+        if (ms > 1000) console.warn(`[api:${name}] lenta: ${ms} ms`); // para achar onde a tela espera
+      }
     } catch (error) {
       if (error instanceof PublicError) throw new HttpsError('failed-precondition', error.message);
       console.error(`[api:${name}]`, error);
