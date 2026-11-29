@@ -174,6 +174,8 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
   /** LiveKit de mentira: salas (nome → identidades dentro), tokens emitidos e quem foi removido. */
   const meetState = {
     configured: true,
+    /** Nome de quem está numa sala (os testes põem; sem nome, a identidade). */
+    names: new Map<string, string>(),
     rooms: new Map<string, { max: number; people: Set<string>; startedAt: number }>(),
     tokens: [] as MeetGrant[],
     removed: [] as { room: string; identity: string }[],
@@ -195,6 +197,9 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
         if (room) out[name] = room.people.size;
       }
       return out;
+    },
+    async listParticipants(room) {
+      return [...(meetState.rooms.get(room)?.people ?? [])].map((identity) => ({ identity, name: meetState.names.get(identity) ?? identity }));
     },
     async removeParticipant(room, identity) {
       meetState.removed.push({ room, identity });

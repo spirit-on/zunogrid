@@ -90,6 +90,8 @@ export interface ChatConversation {
   canManage: boolean;
   /** Canal ao vivo (`live/<liveKey>`). */
   liveKey: string;
+  /** Canal de voz: a sala de voz fica sempre aberta e é a ação principal (o texto continua). */
+  voice: boolean;
 }
 
 export interface ChatPerson {
@@ -134,7 +136,31 @@ export interface ChatMessage {
 export interface ChatCallStatus {
   available: boolean;
   people: number;
+  /** Nomes de quem está na chamada (como aparecem no LiveKit). */
+  names: string[];
 }
+
+/**
+ * Chamada tocando para mim (campo `toque` do meu canal `live/chatu.<org>.<chave>`): numa conversa direta, quem liga
+ * com a sala vazia faz tocar para os outros. Vale `CHAT_RING_SECONDS` a partir de `at` (horário do servidor).
+ */
+export interface ChatRing {
+  id: string;
+  conversationId: string;
+  from: string;
+  fromName: string;
+  video: boolean;
+  at: string;
+}
+
+/** Recusa que chega a quem ligou (campo `recusa` do canal dele). */
+export interface ChatRingDecline {
+  conversationId: string;
+  byName: string;
+  at: string;
+}
+
+export const CHAT_RING_SECONDS = 40;
 
 /** Sala no LiveKit da chamada de uma conversa (as das Reuniões são `zg_<id>`). */
 export const chatCallRoomName = (conversationId: string) => `zg_chat_${conversationId}`;
@@ -177,6 +203,8 @@ export interface ChatChannelInput {
   private: boolean;
   /** Convidados (além de quem cria). */
   members: string[];
+  /** Canal de voz. */
+  voice?: boolean;
 }
 
 export interface ChatUploadRequest {

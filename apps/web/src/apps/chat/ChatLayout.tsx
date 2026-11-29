@@ -1,5 +1,6 @@
 import { Alert, AppShell, Button, Center, Loader } from '@mantine/core';
 import { Outlet, useParams } from 'react-router';
+import { IncomingCall } from './IncomingCall';
 import { AppHeader } from '../../components/AppHeader';
 import { HeaderTitle } from '../../components/HeaderTitle';
 import { useSession } from '../../auth/useAuth';
@@ -25,7 +26,7 @@ export function ChatLayout() {
 function ChatArea() {
   const { org } = useOrg();
   const { token } = useSession();
-  const chat = useChatState(token, org.id);
+  const chat = useChatState(token, org.id, org.apps.includes('reunioes'));
   const { conversationId } = useParams();
   return (
     <ChatContext.Provider value={chat}>
@@ -57,6 +58,7 @@ function ChatArea() {
           )}
         </AppShell.Main>
       </AppShell>
+      {chat.status === 'ready' && <IncomingCall />}
     </ChatContext.Provider>
   );
 }

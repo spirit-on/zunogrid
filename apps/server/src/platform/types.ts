@@ -131,6 +131,8 @@ export interface MeetServer {
   ensureRoom(room: string, maxParticipants: number): Promise<{ startedAt: number | null }>;
   /** Pessoas agora em cada sala (as que não existem ficam de fora). */
   countParticipants(rooms: string[]): Promise<Record<string, number>>;
+  /** Quem está na sala agora (nome como entrou; sala que não existe: vazia). */
+  listParticipants(room: string): Promise<{ identity: string; name: string }[]>;
   /** Tira alguém da sala (já fora: nada acontece). */
   removeParticipant(room: string, identity: string): Promise<void>;
 }

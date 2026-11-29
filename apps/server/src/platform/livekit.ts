@@ -41,7 +41,7 @@ export function liveKitServer(config: () => LiveKitConfig): MeetServer {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
-    if (response.status === 404 && method === 'RemoveParticipant') return {};
+    if (response.status === 404 && (method === 'RemoveParticipant' || method === 'ListParticipants')) return {};
     if (!response.ok) throw new Error(`LiveKit ${method}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
     return (await response.json()) as Record<string, unknown>;
   }
@@ -80,6 +80,10 @@ export function liveKitServer(config: () => LiveKitConfig): MeetServer {
         if (typeof r.name === 'string') out[r.name] = n;
       }
       return out;
+    },
+    async listParticipants(room) {
+      const result = await rpc('ListParticipants', { room }, room);
+      return ((result.participants as Record<string, unknown>[] | undefined) ?? []).map((p) => ({ identity: String(p.identity ?? ''), name: String(p.name ?? '') }));
     },
     async removeParticipant(room, identity) {
       await rpc('RemoveParticipant', { room, identity }, room);

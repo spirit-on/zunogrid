@@ -10,6 +10,8 @@ import {
   type ChatMessage,
   type ChatPresenceMark,
   type ChatSync,
+  type ChatRing,
+  type ChatRingDecline,
   type MeetingJoin,
   type ServerApi,
 } from '@smarthub/shared';
@@ -32,6 +34,7 @@ interface StoredMessage extends ChatMessage {
 interface StoredConversation {
   id: string;
   orgId: string;
+  voice?: boolean;
   kind: 'CHANNEL' | 'DIRECT';
   name: string;
   description: string;
@@ -56,6 +59,8 @@ interface State {
   presence: Record<string, Record<string, ChatPresenceMark>>;
   status: Record<string, { dnd: boolean; text: string }>;
   inbox: Record<string, number>;
+  /** Canal "minhas conversas" → toque e recusa (como os campos do servidor). */
+  rings?: Record<string, { toque: ChatRing | null; recusa: ChatRingDecline | null }>;
 }
 
 type Listener = (data: Record<string, unknown> | null) => void;
@@ -88,6 +93,8 @@ type ChatMock = Pick<
   | 'getChatMediaUrl'
   | 'getChatCall'
   | 'joinChatCall'
+  | 'listChatCalls'
+  | 'declineChatCall'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -110,7 +117,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
         : null;
     }
     if (key.startsWith('chatp.')) return { org: key.slice(6), pessoas: state.presence[key.slice(6)] ?? {} };
-    if (key.startsWith('chatu.')) return { versao: String(state.inbox[key] ?? 0) };
+    if (key.startsWith('chatu.')) return { versao: String(state.inbox[key] ?? 0), toque: state.rings?.[key]?.toque ?? null, recusa: state.rings?.[key]?.recusa ?? null };
     return null;
   }
 
@@ -165,6 +172,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
       archived: c.archived,
       canManage: c.kind === 'CHANNEL' && c.createdBy === me,
       liveKey: `chat.${c.id}`,
+      voice: c.kind === 'CHANNEL' && !!c.voice,
     };
   }
 
@@ -178,7 +186,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
     return { state, c, me };
   }
 
-  async function joinCall(token: string, id: string): Promise<MeetingJoin> {
+  async function joinCall(token: string, id: string, video: boolean): Promise<MeetingJoin> {
     const { state, c, me } = find(token, id);
     const { session, org } = ctx.requireOrg(token, c.orgId);
     if (!c.members.includes(me)) throw new Error('Entre no canal para participar.');
@@ -191,7 +199,17 @@ export function createChatMock(ctx: MockContext): ChatMock {
       const at = now();
       c.messages.push({ seq: c.seq, rev: c.seq, author: me, authorName: ctx.nameFromEmail(me), text: '', replyTo: null, attachments: [], attachmentUrls: [], reactions: {}, mentions: [], editedAt: '', deleted: false, createdAt: at, call: true });
       Object.assign(c, { lastAt: at, lastPreview: '📞 Chamada', lastAuthor: me });
-      save(state, [`chat.${c.id}`]);
+      const keys = [`chat.${c.id}`];
+      // Direta: toca para os outros (o mock não sabe se a sala está vazia; vale o mesmo intervalo do aviso).
+      if (c.kind === 'DIRECT') {
+        state.rings = state.rings ?? {};
+        for (const other of c.members.filter((e) => e !== me)) {
+          const key = inboxKey(c.orgId, other);
+          state.rings[key] = { toque: { id: crypto.randomUUID(), conversationId: c.id, from: me, fromName: ctx.nameFromEmail(me), video, at }, recusa: state.rings[key]?.recusa ?? null };
+          keys.push(key);
+        }
+      }
+      save(state, keys);
     }
     const identity = `m${me.replace(/[^a-z0-9]/g, '').slice(0, 20)}`;
     const nowS = Math.floor(Date.now() / 1000);
@@ -296,7 +314,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
       const state = load();
       if (state.conversations.some((c) => c.orgId === orgId && c.kind === 'CHANNEL' && c.name.toLowerCase() === name.toLowerCase())) throw new Error('Já existe um canal com esse nome.');
       const members = [...new Set([me, ...input.members.map((e) => e.toLowerCase())])];
-      const c = newConversation(orgId, me, { kind: 'CHANNEL', name, description: input.description.trim(), private: input.private, members });
+      const c = newConversation(orgId, me, { kind: 'CHANNEL', name, description: input.description.trim(), private: input.private, members, voice: !!input.voice });
       state.conversations.push(c);
       save(state, [...bumpInbox(state, orgId, input.private ? members : people(orgId, me)), `chat.${c.id}`]);
       return toConversation(c, me);
@@ -470,11 +488,26 @@ export function createChatMock(ctx: MockContext): ChatMock {
     },
     getChatCall(token, id) {
       const { c } = find(token, id);
-      return { available: ctx.requireOrg(token, c.orgId).org.apps.includes('reunioes'), people: 0 };
+      return { available: ctx.requireOrg(token, c.orgId).org.apps.includes('reunioes'), people: 0, names: [] };
     },
     // O mock assina o token no navegador (assíncrono); o wrapper do mock espera a Promise como nas outras.
-    joinChatCall(token, id) {
-      return joinCall(token, id) as unknown as MeetingJoin;
+    joinChatCall(token, id, video) {
+      return joinCall(token, id, video) as unknown as MeetingJoin;
+    },
+    // Sem LiveKit para perguntar quem está nas salas: nenhuma chamada aparece na lista.
+    listChatCalls: () => ({}),
+    declineChatCall(token, id) {
+      const { state, c, me } = find(token, id);
+      const mine = inboxKey(c.orgId, me);
+      const ring = state.rings?.[mine]?.toque;
+      state.rings = { ...state.rings, [mine]: { toque: null, recusa: state.rings?.[mine]?.recusa ?? null } };
+      const keys = [mine];
+      if (ring && ring.conversationId === id) {
+        const theirs = inboxKey(c.orgId, ring.from);
+        state.rings[theirs] = { toque: state.rings[theirs]?.toque ?? null, recusa: { conversationId: id, byName: ctx.nameFromEmail(me), at: now() } };
+        keys.push(theirs);
+      }
+      save(state, keys);
     },
     getChatMediaUrl(token, id, seq, index) {
       const { c } = find(token, id);

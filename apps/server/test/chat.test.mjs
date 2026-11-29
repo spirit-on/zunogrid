@@ -364,7 +364,7 @@ describe('conversas: chamadas', () => {
   test('sala própria no LiveKit, só quem está na conversa; avisa a conversa uma vez ao começar', async () => {
     const { env, org, t, channel } = await setup();
     const priv = await channel(ANA, { name: 'diretoria', private: true, members: [BIA] });
-    assert.deepEqual(await env.gs.getChatCall(t(ANA), priv.id), { available: true, people: 0 });
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), priv.id), { available: true, people: 0, names: [] });
     const join = await env.gs.joinChatCall(t(ANA), priv.id);
     assert.match(join.identity, /^m[0-9a-f]{20}$/);
     assert.equal(join.meetingName, '#diretoria');
@@ -385,7 +385,10 @@ describe('conversas: chamadas', () => {
     await env.gs.joinChatCall(t(BIA), priv.id);
     assert.equal((await env.gs.pullChat(t(BIA), priv.id, -1)).messages.filter((m) => m.call).length, 1);
     env.state.meet.rooms.get(`zg_chat_${priv.id}`).people.add(join.identity);
-    assert.deepEqual(await env.gs.getChatCall(t(BIA), priv.id), { available: true, people: 1 });
+    env.state.meet.names.set(join.identity, 'Ana');
+    assert.deepEqual(await env.gs.getChatCall(t(BIA), priv.id), { available: true, people: 1, names: ['Ana'] });
+    assert.deepEqual(Object.keys(await env.gs.listChatCalls(t(BIA), org.id)), [priv.id]);
+    assert.deepEqual(await env.gs.listChatCalls(t(VIEWER), org.id), {}, 'não vê a chamada de conversa privada alheia');
 
     await assert.rejects(() => env.gs.joinChatCall(t(VIEWER), priv.id), NOT_FOUND);
     const pub = await channel(ANA, { name: 'geral' });
@@ -396,11 +399,45 @@ describe('conversas: chamadas', () => {
     const { env, org, t, channel } = await setup();
     const pub = await channel(ANA, { name: 'geral' });
     env.state.meet.configured = false;
-    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0 });
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0, names: [] });
     await assert.rejects(() => env.gs.joinChatCall(t(ANA), pub.id), /não estão configuradas/);
     env.state.meet.configured = true;
     await env.gs.setOrgApps(t(OWNER), org.id, org.apps.filter((a) => a !== 'reunioes'));
-    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0 });
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0, names: [] });
     await assert.rejects(() => env.gs.joinChatCall(t(ANA), pub.id), /instale o app Reuniões/);
+  });
+});
+
+describe('conversas: ligação direta e canal de voz', () => {
+  test('direta: ligar faz tocar para o outro; recusar avisa quem ligou; entrar para o toque', async () => {
+    const { env, org, t } = await setup();
+    const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA]);
+    await env.gs.joinChatCall(t(ANA), direct.id, true);
+    const inbox = (email) => [...env.state.live.entries()].find(([k, v]) => k.startsWith(`chatu.${org.id}.`) && v.dono === email)?.[1];
+    const ring = inbox(BIA).toque;
+    assert.equal(ring.conversationId, direct.id);
+    assert.equal(ring.fromName, 'Ana');
+    assert.equal(ring.video, true);
+    assert.ok(!inbox(ANA)?.toque, 'não toca para quem ligou');
+    await env.gs.declineChatCall(t(BIA), direct.id);
+    assert.equal(inbox(BIA).toque, null);
+    assert.equal(inbox(ANA).recusa.byName, 'Bia');
+    assert.equal(inbox(ANA).recusa.conversationId, direct.id);
+    // Canal não toca para ninguém (só a mensagem e o push).
+    const channel = await env.gs.createChatChannel(t(ANA), org.id, { name: 'geral', description: '', private: false, members: [BIA] });
+    await env.gs.joinChatCall(t(ANA), channel.id, false);
+    assert.equal(inbox(BIA).toque, null);
+  });
+
+  test('canal de voz: marcado na conversa e aparece em listChatCalls para quem não entrou', async () => {
+    const { env, org, t } = await setup();
+    const voice = await env.gs.createChatChannel(t(ANA), org.id, { name: 'sala', description: '', private: false, members: [], voice: true });
+    assert.equal(voice.voice, true);
+    const join = await env.gs.joinChatCall(t(ANA), voice.id, false);
+    env.state.meet.rooms.get(`zg_chat_${voice.id}`).people.add(join.identity);
+    env.state.meet.names.set(join.identity, 'Ana');
+    assert.deepEqual((await env.gs.listChatCalls(t(VIEWER), org.id))[voice.id].names, ['Ana']);
+    const text = await env.gs.createChatChannel(t(ANA), org.id, { name: 'texto', description: '', private: false, members: [] });
+    assert.equal(text.voice, false);
   });
 });

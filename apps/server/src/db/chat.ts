@@ -35,6 +35,7 @@ export const chatConversations = orgRepository('chat_conversas', [
   'ultimo_autor',
   'fixadas',
   'arquivada',
+  'voz',
 ] as const);
 
 export const chatMembers = orgRepository('chat_membros', [

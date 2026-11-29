@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { CHAT_PRESENCE, presenceOf, type ChatConversation, type ChatInbox, type ChatPerson, type ChatPresenceMark, type ChatPresenceState } from '@smarthub/shared';
+import { CHAT_PRESENCE, CHAT_RING_SECONDS, presenceOf, type ChatCallStatus, type ChatRing, type ChatRingDecline, type ChatConversation, type ChatInbox, type ChatPerson, type ChatPresenceMark, type ChatPresenceState } from '@smarthub/shared';
 import { api, errorMessage, watchChat } from '../../api';
 
 /**
@@ -32,6 +32,15 @@ export interface ChatState {
   nameOf(email: string): string;
   titleOf(c: ChatConversation): string;
   setStatus(dnd: boolean, text: string): Promise<void>;
+  /** Chamada tocando para mim (ligação direta), enquanto vale. */
+  ring: ChatRing | null;
+  /** Última recusa de uma ligação minha. */
+  declined: ChatRingDecline | null;
+  /** Para o toque (recusar, ou atendi por outro lugar). */
+  dismissRing(): void;
+  /** Chamadas acontecendo nas minhas conversas e nos canais de voz (id → quem está). */
+  calls: Record<string, ChatCallStatus>;
+  refreshCalls(): void;
 }
 
 export const ChatContext = createContext<ChatState | null>(null);
@@ -52,13 +61,17 @@ interface LiveCounts {
 
 const byRecent = (a: ChatConversation, b: ChatConversation) => (b.lastAt || '').localeCompare(a.lastAt || '');
 
-export function useChatState(token: string, orgId: string): ChatState {
+/** `callsOn`: app Reuniões instalado (sem ele não há chamadas para acompanhar). */
+export function useChatState(token: string, orgId: string, callsOn = false): ChatState {
   const [inbox, setInbox] = useState<ChatInbox | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [live, setLive] = useState<Record<string, LiveCounts>>({});
   const [marks, setMarks] = useState<Record<string, ChatPresenceMark>>({});
   const [, setTick] = useState(0);
+  const [ring, setRing] = useState<ChatRing | null>(null);
+  const [declined, setDeclined] = useState<ChatRingDecline | null>(null);
+  const [calls, setCalls] = useState<Record<string, ChatCallStatus>>({});
   const loading = useRef<Promise<void> | null>(null);
 
   const reload = useCallback(async () => {
@@ -85,21 +98,46 @@ export function useChatState(token: string, orgId: string): ChatState {
 
   // "Minhas conversas": entrou/saiu de alguma → recarrega a lista.
   const inboxKey = inbox?.inboxKey;
+  // O mesmo canal traz o toque de uma ligação para mim e a recusa de uma ligação minha (mudam sem mexer na lista).
   useEffect(() => {
     if (!inboxKey) return;
-    let first = true;
+    let version: unknown;
     return watchChat(
       inboxKey,
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        void reload();
+      (data) => {
+        if (version !== undefined && data?.versao !== version) void reload();
+        version = data?.versao;
+        const toque = (data?.toque ?? null) as ChatRing | null;
+        setRing(toque && Date.now() - Date.parse(toque.at) < CHAT_RING_SECONDS * 1000 ? toque : null);
+        setDeclined((data?.recusa ?? null) as ChatRingDecline | null);
       },
       () => undefined,
     );
   }, [inboxKey, reload]);
+
+  // O toque para sozinho depois de CHAT_RING_SECONDS.
+  useEffect(() => {
+    if (!ring) return;
+    const left = CHAT_RING_SECONDS * 1000 - (Date.now() - Date.parse(ring.at));
+    const id = window.setTimeout(() => setRing(null), Math.max(0, left));
+    return () => window.clearTimeout(id);
+  }, [ring]);
+
+  // Quem está em chamada (lista e canais de voz): o LiveKit não avisa, então confere de tempos em tempos.
+  const refreshCalls = useCallback(() => {
+    if (!callsOn || document.visibilityState !== 'visible') return;
+    api.listChatCalls(token, orgId).then(setCalls, () => undefined);
+  }, [callsOn, token, orgId]);
+  useEffect(() => {
+    if (!callsOn) return;
+    refreshCalls();
+    const id = window.setInterval(refreshCalls, 20_000);
+    document.addEventListener('visibilitychange', refreshCalls);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', refreshCalls);
+    };
+  }, [callsOn, refreshCalls]);
 
   // Contadores ao vivo de cada conversa em que estou.
   const joinedKeys = conversations
@@ -265,5 +303,10 @@ export function useChatState(token: string, orgId: string): ChatState {
     nameOf,
     titleOf,
     setStatus,
+    ring,
+    declined,
+    dismissRing: () => setRing(null),
+    calls,
+    refreshCalls,
   };
 }

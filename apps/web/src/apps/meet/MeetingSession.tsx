@@ -21,6 +21,7 @@ export function MeetingSession({
   actions,
   onExit,
   exitLabel = 'Voltar',
+  initialCam,
 }: {
   title: string;
   subtitle?: ReactNode;
@@ -30,6 +31,7 @@ export function MeetingSession({
   actions: ((join: MeetingJoin) => CallActions) | null;
   onExit: () => void;
   exitLabel?: string;
+  initialCam?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ step: 'prejoin' });
   const [joining, setJoining] = useState(false);
@@ -88,5 +90,5 @@ export function MeetingSession({
       </Card>
     );
   }
-  return <PreJoin key={attempt} title={title} subtitle={subtitle} name={name} extra={extra} joining={joining} error={error} onJoin={(media) => void enter(media)} />;
+  return <PreJoin key={attempt} title={title} subtitle={subtitle} name={name} extra={extra} initialCam={initialCam} joining={joining} error={error} onJoin={(media) => void enter(media)} />;
 }

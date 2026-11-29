@@ -37,6 +37,7 @@ export function PreJoin({
   joining,
   error,
   extra,
+  initialCam,
   onJoin,
 }: {
   title: string;
@@ -46,6 +47,8 @@ export function PreJoin({
   joining?: boolean;
   error?: string | null;
   extra?: ReactNode;
+  /** Começa com a câmera ligada (vídeo) ou desligada (voz); sem isso, a última escolha da pessoa. */
+  initialCam?: boolean;
   onJoin: (media: LocalMedia) => void;
 }) {
   const [audio, setAudio] = useState<LocalAudioTrack | null>(null);
@@ -53,7 +56,7 @@ export function PreJoin({
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(() => readFlag(MIC_KEY));
-  const [camOn, setCamOn] = useState(() => readFlag(CAM_KEY));
+  const [camOn, setCamOn] = useState(() => initialCam ?? readFlag(CAM_KEY));
   const [background, setBackground] = useState<BackgroundChoice>({ kind: 'none' });
   const [bgBusy, setBgBusy] = useState(false);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);

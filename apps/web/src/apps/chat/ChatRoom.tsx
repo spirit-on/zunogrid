@@ -10,6 +10,8 @@ import {
   IconDoorExit,
   IconPencil,
   IconPhone,
+  IconVideo,
+  IconVolume,
   IconPin,
   IconSettings,
   IconUsers,
@@ -117,7 +119,10 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
   }, [markRead]);
 
   // Chamada: só com o app Reuniões instalado (o servidor ainda confere o LiveKit e quem está na conversa).
-  const [call, setCall] = useState<ChatCallStatus>({ available: false, people: 0 });
+  const [callState, setCall] = useState<ChatCallStatus>({ available: false, people: 0, names: [] });
+  // O que a lista de chamadas (a cada 20 s) sabe vale também aqui.
+  const listed = chat.calls[conversationId];
+  const call: ChatCallStatus = listed ? { ...callState, people: listed.people, names: listed.names } : callState;
   const meetInstalled = org.apps.includes('reunioes');
   const canCall = meetInstalled && !!c?.joined && !c.archived;
   const callOn = canCall && call.available;
@@ -142,7 +147,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
       document.removeEventListener('visibilitychange', check);
     };
   }, [canCall, token, conversationId, lastCallSeq]);
-  const openCall = useCallback(() => navigate(`/o/${org.key}/conversas/${conversationId}/chamada`), [navigate, org.key, conversationId]);
+  const openCall = useCallback((video = false) => navigate(`/o/${org.key}/conversas/${conversationId}/chamada${video ? '?video=1' : ''}`), [navigate, org.key, conversationId]);
 
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setActionError(null);
@@ -161,7 +166,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
       remove: (seq) => setConfirmDelete(seq),
       pin: (seq, pinned) => void run(() => room.pin(seq, pinned)),
       jumpTo: (seq) => document.getElementById(`msg-${seq}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
-      joinCall: callOn ? openCall : null,
+      joinCall: callOn ? () => openCall() : null,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [run, room.react, room.edit, room.pin, callOn],
@@ -250,15 +255,22 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
           )}
           {callOn &&
             (call.people > 0 ? (
-              <Button size="sm" color="green" leftSection={<IconPhone size={16} />} onClick={openCall} aria-label={`Entrar na chamada (${call.people} ${call.people === 1 ? 'pessoa' : 'pessoas'})`}>
+              <Button size="sm" color="green" leftSection={<IconPhone size={16} />} onClick={() => openCall()} aria-label={`Entrar na chamada (${call.people} ${call.people === 1 ? 'pessoa' : 'pessoas'})`}>
                 {call.people}
               </Button>
             ) : (
-              <Tooltip label="Iniciar chamada">
-                <ActionIcon variant="subtle" color="gray" size={40} onClick={openCall} aria-label="Iniciar chamada de voz e vídeo">
-                  <IconPhone size={20} />
-                </ActionIcon>
-              </Tooltip>
+              <>
+                <Tooltip label={c.kind === 'DIRECT' ? 'Ligar (voz)' : 'Chamada de voz'}>
+                  <ActionIcon variant="subtle" color="gray" size={40} onClick={() => openCall(false)} aria-label="Iniciar chamada de voz">
+                    <IconPhone size={20} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Chamada de vídeo">
+                  <ActionIcon variant="subtle" color="gray" size={40} onClick={() => openCall(true)} aria-label="Iniciar chamada de vídeo">
+                    <IconVideo size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              </>
             ))}
           <Tooltip label="Membros">
             <ActionIcon variant={showMembers ? 'light' : 'subtle'} color="gray" size={40} onClick={() => setMembersOpen(!showMembers)} aria-label="Membros">
@@ -318,6 +330,17 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
             </Menu>
           )}
         </header>
+        {c.voice && callOn && (
+          <div className={classes.voiceBar}>
+            <IconVolume size={20} aria-hidden />
+            <Text size="sm" fw={600} style={{ flex: '1 1 200px' }}>
+              {call.people === 0 ? 'Sala de voz vazia' : `Na sala de voz: ${call.names.join(', ')}`}
+            </Text>
+            <Button size="sm" color="green" onClick={() => openCall(false)}>
+              {call.people === 0 ? 'Entrar na voz' : 'Juntar-se'}
+            </Button>
+          </div>
+        )}
         {actionError && (
           <Alert color="red" variant="light" mx="sm" mt="xs" withCloseButton onClose={() => setActionError(null)} radius="sm">
             {actionError}

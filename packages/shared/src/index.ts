@@ -722,7 +722,12 @@ export interface ServerApi {
   saveOkrKeyResult(token: string, objectiveId: string, keyResultId: string | null, input: OkrKeyResultInput): OkrObjective;
   deleteOkrKeyResult(token: string, keyResultId: string): OkrObjective;
   checkInOkr(token: string, keyResultId: string, input: OkrCheckInInput): OkrObjectiveDetail;
-  joinChatCall(token: string, conversationId: string): MeetingJoin;
+  /** Chamadas acontecendo nas minhas conversas (id da conversa → status); só as que têm alguém. */
+  listChatCalls(token: string, orgId: string): Record<string, ChatCallStatus>;
+  /** Em conversa direta com a sala vazia, faz tocar para os outros (`video`: chamada de vídeo). */
+  joinChatCall(token: string, conversationId: string, video: boolean): MeetingJoin;
+  /** Recusar (ou parar o toque de) uma chamada: some o toque e quem ligou fica sabendo. */
+  declineChatCall(token: string, conversationId: string): void;
   setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
   setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;
   savePushSubscription(token: string, subscription: ChatPushSubscription): void;

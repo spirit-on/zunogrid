@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Menu, SegmentedControl, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconBell, IconHash, IconMessagePlus, IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconBell, IconHash, IconMessagePlus, IconPhone, IconPlus, IconSearch, IconVolume } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { ChatConversation } from '@smarthub/shared';
@@ -62,23 +62,33 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const row = (c: ChatConversation) => {
     const title = chat.titleOf(c);
     const unread = chat.unread(c);
+    const call = chat.calls[c.id];
     const last = c.lastPreview ? `${c.lastAuthor === me ? 'Você' : chat.nameOf(c.lastAuthor).split(' ')[0]}: ${c.lastPreview}` : c.description || (c.kind === 'CHANNEL' ? 'Canal sem mensagens' : 'Diga olá 👋');
     return (
       <Link key={c.id} to={`/o/${org.key}/conversas/${c.id}`} className={`${classes.item} ${c.id === activeId ? classes.itemActive : ''}`}>
         <ConversationMark c={c} me={me} people={chat.people} title={title} />
         <div className={classes.itemBody}>
           <Group gap={6} wrap="nowrap" justify="space-between">
-            <Text size="sm" fw={unread ? 700 : 500} className={classes.ellipsis}>
-              {title}
-            </Text>
+            <Group gap={4} wrap="nowrap" style={{ minWidth: 0 }}>
+              {c.voice && <IconVolume size={14} aria-label="Canal de voz" style={{ flex: 'none' }} />}
+              <Text size="sm" fw={unread ? 700 : 500} className={classes.ellipsis}>
+                {title}
+              </Text>
+            </Group>
             <Text size="xs" c="dimmed" style={{ flex: 'none' }}>
               {listTime(c.lastAt)}
             </Text>
           </Group>
           <Group gap={6} wrap="nowrap" justify="space-between">
-            <Text size="xs" c={unread ? undefined : 'dimmed'} fw={unread ? 600 : 400} className={classes.ellipsis}>
-              {last}
-            </Text>
+            {call ? (
+              <Text size="xs" c="green" fw={600} className={classes.ellipsis}>
+                <IconPhone size={12} style={{ verticalAlign: -1 }} /> {call.names.join(', ') || `${call.people} na chamada`}
+              </Text>
+            ) : (
+              <Text size="xs" c={unread ? undefined : 'dimmed'} fw={unread ? 600 : 400} className={classes.ellipsis}>
+                {last}
+              </Text>
+            )}
             {unread > 0 && (
               <Badge size="sm" circle={unread < 10} color="brand" style={{ flex: 'none' }}>
                 {unread > 99 ? '99+' : unread}

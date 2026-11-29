@@ -44,7 +44,7 @@ function parseSend(value: unknown): ChatSendInput {
 
 function parseChannel(value: unknown): ChatChannelInput {
   const data = requireObject(value);
-  return { name: str(data.name, 200), description: str(data.description ?? '', 2000), private: data.private === true, members: data.members === undefined ? [] : emails(data.members) };
+  return { name: str(data.name, 200), description: str(data.description ?? '', 2000), private: data.private === true, members: data.members === undefined ? [] : emails(data.members), voice: data.voice === true };
 }
 
 const NOTIFY: ChatNotify[] = ['ALL', 'MENTIONS', 'NONE'];
@@ -91,6 +91,8 @@ type ChatApi = Pick<
   | 'getChatMediaUrl'
   | 'getChatCall'
   | 'joinChatCall'
+  | 'listChatCalls'
+  | 'declineChatCall'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -136,7 +138,9 @@ export const chatApi: ChatApi = {
     return media.startChatUpload(await requireSession(token), id(cid), { name: str(data.name, 300), mimeType: str(data.mimeType ?? '', 200), size: Number(data.size) });
   }),
   getChatCall: expose('getChatCall', async (token, cid) => call.getChatCall(await requireSession(token), id(cid))),
-  joinChatCall: expose('joinChatCall', async (token, cid) => call.joinChatCall(await requireSession(token), id(cid))),
+  joinChatCall: expose('joinChatCall', async (token, cid, video) => call.joinChatCall(await requireSession(token), id(cid), video === true)),
+  listChatCalls: expose('listChatCalls', async (token, org) => call.listChatCalls(await requireSession(token), orgId(org))),
+  declineChatCall: expose('declineChatCall', async (token, cid) => call.declineChatCall(await requireSession(token), id(cid))),
   getChatMediaUrl: expose('getChatMediaUrl', async (token, cid, seq, index) => media.getChatMediaUrl(await requireSession(token), id(cid), int(seq, 1), int(index, 0))),
   setChatPresence: expose('setChatPresence', async (token, org, state) => {
     if (!STATES.includes(state as ChatPresenceState)) throw new PublicError('Requisição inválida.');

@@ -26,6 +26,9 @@ export function NewChannelModal({ opened, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isPrivate, setPrivate] = useState(false);
+  const [voice, setVoice] = useState(false);
+  // Canal de voz só com o app Reuniões (é ele que dá as chamadas).
+  const voiceAvailable = org.apps.includes('reunioes');
   const [members, setMembers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +37,7 @@ export function NewChannelModal({ opened, onClose, onCreated }: Props) {
     setName('');
     setDescription('');
     setPrivate(false);
+    setVoice(false);
     setMembers([]);
     setError(null);
   };
@@ -42,7 +46,7 @@ export function NewChannelModal({ opened, onClose, onCreated }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const c = await api.createChatChannel(token, org.id, { name, description, private: isPrivate, members });
+      const c = await api.createChatChannel(token, org.id, { name, description, private: isPrivate, members, voice });
       reset();
       onClose();
       onCreated(c);
@@ -70,6 +74,14 @@ export function NewChannelModal({ opened, onClose, onCreated }: Props) {
             checked={isPrivate}
             onChange={(e) => setPrivate(e.currentTarget.checked)}
           />
+          {voiceAvailable && (
+            <Switch
+              label="Canal de voz"
+              description="Tem uma sala de voz sempre aberta: quem quiser entra e sai (o chat de texto continua)."
+              checked={voice}
+              onChange={(e) => setVoice(e.currentTarget.checked)}
+            />
+          )}
           <MultiSelect label="Convidar" placeholder="Escolha pessoas" data={options} value={members} onChange={setMembers} searchable clearable />
           {error && (
             <Text c="red" size="sm">

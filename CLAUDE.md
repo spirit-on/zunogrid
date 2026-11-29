@@ -346,7 +346,16 @@ O `viewport` é definido em `apps/web/index.html`.
   `chat:<id>`; `host` = quem gerencia o canal). Exige o app Reuniões instalado e o LiveKit configurado: sem isso o
   botão some (`getChatCall.available`) e `joinChatCall` recusa. Entrar com a sala vazia grava a mensagem "📞 iniciou
   uma chamada" (coluna `chamada` em `chat_mensagens`, cartão com "Entrar"; push como mensagem; uma vez a cada 2 min).
-  O cabeçalho mostra quantos estão na chamada (`getChatCall`, a cada 30 s com a conversa aberta).
+  O cabeçalho tem voz e vídeo (`?video=1` na rota: a prévia começa com a câmera ligada) e, com gente na chamada, o
+  botão verde de entrar. **Ligação direta**: em conversa direta, quem entra com a sala vazia faz **tocar** para os outros
+  (campo `toque` do canal `live/chatu.<org>.<chave>`, `ChatRing`, vale `CHAT_RING_SECONDS`; o aviso `IncomingCall`
+  aparece em qualquer tela das Conversas, com toque do Web Audio: Recusar / Atender / Atender com vídeo); recusar
+  (`declineChatCall`) apaga o toque e grava `recusa` no canal de quem ligou (a tela da chamada mostra). Fora das
+  Conversas, o aviso é o push da mensagem "iniciou uma chamada". **Canal de voz** (`voz` = SIM em `chat_conversas`,
+  `ChatConversation.voice`, opção ao criar o canal): faixa no topo com quem está na sala e "Entrar na voz".
+  `listChatCalls` (a cada 20 s com a aba visível, só com Reuniões instalado) dá quem está em cada chamada das minhas
+  conversas e dos canais de voz públicos (uma `ListRooms` para contar e `ListParticipants` nas que têm gente); a lista
+  mostra 📞 e os nomes no lugar da última mensagem.
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o

@@ -24,7 +24,7 @@ export async function chatAccess(session: AuthSession, orgId: string): Promise<C
   return { ...(await requireOrgApp(session, orgId, 'conversas')), email: session.user.email.toLowerCase() };
 }
 
-const isPublic = (row: ChatConversationRow) => row.data.tipo === 'CANAL' && row.data.privado !== 'SIM';
+export const isPublic = (row: ChatConversationRow) => row.data.tipo === 'CANAL' && row.data.privado !== 'SIM';
 export const isMember = (row: ChatConversationRow, email: string) => chatMembersOf(row).includes(email);
 const visible = (row: ChatConversationRow, who: ChatAccess) => isPublic(row) || isMember(row, who.email);
 export const canManage = (row: ChatConversationRow, who: ChatAccess) =>
@@ -95,6 +95,7 @@ export function toConversation(row: ChatConversationRow, who: ChatAccess, member
     archived: d.arquivada === 'SIM',
     canManage: canManage(row, who),
     liveKey: chatLiveKey(d.id),
+    voice: d.voz === 'SIM' && d.tipo === 'CANAL',
   };
 }
 
@@ -207,6 +208,7 @@ export async function createChatChannel(session: AuthSession, orgId: string, inp
       descricao: description,
       privado: input.private ? 'SIM' : 'NAO',
       chave_direta: '',
+      voz: input.voice ? 'SIM' : '',
       membros: JSON.stringify(members),
       criado_por: who.email,
       criado_em: now(),
@@ -248,6 +250,7 @@ export async function openDirectChat(session: AuthSession, orgId: string, emails
       descricao: '',
       privado: 'SIM',
       chave_direta: key,
+      voz: '',
       membros: JSON.stringify(members),
       criado_por: who.email,
       criado_em: now(),

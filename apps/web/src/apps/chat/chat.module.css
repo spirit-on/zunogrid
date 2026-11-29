@@ -559,3 +559,33 @@
   border-radius: var(--mantine-radius-sm);
   background: var(--mantine-color-default);
 }
+
+/* Chamada recebendo (ligação direta): embaixo, largura toda no celular; canto a partir de 36em. */
+.incoming {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 250;
+  border: 1px solid var(--mantine-color-default-border);
+}
+
+@media (min-width: 36em) {
+  .incoming {
+    left: auto;
+    right: 20px;
+    bottom: 20px;
+    width: 340px;
+  }
+}
+
+/* Canal de voz: quem está na sala, no topo da conversa. */
+.voiceBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  background: light-dark(var(--mantine-color-green-0), rgba(64, 192, 87, 0.08));
+}
