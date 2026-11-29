@@ -1,10 +1,10 @@
 import { DOC_TOO_BIG_MESSAGE, DOCS_LIMITS, type AuthSession, type DocOpen, type DocSync } from '@smarthub/shared';
 import * as Y from 'yjs';
-import { docContents, docUpdates, userNames, type DocContentRow, type DocItemRow, type DocUpdateRow } from '../db';
+import { docContents, docItems, docUpdates, userNames, type DocContentRow, type DocItemRow, type DocUpdateRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { withScriptLock } from '../lib/lock';
 import { platform } from '../platform/context';
-import { canEditItem, docLiveKey, requireDocItem, toDocItem, type Access } from './service';
+import { canEditItem, channelFields, docLiveKey, docsLock, requireDocItem, toDocItem, type Access } from './service';
 import { requireAppRole } from '../orgs/access';
 
 /**
@@ -37,7 +37,22 @@ async function syncSince(itemId: string, orgId: string, since: number): Promise<
 
 export async function openDocPage(session: AuthSession, itemId: string): Promise<DocOpen> {
   const { row, who } = await requireDocItem(session, itemId);
+  await ensureChannelOwner(row);
   return { item: toDocItem(row, who, await userNames()), sync: await syncSince(itemId, row.data.org_id, -1) };
+}
+
+/**
+ * A regra do Firestore só deixa ler `live/docs.*` com o campo `dono` presente (canal sem ele fica fechado). Canal de
+ * antes desta regra, ou cuja gravação ao criar falhou, ganha o dono aqui, sob a trava da árvore (relendo a página,
+ * para não correr com mover).
+ */
+async function ensureChannelOwner(row: DocItemRow): Promise<void> {
+  const live = await platform().store.getLive(docLiveKey(row.data.id));
+  if (live && typeof live.dono === 'string') return;
+  await withScriptLock(async () => {
+    const fresh = await docItems.byId(row.data.id);
+    if (fresh) await platform().store.mergeLive(docLiveKey(fresh.data.id), channelFields(fresh));
+  }, docsLock(row.data.org_id));
 }
 
 export async function pullDocUpdates(session: AuthSession, itemId: string, since: number): Promise<DocSync> {

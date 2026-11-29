@@ -233,7 +233,7 @@ O `viewport` é definido em `apps/web/index.html`.
   Passando de 100 soltas (ou do tamanho), junta tudo em `docs_conteudo.estado` (`Y.mergeUpdates`); quem ficou para
   trás recebe o estado inteiro. Limites em `DOCS_LIMITS` (estado até 900 mil caracteres em base64: página maior é
   recusada com aviso para dividir em subpáginas). Cursores: o awareness local vai por `setDocCursor` (no máximo
-  1×/s) para `cursores` do mesmo canal (nome e posição, sem texto; somem em 25 s; canal de página privada leva `dono` e a regra só deixa o dono ler) e o front os põe como estados
+  1×/s) para `cursores` do mesmo canal (nome e posição, sem texto; somem em 25 s; o canal leva `dono`, gravado só ao criar/mover a página, sob a trava da árvore, ou ao abri-la se faltar; vazio = página da org, preenchido = só o dono lê; a regra fecha o canal `docs.*` sem esse campo) e o front os põe como estados
   remotos do awareness. Título e ícone ficam fora do Yjs (`updateDocItem`, último a gravar vence). Imagens são
   anexos com dono `documentos` (`zuno-file:<id>` no bloco, `resolveFileUrl` baixa pela Function); só blocos de
   imagem (arquivo/áudio/vídeo fora do esquema). Bloco **Sumário** (`tocBlock.tsx`, no menu `/`). Mock: tudo no

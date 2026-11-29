@@ -136,6 +136,18 @@ describe('documentos: edição simultânea', () => {
     assert.equal(env.state.live.get(`docs.${page.id}`).dono, '');
   });
 
+  test('canal sem dono (de antes da regra ou gravação que falhou) ganha o dono ao abrir a página', async () => {
+    const { env, org, t } = await setup();
+    const priv = await env.gs.createDocItem(t(ANA), org.id, { parentId: null, private: true, title: 'P' });
+    const pub = await env.gs.createDocItem(t(ANA), org.id, { parentId: null, private: false, title: 'O' });
+    delete env.state.live.get(`docs.${priv.id}`).dono;
+    delete env.state.live.get(`docs.${pub.id}`).dono;
+    await env.gs.openDocPage(t(ANA), priv.id);
+    await env.gs.openDocPage(t(ANA), pub.id);
+    assert.equal(env.state.live.get(`docs.${priv.id}`).dono, ANA);
+    assert.equal(env.state.live.get(`docs.${pub.id}`).dono, '');
+  });
+
   test('cursor aparece no canal e some depois de 25 s', async () => {
     const { env, t, page } = await setup();
     await env.gs.setDocCursor(t(ANA), page.id, '{"a":1}');
