@@ -19,6 +19,7 @@ import { withScriptLock } from '../lib/lock';
 import { readFile, saveFile, trashFile } from '../storage/files';
 import { toAttachmentInfo } from './store';
 import { addKanbanHistory, requireKanbanItem } from '../kanban/service';
+import { hrFilesAccess } from '../hr/service';
 
 interface OwnerAccess {
   orgId: string;
@@ -59,6 +60,11 @@ const OWNERS: Record<AttachmentOwner, (session: AuthSession, recordId: string) =
         await addKanbanHistory(ctx.project.data.org_id, ctx.item, 'ATTACHMENT', text, session.user.email);
       },
     };
+  },
+  async rh(session, recordId) {
+    // Currículo e documentos do perfil: veem a pessoa, a linha de gestão e o Administrador; enviam e apagam a pessoa e o Administrador.
+    const files = await hrFilesAccess(session, recordId);
+    return { orgId: files.orgId, appRole: files.canWrite ? 'EDITOR' : 'VIEWER', canDeleteAny: files.canWrite, log: async () => undefined };
   },
   async crm(session, recordId) {
     const { row, access } = await requireDeal(session, recordId);

@@ -92,12 +92,16 @@ export function PrivacyPolicy() {
               sem cookies, youtube-nocookie.com), sujeito à política do Google.
             </>,
             <>
-              <b>RH:</b> a ficha de cada pessoa que a organização cadastrar (nome, cargo, área, gestor, data de admissão,
-              aniversário só com dia e mês, telefone, local e tipo de contrato) e as ausências (tipo, datas e observação).
-              Todos os membros veem o diretório e as ausências aprovadas; o tipo de contrato fica só com o Administrador
-              do app, e o motivo de atestados e licenças só com a própria pessoa, o gestor dela e o Administrador do app
-              (os colegas veem apenas &quot;Ausente&quot;). Não guardamos documentos, salários nem dados de saúde além
-              do tipo de ausência.
+              <b>RH:</b> a ficha de cada pessoa que a organização cadastrar (nome, cargo, departamento, filial, gestor,
+              data de admissão, aniversário só com dia e mês, telefone de trabalho, local, tipo de contrato e os projetos
+              em que trabalha), o perfil profissional que a própria pessoa preencher (resumo, skills, formação,
+              experiência, links de redes sociais e o currículo em arquivo), os dados pessoais (e-mail e telefone
+              pessoais, endereço e contato de emergência) e as ausências (tipo, datas e observação). Todos os membros
+              veem o diretório, o perfil profissional e as ausências aprovadas; o currículo, só a pessoa, os gestores
+              acima dela e o Administrador do app; os dados pessoais e o tipo de contrato, só a pessoa e o
+              Administrador do app; o motivo de atestados e licenças, só a própria pessoa, o gestor dela e o
+              Administrador do app (os colegas veem apenas &quot;Ausente&quot;). Não guardamos documentos de
+              identidade, salários nem dados de saúde além do tipo de ausência.
             </>,
             <>
               <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para

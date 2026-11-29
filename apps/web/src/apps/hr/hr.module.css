@@ -25,6 +25,7 @@
   background: var(--mantine-color-body);
   color: inherit;
   font: inherit;
+  text-decoration: none;
 }
 
 .personCard[data-inactive] {
@@ -68,4 +69,191 @@
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
   background: var(--mantine-color-body);
+}
+
+.celebrate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 72px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.section {
+  scroll-margin-top: 72px;
+}
+
+/* Ficha: cabeçalho com foto grande; a partir de 62em, conteúdo em duas colunas. */
+.personHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--mantine-spacing-sm);
+}
+
+@media (min-width: 48em) {
+  .personHeader {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+  }
+}
+
+.personGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+}
+
+@media (min-width: 62em) {
+  .personGrid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+@media (min-width: 48em) {
+  .formRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.timeline {
+  border-left: 2px solid var(--mantine-color-default-border);
+  padding-left: var(--mantine-spacing-sm);
+}
+
+/* Organograma em mapa mental: da esquerda para a direita, com ligações; rola dentro do quadro, com zoom. */
+.mapViewport {
+  position: relative;
+  overflow: auto;
+  height: calc(100dvh - 260px);
+  min-height: 360px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background:
+    radial-gradient(circle, var(--mantine-color-default-border) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--mantine-color-body);
+  touch-action: pan-x pan-y;
+}
+
+.mapCanvas {
+  display: inline-block;
+  padding: 24px;
+}
+
+.mapNode {
+  display: flex;
+  align-items: center;
+}
+
+.mapChildren {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-left: 44px;
+}
+
+/* Linha que sai do cartão até a coluna dos filhos. */
+.mapNode > .mapChildren::before {
+  content: '';
+  position: absolute;
+  left: -44px;
+  top: 50%;
+  width: 22px;
+  border-top: 2px solid var(--mantine-color-brand-3);
+}
+
+.mapChildren > .mapNode {
+  position: relative;
+}
+
+/* Cada filho: traço até ele e o vertical que liga os irmãos. */
+.mapChildren > .mapNode::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  width: 22px;
+  border-top: 2px solid var(--mantine-color-brand-3);
+}
+
+.mapChildren > .mapNode::after {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--mantine-color-brand-3);
+}
+
+.mapChildren > .mapNode:first-child::after {
+  top: 50%;
+}
+
+.mapChildren > .mapNode:last-child::after {
+  bottom: 50%;
+}
+
+.mapChildren > .mapNode:only-child::after {
+  display: none;
+}
+
+.mapCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 240px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-left: 4px solid var(--mantine-color-brand-6);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-xs);
+  color: inherit;
+  text-decoration: none;
+}
+
+.mapCard[data-match] {
+  outline: 2px solid var(--mantine-color-yellow-5);
+}
+
+.mapCard[data-root] {
+  border-left-color: var(--mantine-color-grape-6);
+}
+
+.mapToggle {
+  flex: none;
+  margin-left: 6px;
+  z-index: 1;
+}
+
+.allocBar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--mantine-color-default-border);
+  overflow: hidden;
+}
+
+/* Salvar sempre à mão no fim da tela (formulário longo). */
+.formActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: var(--mantine-spacing-sm) 0;
+  background: var(--zg-page-bg, var(--mantine-color-body));
+  border-top: 1px solid var(--mantine-color-default-border);
 }

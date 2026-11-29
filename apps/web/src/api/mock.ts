@@ -290,10 +290,22 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   setDocCursor: docsMock.setDocCursor,
   // Imagens das páginas (dono documentos) ficam no mock do Documentos; o resto, no do CRM.
   uploadAttachment: (token, input) =>
-    input.owner === 'documentos' ? docsMock.uploadImage(token, input) : input.owner === 'projetos' ? kanbanMock.uploadFile(token, input) : crmMock.uploadAttachment(token, input),
+    input.owner === 'documentos'
+      ? docsMock.uploadImage(token, input)
+      : input.owner === 'projetos'
+        ? kanbanMock.uploadFile(token, input)
+        : input.owner === 'rh'
+          ? hrMock.uploadFile(token, input)
+          : crmMock.uploadAttachment(token, input),
   downloadAttachment: (token, id) =>
-    docsMock.ownsAttachment(id) ? docsMock.downloadImage(token, id) : kanbanMock.ownsAttachment(id) ? kanbanMock.downloadFile(token, id) : crmMock.downloadAttachment(token, id),
-  deleteAttachment: (token, id) => (kanbanMock.ownsAttachment(id) ? kanbanMock.deleteFile(token, id) : crmMock.deleteAttachment(token, id)),
+    docsMock.ownsAttachment(id)
+      ? docsMock.downloadImage(token, id)
+      : kanbanMock.ownsAttachment(id)
+        ? kanbanMock.downloadFile(token, id)
+        : hrMock.ownsFile(id)
+          ? hrMock.downloadFile(token, id)
+          : crmMock.downloadAttachment(token, id),
+  deleteAttachment: (token, id) => (kanbanMock.ownsAttachment(id) ? kanbanMock.deleteFile(token, id) : hrMock.ownsFile(id) ? hrMock.deleteFile(token, id) : crmMock.deleteAttachment(token, id)),
   listContacts(token, orgId) {
     requireContactsApp(token, orgId);
     return load<StoredContact[]>(KEYS.contacts, [])

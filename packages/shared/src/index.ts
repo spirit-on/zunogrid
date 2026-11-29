@@ -48,7 +48,7 @@ import type {
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
-import type { HrAbsence, HrAbsenceInput, HrOverview, HrPerson, HrPersonInput } from './hr';
+import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOverview, HrPerson, HrPersonDetail, HrPersonInput, HrSelfInput } from './hr';
 import type { ProfileInput, UserProfile } from './profile';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
@@ -262,13 +262,16 @@ export const APPS: readonly AppDefinition[] = [
   {
     id: 'rh',
     name: 'RH',
-    description: 'Pessoas, organograma, aniversários e ausências com aprovação.',
+    description: 'Pessoas, organograma, perfil profissional, projetos e ausências.',
     category: 'pessoas',
     details:
-      'O diretório de quem trabalha na organização (cargo, área, gestor, admissão, contato), o organograma montado pelos gestores, os aniversariantes e o tempo de casa, e as ausências (férias, folgas, atestados) com pedido e aprovação do gestor.',
+      'O diretório de quem trabalha na organização (cargo, departamento, filial, gestor, admissão, contato), o organograma em mapa mental, o perfil profissional que cada um completa (skills, formação, experiência, redes, currículo), os dados pessoais com sigilo, os projetos de cada pessoa, os aniversariantes e o tempo de casa, e as ausências com pedido e aprovação do gestor.',
     features: [
-      'Diretório de pessoas com busca',
-      'Organograma pelo gestor de cada um',
+      'Diretório com busca por departamento, filial e skill',
+      'Organograma em mapa mental pelo gestor de cada um',
+      'Perfil profissional e currículo (a própria pessoa edita)',
+      'Departamentos, filiais e skills da organização',
+      'Quem está em cada projeto do Kanban, com dedicação',
       'Aniversariantes e tempo de casa do mês',
       'Pedido de férias e folgas com aprovação',
       'Agenda de quem está fora (motivo sensível fica oculto)',
@@ -437,7 +440,7 @@ export interface Organization {
 export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
   okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
-  rh: 'as fichas das pessoas e as ausências',
+  rh: 'as fichas das pessoas (com currículos), a estrutura (departamentos, filiais e skills) e as ausências',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
   formularios: 'os formulários, as respostas do link aberto e os arquivos enviados',
@@ -755,6 +758,13 @@ export interface ServerApi {
    */
   getHr(token: string, orgId: string, year: number): HrOverview;
   saveHrPerson(token: string, orgId: string, input: HrPersonInput): HrPerson;
+  /** Ficha completa: dados pessoais só para a pessoa e o Administrador; arquivos também para o gestor. */
+  getHrPerson(token: string, personId: string): HrPersonDetail;
+  /** A própria pessoa (ou o Administrador): perfil profissional e dados pessoais. */
+  saveHrSelf(token: string, personId: string, input: HrSelfInput): HrPersonDetail;
+  /** Departamentos, filiais e skills (Administrador do app). Em uso não sai. */
+  saveHrCatalogItem(token: string, orgId: string, input: HrCatalogInput): HrCatalogItem;
+  deleteHrCatalogItem(token: string, itemId: string): void;
   deleteHrPerson(token: string, personId: string): void;
   requestHrAbsence(token: string, orgId: string, input: HrAbsenceInput): HrAbsence;
   decideHrAbsence(token: string, absenceId: string, approve: boolean, note: string): HrAbsence;

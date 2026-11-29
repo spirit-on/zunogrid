@@ -129,7 +129,20 @@ export const router = createHashRouter([
                 ],
               },
               { path: 'okrs', lazy: page(() => import('./apps/okrs/OkrsPage'), 'OkrsPage') },
-              { path: 'rh', lazy: page(() => import('./apps/hr/HrPage'), 'HrPage') },
+              {
+                path: 'rh',
+                lazy: page(() => import('./apps/hr/HrLayout'), 'HrLayout'),
+                children: [
+                  { index: true, lazy: page(() => import('./apps/hr/HrPeoplePage'), 'HrPeoplePage') },
+                  { path: 'organograma', lazy: page(() => import('./apps/hr/HrOrgChartPage'), 'HrOrgChartPage') },
+                  { path: 'projetos', lazy: page(() => import('./apps/hr/HrProjectsPage'), 'HrProjectsPage') },
+                  { path: 'ausencias', lazy: page(() => import('./apps/hr/HrAbsencesPage'), 'HrAbsencesPage') },
+                  { path: 'estrutura', lazy: page(() => import('./apps/hr/HrStructurePage'), 'HrStructurePage') },
+                  { path: 'pessoas/novo', lazy: page(() => import('./apps/hr/HrPersonFormPage'), 'HrPersonFormPage') },
+                  { path: 'pessoas/:personId', lazy: page(() => import('./apps/hr/HrPersonPage'), 'HrPersonPage') },
+                  { path: 'pessoas/:personId/editar', lazy: page(() => import('./apps/hr/HrPersonFormPage'), 'HrPersonFormPage') },
+                ],
+              },
               { path: 'okrs/:objectiveId', lazy: page(() => import('./apps/okrs/OkrObjectivePage'), 'OkrObjectivePage') },
               {
                 path: 'reunioes',

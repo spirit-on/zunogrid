@@ -26,7 +26,7 @@ async function setup() {
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: GERENTE, role: 'EDITOR', apps: { rh: 'ADMIN' } });
   const t = (email) => tokens[email];
   const person = (input) =>
-    env.gs.saveHrPerson(t(GERENTE), org.id, { id: null, name: 'x', email: null, jobTitle: '', department: '', managerId: null, startDate: null, birthday: null, phone: '', location: '', contract: 'CLT', active: true, endDate: null, ...input });
+    env.gs.saveHrPerson(t(GERENTE), org.id, { id: null, name: 'x', email: null, jobTitle: '', department: '', managerId: null, startDate: null, birthday: null, phone: '', location: '', contract: 'CLT', active: true, endDate: null, departmentId: null, branchId: null, allocations: [], personal: null, professional: null, ...input });
   const ana = await person({ name: 'Ana', email: ANA, jobTitle: 'Coordenadora', department: 'Vendas', startDate: '2020-03-10', birthday: '07-21' });
   const bia = await person({ name: 'Bia', email: BIA, jobTitle: 'Analista', department: 'Vendas', managerId: ana.id, contract: 'PJ' });
   const caio = await person({ name: 'Caio', email: CAIO, department: 'Suporte' });
@@ -98,6 +98,55 @@ describe('rh: ausências', () => {
     await env.gs.setOrgApps(t(OWNER), org.id, org.apps.filter((a) => a !== 'rh'));
     env.state.clockOffset = 31 * 24 * 60 * 60 * 1000;
     await purge(env);
-    for (const name of ['rh_pessoas', 'rh_ausencias']) assert.equal(env.mem.collections.get(name)?.size ?? 0, 0, name);
+    for (const name of ['rh_pessoas', 'rh_ausencias', 'rh_catalogo']) assert.equal(env.mem.collections.get(name)?.size ?? 0, 0, name);
+  });
+});
+
+describe('rh: ficha completa', () => {
+  test('estrutura do Administrador; a pessoa edita o próprio perfil; dados pessoais e arquivos com sigilo', async () => {
+    const { env, org, t, person, ana, bia } = await setup();
+    await assert.rejects(() => env.gs.saveHrCatalogItem(t(ANA), org.id, { id: null, kind: 'DEPARTMENT', name: 'Vendas', detail: '', parentId: null, headId: null }));
+    const vendas = await env.gs.saveHrCatalogItem(t(GERENTE), org.id, { id: null, kind: 'DEPARTMENT', name: 'Vendas', detail: '', parentId: null, headId: ana.id });
+    const inside = await env.gs.saveHrCatalogItem(t(GERENTE), org.id, { id: null, kind: 'DEPARTMENT', name: 'Inside Sales', detail: '', parentId: vendas.id, headId: null });
+    await assert.rejects(() => env.gs.saveHrCatalogItem(t(GERENTE), org.id, { ...vendas, parentId: inside.id }), /dentro dele mesmo/);
+    await assert.rejects(() => env.gs.saveHrCatalogItem(t(GERENTE), org.id, { id: null, kind: 'DEPARTMENT', name: 'vendas', detail: '', parentId: null, headId: null }), /Já existe/);
+    const sp = await env.gs.saveHrCatalogItem(t(GERENTE), org.id, { id: null, kind: 'BRANCH', name: 'São Paulo', detail: 'São Paulo/SP', parentId: null, headId: null });
+    const project = await env.gs.createProject(t(OWNER), org.id, { name: 'Portal', key: 'PORTAL', logo: null });
+
+    const saved = await env.gs.saveHrPerson(t(GERENTE), org.id, { ...bia, id: bia.id, contract: 'PJ', departmentId: inside.id, branchId: sp.id, allocations: [{ projectId: project.id, role: 'Dev', percent: 50 }], personal: null, professional: null });
+    assert.equal(saved.departmentId, inside.id);
+    assert.deepEqual(saved.allocations, [{ projectId: project.id, role: 'Dev', percent: 50 }]);
+    await assert.rejects(() => env.gs.saveHrPerson(t(GERENTE), org.id, { ...saved, allocations: [{ projectId: 'x', role: '', percent: null }], personal: null, professional: null, contract: 'PJ' }), /Projeto não encontrado/);
+    await assert.rejects(() => env.gs.deleteHrCatalogItem(t(GERENTE), inside.id), /em uso/);
+    await assert.rejects(() => env.gs.deleteHrCatalogItem(t(GERENTE), sp.id), /em uso/);
+
+    // Bia (Leitora) edita o próprio perfil; Caio não edita o dela.
+    const self = {
+      personal: { personalEmail: 'bia@pessoal.com', personalPhone: '11 9999', address: { zip: '01001-000', street: 'Praça da Sé', number: '1', complement: '', district: 'Sé', city: 'São Paulo', state: 'sp' }, emergencyName: 'Mãe', emergencyPhone: '11 8888', emergencyRelation: 'Mãe' },
+      professional: { about: 'Analista', skills: [{ name: 'SQL', level: 3 }, { name: 'sql', level: 1 }], education: [{ institution: 'USP', course: 'ADM', degree: 'GRADUACAO', start: '2015-02', end: '2019-12' }], experience: [], links: [{ kind: 'LINKEDIN', url: 'https://linkedin.com/in/bia' }] },
+    };
+    await assert.rejects(() => env.gs.saveHrSelf(t(CAIO), bia.id, self), /própria pessoa/);
+    await assert.rejects(() => env.gs.saveHrSelf(t(BIA), bia.id, { ...self, professional: { ...self.professional, links: [{ kind: 'OUTRO', url: 'javascript:alert(1)' }] } }), /https/);
+    const mine = await env.gs.saveHrSelf(t(BIA), bia.id, self);
+    assert.deepEqual(mine.professional.skills, [{ name: 'SQL', level: 3 }], 'skill repetida sai');
+    assert.equal(mine.personal.address.zip, '01001000');
+    assert.equal(mine.personal.address.state, 'SP');
+
+    // Colegas veem o perfil profissional, não os dados pessoais nem os arquivos; a gestora vê os arquivos.
+    const byCaio = await env.gs.getHrPerson(t(CAIO), bia.id);
+    assert.equal(byCaio.personal, null);
+    assert.equal(byCaio.files, null);
+    assert.deepEqual(byCaio.skills, ['SQL']);
+    const byAna = await env.gs.getHrPerson(t(ANA), bia.id);
+    assert.equal(byAna.personal, null, 'gestora não vê dados pessoais');
+    assert.deepEqual(byAna.files, []);
+    assert.equal((await env.gs.getHrPerson(t(GERENTE), bia.id)).personal.personalEmail, 'bia@pessoal.com');
+
+    // Currículo: a Bia (Leitora) envia; Caio não vê; a gestora baixa.
+    const cv = await env.gs.uploadAttachment(t(BIA), { owner: 'rh', recordId: bia.id, name: 'cv.pdf', mimeType: 'application/pdf', data: Buffer.from('%PDF').toString('base64') });
+    await assert.rejects(() => env.gs.downloadAttachment(t(CAIO), cv.id), /não encontrado/);
+    assert.equal((await env.gs.downloadAttachment(t(ANA), cv.id)).name, 'cv.pdf');
+    await assert.rejects(() => env.gs.uploadAttachment(t(ANA), { owner: 'rh', recordId: bia.id, name: 'x.pdf', mimeType: 'application/pdf', data: 'JVBERg==' }));
+    void person;
   });
 });

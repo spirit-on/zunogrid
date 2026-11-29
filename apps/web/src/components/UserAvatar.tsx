@@ -7,7 +7,7 @@ import { initials } from './UserMenu';
 export function UserAvatar({ email, name, size = 36, ...rest }: { email: string | null | undefined; name: string } & Omit<AvatarProps, 'src' | 'children'>) {
   const photo = useAvatar(email);
   return (
-    <Avatar src={photo} size={size} radius="xl" color={email ? colorFor(email) : 'gray'} variant="filled" alt={photo ? name : undefined} {...rest}>
+    <Avatar src={photo} size={size} radius={size} color={email ? colorFor(email) : 'gray'} variant="filled" alt={photo ? name : undefined} {...rest}>
       {initials(name || email || '?') || '?'}
     </Avatar>
   );

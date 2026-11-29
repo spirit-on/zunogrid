@@ -185,9 +185,20 @@ O `viewport` é definido em `apps/web/index.html`.
   ou o Administrador. Telas: `#/o/:org/okrs` (ciclo atual pela data, lembrado em `smarthub.okrs.cycle.<org>`; abas
   Objetivos, em árvore pelo alinhamento, e Roadmap, os ciclos lado a lado a partir de 62em) e `#/o/:org/okrs/:id`.
 - **App RH** (`apps/web/src/apps/hr`, `apps/server/src/hr`, `packages/shared/src/hr.ts`; coleções `rh_pessoas`,
-  `rh_ausencias`; id do app `rh`): **Pessoas** (diretório: cargo, área, gestor, admissão, aniversário **só MM-DD**,
-  telefone, local, contrato — contrato só para o Administrador do app; e-mail de login liga a ficha ao usuário: "eu" e
-  o gestor que aprova; desligados com data), **Organograma** pelo `gestor_id` (sem ciclo), aniversariantes e tempo de
+  `rh_ausencias`, `rh_catalogo`; id do app `rh`; rotas `rh` (Pessoas), `rh/organograma`, `rh/projetos`,
+  `rh/ausencias`, `rh/estrutura` (só Administrador), e a ficha em página inteira `rh/pessoas/:id` e
+  `rh/pessoas/novo` / `…/:id/editar`): **Pessoas** (diretório: cargo, departamento e filial do catálogo — `area` em
+  texto sobrou das fichas antigas —, gestor, admissão, aniversário **só MM-DD**, telefone, local, contrato — contrato só
+  para o Administrador do app; e-mail de login liga a ficha ao usuário: "eu" e o gestor que aprova; desligados com
+  data). **Estrutura** (`rh_catalogo`, `tipo` DEPARTMENT com `pai_id`/`lider_id`, BRANCH, SKILL = sugestões): em uso não
+  sai. **Perfil profissional** (JSON `perfil`: resumo, skills com nível 1–4, formação, experiência, links só `https://`;
+  todos veem) e **dados pessoais** (JSON `pessoal`: e-mail/telefone pessoais, endereço com CEP pela ViaCEP, contato de
+  emergência; só a pessoa e o Administrador): a própria pessoa edita os dois (`saveHrSelf`, até Leitor); o Administrador
+  edita tudo em `saveHrPerson`. **Currículo e documentos**: anexos com dono `rh` (registro = pessoa); veem a pessoa, quem
+  está acima dela no organograma e o Administrador; enviam e apagam a pessoa e o Administrador. **Projetos** (JSON
+  `alocacoes`: projeto do Kanban, papel, dedicação %): aba com o time de cada projeto (FTE) e quem passa de 100%.
+  **Organograma** em mapa mental (esquerda → direita, linhas em CSS, ramos recolhem, busca abre o caminho, zoom pelo
+  `zoom` do CSS lembrado em `smarthub.rh.chart.zoom`) pelo `gestor_id` (sem ciclo), aniversariantes e tempo de
   casa do mês, e **Ausências** (Férias, Folga, Atestado, Licença, Outro): a pessoa pede as próprias (qualquer membro com
   ficha, até Leitor), o **gestor dela** (pela ficha) ou o Administrador aprova/recusa; lançada pelo Administrador já
   entra aprovada; quem pediu (ou o Administrador) cancela até terminar. Aprovadas aparecem para todos; pendentes e

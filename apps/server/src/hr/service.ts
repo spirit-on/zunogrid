@@ -7,12 +7,19 @@ import {
   type HrAbsenceInput,
   type HrAbsenceStatus,
   type HrAbsenceType,
+  type HrCatalogInput,
+  type HrCatalogItem,
+  type HrCatalogKind,
   type HrContract,
+  type HrPersonDetail,
+  type HrSelfInput,
   type HrOverview,
   type HrPerson,
   type HrPersonInput,
 } from '@smarthub/shared';
-import { hrAbsences, hrPeople, type HrAbsenceRow, type HrPersonRow } from '../db';
+import { listAttachmentInfos, removeAllAttachments } from '../attachments/store';
+import { hrAbsences, hrCatalog, hrPeople, listProjectRows, type HrAbsenceRow, type HrCatalogRow, type HrPersonRow } from '../db';
+import { cleanAllocations, cleanPersonal, cleanProfessional, parseJson, personalOf, professionalOf } from './clean';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
@@ -60,8 +67,21 @@ function toPerson(row: HrPersonRow, who: Who): HrPerson {
     contract: isManager(who) ? ((d.contrato || 'CLT') as HrContract) : null,
     active: d.ativo !== 'NAO',
     endDate: d.desligamento || null,
+    departmentId: d.departamento_id || null,
+    branchId: d.filial_id || null,
+    skills: professionalOf(d.perfil).skills.map((k) => k.name),
+    allocations: parseJson(d.alocacoes, []),
   };
 }
+
+const toCatalog = (row: HrCatalogRow): HrCatalogItem => ({
+  id: row.data.id,
+  kind: row.data.tipo as HrCatalogKind,
+  name: row.data.nome,
+  detail: row.data.detalhe,
+  parentId: row.data.pai_id || null,
+  headId: row.data.lider_id || null,
+});
 
 /** Minha ficha (pelo e-mail de login). */
 const meOf = (people: HrPersonRow[], who: Who) => people.find((p) => p.data.email && p.data.email === who.email) ?? null;
@@ -107,8 +127,9 @@ const todayBr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_
 export async function getHr(session: AuthSession, orgId: string, year: number): Promise<HrOverview> {
   const who = await access(session, orgId);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new PublicError('Ano inválido.');
-  const [people, starting, ending] = await Promise.all([
+  const [people, catalog, starting, ending] = await Promise.all([
     hrPeople.list(orgId),
+    hrCatalog.list(orgId),
     hrAbsences.listWhere(orgId, { ano_inicio: String(year) }),
     hrAbsences.listWhere(orgId, { ano_fim: String(year) }),
   ]);
@@ -121,8 +142,116 @@ export async function getHr(session: AuthSession, orgId: string, year: number): 
     absences: visible.map((r) => toAbsence(r, people, who, today)).sort((a, b) => a.start.localeCompare(b.start)),
     year,
     meId: meOf(people, who)?.data.id ?? null,
+    catalog: catalog.map(toCatalog).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     canManage: isManager(who),
   };
+}
+
+/** A pessoa (pela ficha) ou o Administrador. */
+const isSelfOrAdmin = (row: HrPersonRow, who: Who) => isManager(who) || (!!row.data.email && row.data.email === who.email);
+
+async function toDetail(row: HrPersonRow, who: Who): Promise<HrPersonDetail> {
+  const self = isSelfOrAdmin(row, who);
+  // Arquivos (currículo): a pessoa, quem está acima dela no organograma e o Administrador.
+  let files = self;
+  if (!files) {
+    const people = await hrPeople.list(row.data.org_id);
+    const me = meOf(people, who);
+    const byId = new Map(people.map((p) => [p.data.id, p] as const));
+    for (let m = row.data.gestor_id, hops = 0; me && m && hops < 100; hops++) {
+      if (m === me.data.id) files = true;
+      m = byId.get(m)?.data.gestor_id ?? '';
+    }
+  }
+  return {
+    ...toPerson(row, who),
+    professional: professionalOf(row.data.perfil),
+    personal: self ? personalOf(row.data.pessoal) : null,
+    files: files ? await listAttachmentInfos(row.data.org_id, 'rh', row.data.id) : null,
+    canEditSelf: self,
+    canManage: isManager(who),
+  };
+}
+
+export async function getHrPerson(session: AuthSession, personId: string): Promise<HrPersonDetail> {
+  const { row, who } = await guarded(await hrPeople.byId(personId), session, 'Pessoa não encontrada.');
+  return toDetail(row, who);
+}
+
+export async function saveHrSelf(session: AuthSession, personId: string, input: HrSelfInput): Promise<HrPersonDetail> {
+  const { row, who } = await guarded(await hrPeople.byId(personId), session, 'Pessoa não encontrada.');
+  if (!isSelfOrAdmin(row, who)) throw new PublicError('Só a própria pessoa ou o Administrador do app edita esta parte da ficha.');
+  await hrPeople.update(row, { perfil: JSON.stringify(cleanProfessional(input.professional)), pessoal: JSON.stringify(cleanPersonal(input.personal)), atualizado_em: now() });
+  return toDetail((await hrPeople.byId(personId))!, who);
+}
+
+/** Acesso do dono de anexos `rh` (attachments/service): ver = a pessoa, a linha de gestão e o Administrador; enviar e apagar = a pessoa e o Administrador. */
+export async function hrFilesAccess(session: AuthSession, personId: string): Promise<{ orgId: string; canWrite: boolean; isAdmin: boolean }> {
+  const { row, who } = await guarded(await hrPeople.byId(personId), session, 'Pessoa não encontrada.');
+  const detail = await toDetail(row, who);
+  if (!detail.files) throw new PublicError('Pessoa não encontrada.');
+  return { orgId: row.data.org_id, canWrite: detail.canEditSelf, isAdmin: isManager(who) };
+}
+
+/* -------------------------------------------------------------------------------------------- estrutura */
+
+export async function saveHrCatalogItem(session: AuthSession, orgId: string, input: HrCatalogInput): Promise<HrCatalogItem> {
+  const who = await access(session, orgId);
+  requireAppRole(who, 'ADMIN');
+  if (!['DEPARTMENT', 'BRANCH', 'SKILL'].includes(input.kind)) throw new PublicError('Requisição inválida.');
+  const name = text(input.name, HR_LIMITS.text, 'o nome', true);
+  const detail = text(input.detail, HR_LIMITS.text, 'o detalhe');
+  const id = await withScriptLock(async () => {
+    const [items, people] = await Promise.all([hrCatalog.list(orgId), hrPeople.list(orgId)]);
+    const current = input.id ? items.find((i) => i.data.id === input.id) : null;
+    if (input.id && (!current || current.data.tipo !== input.kind)) throw new PublicError('Item não encontrado.');
+    if (items.some((i) => i.data.tipo === input.kind && i.data.nome.toLowerCase() === name.toLowerCase() && i.data.id !== input.id)) throw new PublicError(`Já existe "${name}".`);
+    if (!current && items.length >= HR_LIMITS.catalog) throw new PublicError('Estrutura cheia: apague itens que não usa.');
+    let parentId = '';
+    let headId = '';
+    if (input.kind === 'DEPARTMENT') {
+      if (input.parentId) {
+        const byId = new Map(items.filter((i) => i.data.tipo === 'DEPARTMENT').map((i) => [i.data.id, i] as const));
+        if (!byId.has(input.parentId)) throw new PublicError('Departamento de cima não encontrado.');
+        for (let m: string | undefined = input.parentId, hops = 0; m && hops < 100; hops++) {
+          if (m === input.id) throw new PublicError('Um departamento não pode ficar dentro dele mesmo.');
+          m = byId.get(m)?.data.pai_id || undefined;
+        }
+        parentId = input.parentId;
+      }
+      if (input.headId) {
+        if (!people.some((p) => p.data.id === input.headId)) throw new PublicError('Pessoa não encontrada.');
+        headId = input.headId;
+      }
+    }
+    const cols = { nome: name, detalhe: detail, pai_id: parentId, lider_id: headId };
+    if (current) {
+      await hrCatalog.update(current, cols);
+      return current.data.id;
+    }
+    const newId = uuid();
+    await hrCatalog.insert({ id: newId, org_id: orgId, tipo: input.kind, ...cols, criado_em: now() });
+    return newId;
+  }, `rh.${orgId}`);
+  return toCatalog((await hrCatalog.byId(id))!);
+}
+
+export async function deleteHrCatalogItem(session: AuthSession, itemId: string): Promise<void> {
+  const { row, who } = await guarded(await hrCatalog.byId(itemId), session, 'Item não encontrado.');
+  requireAppRole(who, 'ADMIN');
+  const orgId = row.data.org_id;
+  await withScriptLock(async () => {
+    const kind = row.data.tipo;
+    if (kind === 'DEPARTMENT') {
+      const used = (await hrPeople.countWhere(orgId, { departamento_id: itemId })) + (await hrCatalog.countWhere(orgId, { pai_id: itemId }));
+      if (used) throw new PublicError('Departamento em uso (pessoas ou departamentos dentro dele). Mude-os antes.');
+    } else if (kind === 'BRANCH') {
+      const used = await hrPeople.countWhere(orgId, { filial_id: itemId });
+      if (used) throw new PublicError(`Filial em uso por ${used} ${used === 1 ? 'pessoa' : 'pessoas'}. Mude-as antes.`);
+    }
+    // Skill: é só sugestão; quem já tem continua com o nome na ficha.
+    await hrCatalog.remove([row]);
+  }, `rh.${orgId}`);
 }
 
 /* ---------------------------------------------------------------------------------------------- pessoas */
@@ -160,6 +289,19 @@ export async function saveHrPerson(session: AuthSession, orgId: string, input: H
     ativo: input.active === false ? 'NAO' : 'SIM',
     desligamento: input.active === false ? date(input.endDate, 'Data de desligamento') : '',
   };
+  const [catalog, projects] = await Promise.all([hrCatalog.list(orgId), listProjectRows(orgId)]);
+  const inCatalog = (kind: string, value: string | null, what: string) => {
+    if (!value) return '';
+    if (!catalog.some((i) => i.data.tipo === kind && i.data.id === value)) throw new PublicError(`${what} não encontrad${what === 'Departamento' ? 'o' : 'a'}.`);
+    return value;
+  };
+  const structure = {
+    departamento_id: inCatalog('DEPARTMENT', input.departmentId, 'Departamento'),
+    filial_id: inCatalog('BRANCH', input.branchId, 'Filial'),
+    alocacoes: JSON.stringify(cleanAllocations(input.allocations, new Set(projects.map((p) => p.data.id)))),
+    ...(input.personal ? { pessoal: JSON.stringify(cleanPersonal(input.personal)) } : {}),
+    ...(input.professional ? { perfil: JSON.stringify(cleanProfessional(input.professional)) } : {}),
+  };
   const id = await withScriptLock(async () => {
     const people = await hrPeople.list(orgId);
     const current = input.id ? people.find((p) => p.data.id === input.id) : null;
@@ -178,11 +320,11 @@ export async function saveHrPerson(session: AuthSession, orgId: string, input: H
     }
     const at = now();
     if (current) {
-      await hrPeople.update(current, { ...columns, gestor_id: managerId, atualizado_em: at });
+      await hrPeople.update(current, { ...columns, ...structure, gestor_id: managerId, atualizado_em: at });
       return current.data.id;
     }
     const newId = uuid();
-    await hrPeople.insert({ id: newId, org_id: orgId, ...columns, gestor_id: managerId, criado_em: at, atualizado_em: at });
+    await hrPeople.insert({ id: newId, org_id: orgId, perfil: '', pessoal: '', ...columns, ...structure, gestor_id: managerId, criado_em: at, atualizado_em: at });
     return newId;
   }, `rh.${orgId}`);
   return toPerson((await hrPeople.byId(id))!, who);
@@ -195,6 +337,8 @@ export async function deleteHrPerson(session: AuthSession, personId: string): Pr
   await withScriptLock(async () => {
     // Quem tinha essa pessoa como gestora fica sem gestor; as ausências dela saem.
     for (const p of await hrPeople.listWhere(orgId, { gestor_id: personId })) await hrPeople.update(p, { gestor_id: '' });
+    for (const d of await hrCatalog.listWhere(orgId, { lider_id: personId })) await hrCatalog.update(d, { lider_id: '' });
+    await removeAllAttachments(orgId, 'rh', personId);
     await hrAbsences.remove(await hrAbsences.listWhere(orgId, { pessoa_id: personId }));
     await hrPeople.remove([row]);
   }, `rh.${orgId}`);
