@@ -84,6 +84,29 @@ export interface FileStore {
   remove(path: string): Promise<void>;
   /** Apaga todos os arquivos que começam com `prefix` (limpeza dos dados de um app). */
   removePrefix(prefix: string): Promise<void>;
+  /** Link PUT assinado (o navegador envia direto), preso ao `contentType`. */
+  signUpload(path: string, contentType: string, ttlMs: number): Promise<string>;
+  /** Link GET assinado; `downloadName` força baixar com esse nome (senão o navegador mostra/toca). */
+  signRead(path: string, ttlMs: number, downloadName: string | null): Promise<string>;
+  /** Tamanho e tipo do arquivo (null se não existe). */
+  stat(path: string): Promise<{ size: number; contentType: string } | null>;
+}
+
+export interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+}
+
+export interface PushTarget {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/** Notificações Web Push (padrão VAPID; serve para Chrome, Firefox, Edge e Safari). */
+export interface Pusher {
+  /** 'gone': a inscrição não vale mais (apague). */
+  send(target: PushTarget, payload: string, keys: VapidKeys, subject: string): Promise<'ok' | 'gone'>;
 }
 
 export interface Platform {
@@ -91,6 +114,7 @@ export interface Platform {
   auth: AuthAdmin;
   mailer: Mailer;
   files: FileStore;
+  push: Pusher;
   /** Configuração (variáveis de ambiente / segredos das Functions). */
   config(key: ConfigKey): string | null;
 }

@@ -209,6 +209,13 @@ describe('superfície', () => {
     assert.deepEqual([...declaredTables.keys()].sort(), [
       'anexos',
       'bloqueios_login',
+      'chat_avisos',
+      'chat_conversas',
+      'chat_envios',
+      'chat_membros',
+      'chat_mensagens',
+      'chat_push',
+      'chat_status',
       'codigos_redefinicao',
       'contatos',
       'convidados',

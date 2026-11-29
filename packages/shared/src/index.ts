@@ -31,6 +31,19 @@ import type {
 } from './forms';
 import type { Wheel, WheelInput, WheelList } from './wheels';
 import type { DocItem, DocItemInput, DocItemPatch, DocOpen, DocSync } from './docs';
+import type {
+  ChatChannelInput,
+  ChatConversation,
+  ChatHistory,
+  ChatInbox,
+  ChatNotify,
+  ChatPresenceState,
+  ChatPushSubscription,
+  ChatSendInput,
+  ChatSync,
+  ChatUploadRequest,
+  ChatUploadTicket,
+} from './chat';
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
@@ -131,7 +144,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -249,6 +262,16 @@ export const APPS: readonly AppDefinition[] = [
     details:
       'Páginas da organização numa árvore, com subpáginas, e páginas privadas só suas. O editor por blocos (Zuno Docs) deixa várias pessoas escreverem na mesma página ao mesmo tempo.',
     features: ['Páginas e subpáginas', 'Edição simultânea com cursores', 'Páginas privadas', 'Imagens e sumário'],
+    status: 'ready',
+  },
+  {
+    id: 'conversas',
+    name: 'Conversas',
+    description: 'Canais, conversas diretas e mídias do time, com avisos no celular.',
+    category: 'produtividade',
+    details:
+      'A comunicação interna da organização: canais públicos e privados, conversas diretas, fotos, vídeos, áudios e documentos, com quem está online e notificações no computador e no celular.',
+    features: ['Canais públicos e privados', 'Conversas diretas e em grupo', 'Fotos, vídeos, áudios e documentos', 'Reações, respostas e menções', 'Online, ausente e não perturbe', 'Notificações e resumo por e-mail'],
     status: 'ready',
   },
   {
@@ -374,6 +397,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   poker: 'as salas, histórias e estimativas',
   quiz: 'os quizzes e as partidas',
   documentos: 'todas as páginas, inclusive as privadas, e as imagens delas',
+  conversas: 'os canais, as conversas diretas, as mensagens e todas as mídias enviadas',
 };
 
 /** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
@@ -458,6 +482,7 @@ export * from './poker';
 export * from './quiz';
 export * from './live';
 export * from './docs';
+export * from './chat';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -590,6 +615,39 @@ export interface ServerApi {
   pullDocUpdates(token: string, itemId: string, since: number): DocSync;
   /** Cursor da pessoa no canal ao vivo (null = saiu). */
   setDocCursor(token: string, itemId: string, cursor: string | null): void;
+  /*
+   * App Conversas. Qualquer membro do app conversa (o Leitor também); Editor cria canal; quem criou o canal ou o
+   * Administrador do app o gerencia. Fora da conversa privada = "Conversa não encontrada.".
+   */
+  listChat(token: string, orgId: string): ChatInbox;
+  createChatChannel(token: string, orgId: string, input: ChatChannelInput): ChatConversation;
+  /** Acha ou cria a conversa direta com estas pessoas (além de quem chama). */
+  openDirectChat(token: string, orgId: string, emails: string[]): ChatConversation;
+  updateChatChannel(token: string, conversationId: string, patch: { name?: string; description?: string }): ChatConversation;
+  joinChatChannel(token: string, conversationId: string): ChatConversation;
+  leaveChatChannel(token: string, conversationId: string): void;
+  addChatMembers(token: string, conversationId: string, emails: string[]): ChatConversation;
+  removeChatMember(token: string, conversationId: string, email: string): ChatConversation;
+  archiveChatChannel(token: string, conversationId: string, archived: boolean): ChatConversation;
+  setChatNotify(token: string, conversationId: string, notify: ChatNotify): ChatConversation;
+  /** Mensagens depois de `since` (−1 = as últimas páginas). */
+  pullChat(token: string, conversationId: string, since: number): ChatSync;
+  /** Páginas antes de `beforePage`. */
+  loadChatHistory(token: string, conversationId: string, beforePage: number): ChatHistory;
+  sendChatMessage(token: string, conversationId: string, input: ChatSendInput, since: number): ChatSync;
+  editChatMessage(token: string, conversationId: string, seq: number, text: string, since: number): ChatSync;
+  deleteChatMessage(token: string, conversationId: string, seq: number, since: number): ChatSync;
+  /** Põe ou tira a minha reação. */
+  reactChatMessage(token: string, conversationId: string, seq: number, emoji: string, since: number): ChatSync;
+  pinChatMessage(token: string, conversationId: string, seq: number, pinned: boolean, since: number): ChatSync;
+  markChatRead(token: string, conversationId: string, seq: number): void;
+  startChatUpload(token: string, conversationId: string, request: ChatUploadRequest): ChatUploadTicket;
+  /** Link de leitura (6 h) do anexo `index` da mensagem `seq`. */
+  getChatMediaUrl(token: string, conversationId: string, seq: number, index: number): string;
+  setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
+  setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;
+  savePushSubscription(token: string, subscription: ChatPushSubscription): void;
+  removePushSubscription(token: string, endpoint: string): void;
   /*
    * App Retrospectiva. Todo membro da org vê, escreve, vota e cria ações; quem conduz (quem criou ou quem gerencia)
    * muda etapa, cronômetro e opções. As mutações devolvem o quadro já atualizado.

@@ -1,6 +1,6 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Store, StoredDoc } from './types';
+import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Pusher, Store, StoredDoc } from './types';
 
 /**
  * Plataforma de produção: Firestore, Firebase Auth, Cloud Storage e Resend. ÚNICO arquivo do servidor que conhece o
@@ -172,6 +172,72 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
       if (!prefix.endsWith('/') || prefix.split('/').filter(Boolean).length < 3) throw new Error(`Prefixo amplo demais: ${prefix}`);
       await (await bucketP()).deleteFiles({ prefix, force: true });
     },
+    async signUpload(path, contentType, ttlMs) {
+      await ensureCors();
+      const [url] = await (await bucketP()).file(path).getSignedUrl({ version: 'v4', action: 'write', expires: Date.now() + ttlMs, contentType });
+      return url;
+    },
+    async signRead(path, ttlMs, downloadName) {
+      const [url] = await (await bucketP())
+        .file(path)
+        .getSignedUrl({
+          version: 'v4',
+          action: 'read',
+          expires: Date.now() + ttlMs,
+          ...(downloadName ? { responseDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}` } : {}),
+        });
+      return url;
+    },
+    async stat(path) {
+      try {
+        const [meta] = await (await bucketP()).file(path).getMetadata();
+        return { size: Number(meta.size) || 0, contentType: String(meta.contentType ?? '') };
+      } catch (error) {
+        if ((error as { code?: number }).code === 404) return null;
+        throw error;
+      }
+    },
+  };
+
+  /**
+   * O navegador envia e lê direto do bucket (links assinados): o bucket precisa de CORS para o site. Confere uma vez por
+   * instância e grava se faltar (sem passo manual no console).
+   */
+  let corsChecked: Promise<void> | null = null;
+  const ensureCors = () =>
+    (corsChecked ??= (async () => {
+      const bucket = await bucketP();
+      const origins = [config('APP_URL') ?? 'https://zunogrid.web.app', 'https://zunogrid.firebaseapp.com', 'http://localhost:5173'];
+      const [meta] = await bucket.getMetadata();
+      const current = (meta.cors ?? []) as { origin?: string[]; method?: string[] }[];
+      const ok = current.some((rule) => origins.every((o) => rule.origin?.includes(o)) && ['PUT', 'GET'].every((m) => rule.method?.includes(m)));
+      if (ok) return;
+      await bucket.setCorsConfiguration([
+        { origin: origins, method: ['PUT', 'GET', 'HEAD'], responseHeader: ['Content-Type', 'Content-Range', 'Accept-Ranges', 'Content-Length'], maxAgeSeconds: 3600 },
+      ]);
+    })().catch((error) => {
+      corsChecked = null;
+      throw error;
+    }));
+
+  let webPushModule: Promise<typeof import('web-push')> | null = null;
+  const webPushP = () => (webPushModule ??= import('web-push').then((m) => ((m as { default?: typeof import('web-push') }).default ?? m) as typeof import('web-push')));
+  const push: Pusher = {
+    async send(target, payload, keys, subject) {
+      const webPush = await webPushP();
+      try {
+        await webPush.sendNotification({ endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } }, payload, {
+          vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
+          TTL: 3600,
+          timeout: 5000,
+        });
+        return 'ok';
+      } catch (error) {
+        const status = (error as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) return 'gone';
+        throw error;
+      }
+    },
   };
 
   const config = (key: ConfigKey) => {
@@ -200,5 +266,5 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     },
   };
 
-  return { store, auth, mailer, files, config };
+  return { store, auth, mailer, files, push, config };
 }

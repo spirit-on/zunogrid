@@ -26,10 +26,17 @@ service cloud.firestore {
       // Só por id (get): listar revelaria os canais da org, inclusive de páginas privadas do Documentos.
       // Canal do Documentos (docs.*): fechado sem o campo `dono`; `dono` vazio = página da org, preenchido = só o dono
       // lê (página privada). O servidor grava o dono ao criar/mover a página e, se faltar, ao abri-la.
+      // Conversas: canal da conversa (chat.*) só para quem está nela (`membros`) ou, se público, para a org; "minhas
+      // conversas" (chatu.*) só para o dono; presença (chatp.*) para a org. Sem os campos, fechado.
       allow get: if signedIn() && active() && (resource == null || (canSee(resource.data.org)
         && (key.matches('docs[.].*')
           ? resource.data.get('dono', null) in ['', request.auth.token.email.lower()]
-          : true)));
+          : key.matches('chat[.].*')
+            ? (resource.data.get('publico', false) == true
+              || request.auth.token.email.lower() in resource.data.get('membros', []))
+            : key.matches('chatu[.].*')
+              ? resource.data.get('dono', null) == request.auth.token.email.lower()
+              : true)));
       allow write: if false;
     }
 

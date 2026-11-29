@@ -1,0 +1,288 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { loggedIn, withApps } from './helpers.mjs';
+
+const OWNER = 'dona@exemplo.com';
+const ADMIN = 'gerente@exemplo.com';
+const ANA = 'ana@exemplo.com';
+const BIA = 'bia@exemplo.com';
+const VIEWER = 'leitor@exemplo.com';
+const OUTSIDER = 'fora@exemplo.com';
+const NOT_FOUND = /Conversa não encontrada/;
+const MIN = 60_000;
+
+async function setup() {
+  const ctx = await loggedIn([
+    { email: OWNER, nome: 'Dona', papel: 'OWNER' },
+    { email: ADMIN, nome: 'Gerente' },
+    { email: ANA, nome: 'Ana' },
+    { email: BIA, nome: 'Bia' },
+    { email: VIEWER, nome: 'Leitor' },
+    { email: OUTSIDER, nome: 'De Fora' },
+  ]);
+  const { env, tokens } = ctx;
+  const created = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
+  const org = await withApps(env, tokens[OWNER], created);
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ADMIN, role: 'EDITOR', apps: { conversas: 'ADMIN' } });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ANA, role: 'EDITOR', apps: {} });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: BIA, role: 'EDITOR', apps: {} });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: VIEWER, role: 'VIEWER', apps: {} });
+  const t = (email) => tokens[email];
+  const channel = (email, input = {}) => env.gs.createChatChannel(t(email), org.id, { name: 'geral', description: '', private: false, members: [], ...input });
+  const send = (email, id, text, extra = {}) => env.gs.sendChatMessage(t(email), id, { text, replyTo: null, attachments: [], mentions: [], ...extra }, -1);
+  const inbox = (email) => env.gs.listChat(t(email), org.id);
+  return { ...ctx, org, t, channel, send, inbox };
+}
+
+/** Simula o navegador enviando o arquivo pelo link assinado. */
+function upload(env, ticket, bytes) {
+  const path = decodeURIComponent(ticket.url.slice('mem://put/'.length).split('?')[0]);
+  env.state.files.set(path, { bytes: new Uint8Array(bytes), contentType: ticket.contentType });
+  return path;
+}
+
+describe('conversas: canais e diretas', () => {
+  test('canal público: todos veem e entram; privado: só os membros', async () => {
+    const { org, t, channel, inbox, env } = await setup();
+    const pub = await channel(ANA, { name: 'geral' });
+    const priv = await channel(ANA, { name: 'diretoria', private: true, members: [BIA] });
+    assert.deepEqual((await inbox(OUTSIDER).catch((e) => e.message)), 'Organização não encontrada.');
+    const bia = await inbox(BIA);
+    assert.deepEqual(bia.conversations.map((c) => [c.name, c.joined]).sort(), [['diretoria', true], ['geral', false]]);
+    const viewer = await inbox(VIEWER);
+    assert.deepEqual(viewer.conversations.map((c) => c.name), ['geral']);
+    await assert.rejects(() => env.gs.pullChat(t(VIEWER), priv.id, -1), NOT_FOUND);
+    await assert.rejects(() => env.gs.joinChatChannel(t(VIEWER), priv.id), NOT_FOUND);
+    const joined = await env.gs.joinChatChannel(t(VIEWER), pub.id);
+    assert.ok(joined.joined && joined.members.includes(VIEWER));
+    assert.equal(env.state.live.get(`chat.${pub.id}`).publico, true);
+    assert.deepEqual(env.state.live.get(`chat.${priv.id}`).membros.sort(), [ANA, BIA]);
+    assert.equal(env.state.live.get(`chat.${priv.id}`).org, org.id);
+  });
+
+  test('Leitor não cria canal, mas conversa direto; direta repetida reaproveita; nome de canal único', async () => {
+    const { org, t, channel, env } = await setup();
+    await assert.rejects(() => channel(VIEWER), /permissão/);
+    const a = await env.gs.openDirectChat(t(VIEWER), org.id, [ANA]);
+    const b = await env.gs.openDirectChat(t(ANA), org.id, [VIEWER.toUpperCase()]);
+    assert.equal(a.id, b.id);
+    assert.equal(a.kind, 'DIRECT');
+    await assert.rejects(() => env.gs.openDirectChat(t(ANA), org.id, [OUTSIDER]), /não está na organização/);
+    await channel(ANA, { name: 'Geral' });
+    await assert.rejects(() => channel(BIA, { name: 'geral' }), /Já existe um canal/);
+  });
+
+  test('entrar numa conversa muda o canal "minhas conversas" de quem entrou; só quem gerencia remove', async () => {
+    const { org, t, channel, env } = await setup();
+    const priv = await channel(ANA, { name: 'time', private: true });
+    const key = (email) => `chatu.${org.id}.${Buffer.from(email).toString('base64url')}`;
+    const before = env.state.live.get(key(BIA))?.versao;
+    await env.gs.addChatMembers(t(ANA), priv.id, [BIA]);
+    assert.notEqual(env.state.live.get(key(BIA)).versao, before);
+    assert.equal(env.state.live.get(key(BIA)).dono, BIA);
+    await assert.rejects(() => env.gs.removeChatMember(t(BIA), priv.id, ANA), /permissão/);
+    await assert.rejects(() => env.gs.removeChatMember(t(ADMIN), priv.id, BIA), NOT_FOUND, 'privado de outros não aparece nem para o Administrador do app');
+    await env.gs.removeChatMember(t(ANA), priv.id, BIA);
+    await assert.rejects(() => env.gs.pullChat(t(BIA), priv.id, -1), NOT_FOUND);
+  });
+});
+
+describe('conversas: mensagens', () => {
+  test('mensagens numeradas; edição vira evento com o estado novo; só o autor edita', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA);
+    await env.gs.joinChatChannel(t(BIA), c.id);
+    await send(ANA, c.id, 'oi');
+    const s2 = await send(BIA, c.id, 'olá', { replyTo: 1 });
+    assert.deepEqual(s2.messages.map((m) => [m.seq, m.text, m.replyTo]), [[1, 'oi', null], [2, 'olá', 1]]);
+    await assert.rejects(() => env.gs.editChatMessage(t(BIA), c.id, 1, 'x', 2), /Só quem escreveu/);
+    const s3 = await env.gs.editChatMessage(t(ANA), c.id, 1, 'oi!', 2);
+    assert.equal(s3.seq, 3);
+    assert.deepEqual(s3.messages.map((m) => [m.seq, m.text, !!m.editedAt]), [[1, 'oi!', true]]);
+    const full = await env.gs.pullChat(t(BIA), c.id, -1);
+    assert.deepEqual(full.messages.map((m) => [m.seq, m.text]), [[1, 'oi!'], [2, 'olá']]);
+    assert.equal(full.conversation.total, 2);
+    const live = env.state.live.get(`chat.${c.id}`);
+    assert.equal(live.seq, 3);
+    assert.equal(live.total, 2);
+  });
+
+  test('reação alterna; apagar: autor ou Administrador do app no canal; fixar', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA);
+    await env.gs.joinChatChannel(t(BIA), c.id);
+    await send(BIA, c.id, 'msg');
+    let s = await env.gs.reactChatMessage(t(ANA), c.id, 1, '👍', 1);
+    assert.deepEqual(s.messages[0].reactions, { '👍': [ANA] });
+    s = await env.gs.reactChatMessage(t(ANA), c.id, 1, '👍', 1);
+    assert.deepEqual(s.messages[0].reactions, {});
+    await assert.rejects(() => env.gs.deleteChatMessage(t(ANA), c.id, 1, 1), /Só quem escreveu/);
+    await env.gs.joinChatChannel(t(ADMIN), c.id);
+    s = await env.gs.pinChatMessage(t(ANA), c.id, 1, true, 1);
+    assert.deepEqual(s.conversation.pinned, [1]);
+    s = await env.gs.deleteChatMessage(t(ADMIN), c.id, 1, 1);
+    const m = s.messages.find((x) => x.seq === 1);
+    assert.ok(m.deleted && m.text === '' && m.attachments.length === 0);
+    assert.deepEqual(s.conversation.pinned, []);
+  });
+
+  test('não lidas: total − lidas; menções só de membros', async () => {
+    const { t, channel, send, inbox, env } = await setup();
+    const c = await channel(ANA, { private: true, members: [BIA] });
+    await send(ANA, c.id, 'um');
+    const s = await send(ANA, c.id, 'dois @Bia @Leitor', { mentions: [BIA, VIEWER] });
+    assert.deepEqual(s.messages.at(-1).mentions, [BIA]);
+    let conv = (await inbox(BIA)).conversations[0];
+    assert.equal(conv.total - conv.readTotal, 2);
+    await env.gs.markChatRead(t(BIA), c.id, 2);
+    conv = (await inbox(BIA)).conversations[0];
+    assert.equal(conv.total - conv.readTotal, 0);
+    conv = (await inbox(ANA)).conversations[0];
+    assert.equal(conv.total - conv.readTotal, 0, 'as minhas contam como lidas');
+  });
+
+  test('histórico por páginas', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA);
+    for (let i = 1; i <= 64; i++) await send(ANA, c.id, `m${i}`);
+    const first = await env.gs.pullChat(t(ANA), c.id, -1);
+    assert.equal(first.messages[0].seq, 20, 'cinco páginas de 10 (a última incompleta)');
+    assert.equal(first.messages.at(-1).seq, 64);
+    const older = await env.gs.loadChatHistory(t(ANA), c.id, first.oldestPage);
+    assert.deepEqual([older.messages[0].seq, older.messages.at(-1).seq, older.oldestPage], [1, 19, 0]);
+    const since = await env.gs.pullChat(t(ANA), c.id, 62);
+    assert.deepEqual(since.messages.map((m) => m.seq), [63, 64]);
+  });
+
+  test('texto vazio sem anexo e texto longo demais são recusados', async () => {
+    const { channel, send } = await setup();
+    const c = await channel(ANA);
+    await assert.rejects(() => send(ANA, c.id, '   '), /Escreva uma mensagem/);
+    await assert.rejects(() => send(ANA, c.id, 'x'.repeat(4001)), /longa demais/);
+  });
+});
+
+describe('conversas: mídias', () => {
+  test('envio direto ao Storage: só o próprio envio, uma vez, dentro do limite', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA);
+    await env.gs.joinChatChannel(t(BIA), c.id);
+    await assert.rejects(() => env.gs.startChatUpload(t(ANA), c.id, { name: 'big.mp4', mimeType: 'video/mp4', size: 101 * 1024 * 1024 }), /até 100 MB/);
+    const ticket = await env.gs.startChatUpload(t(ANA), c.id, { name: 'foto.jpg', mimeType: 'image/jpeg', size: 4 });
+    assert.match(ticket.url, /^mem:\/\/put\/anexos\/.+\/conversas\//);
+    await assert.rejects(() => send(ANA, c.id, '', { attachments: [{ uploadId: ticket.uploadId }] }), /não chegou/);
+    upload(env, ticket, [0xff, 0xd8, 0xff, 0xe0]);
+    await assert.rejects(() => send(BIA, c.id, '', { attachments: [{ uploadId: ticket.uploadId }] }), /Envio não encontrado/);
+    const s = await send(ANA, c.id, '', { attachments: [{ uploadId: ticket.uploadId, width: 10, height: 20 }] });
+    assert.deepEqual(s.messages[0].attachments, [{ kind: 'image', name: 'foto.jpg', mimeType: 'image/jpeg', size: 4, width: 10, height: 20 }]);
+    await assert.rejects(() => send(ANA, c.id, 'de novo', { attachments: [{ uploadId: ticket.uploadId }] }), /Envio não encontrado/);
+    const url = await env.gs.getChatMediaUrl(t(BIA), c.id, 1, 0);
+    assert.match(url, /^mem:\/\/get\/anexos\//);
+    assert.doesNotMatch(url, /download=/, 'imagem abre no navegador');
+  });
+
+  test('arquivo maior que o declarado é recusado e apagado; documento baixa com o nome', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA, { private: true });
+    const t1 = await env.gs.startChatUpload(t(ANA), c.id, { name: 'a.pdf', mimeType: 'application/pdf', size: 2 });
+    const path = upload(env, t1, [1, 2, 3, 4, 5]);
+    await assert.rejects(() => send(ANA, c.id, '', { attachments: [{ uploadId: t1.uploadId }] }), /maior que o informado/);
+    assert.ok(!env.state.files.has(path));
+    const t2 = await env.gs.startChatUpload(t(ANA), c.id, { name: 'contrato.pdf', mimeType: 'application/pdf', size: 3 });
+    upload(env, t2, [1, 2, 3]);
+    await send(ANA, c.id, 'segue', { attachments: [{ uploadId: t2.uploadId }] });
+    assert.match(await env.gs.getChatMediaUrl(t(ANA), c.id, 1, 0), /download=contrato\.pdf/);
+    await assert.rejects(() => env.gs.getChatMediaUrl(t(BIA), c.id, 1, 0), NOT_FOUND);
+    await assert.rejects(() => env.gs.startChatUpload(t(ANA), c.id, { name: 'x.exe', mimeType: 'application/octet-stream', size: 3 }), /Tipo de arquivo não aceito/);
+  });
+});
+
+describe('conversas: presença e avisos', () => {
+  test('presença no canal da org; não regrava antes de 4 min sem mudança', async () => {
+    const { org, t, env } = await setup();
+    await env.gs.setChatPresence(t(ANA), org.id, 'online');
+    const key = `chatp.${org.id}`;
+    const mark = () => env.state.live.get(key).pessoas[Buffer.from(ANA).toString('base64url')];
+    const first = mark().t;
+    env.state.clockOffset = 2 * MIN;
+    await env.gs.setChatPresence(t(ANA), org.id, 'online');
+    assert.equal(mark().t, first, 'sem mudança, não regrava');
+    await env.gs.setChatPresence(t(ANA), org.id, 'away');
+    assert.equal(mark().s, 'away');
+    await env.gs.setChatStatus(t(ANA), org.id, true, 'Em reunião');
+    assert.deepEqual([mark().d, mark().m], [true, 'Em reunião']);
+    env.state.clockOffset = 0;
+  });
+
+  test('push: direta e menção, não o autor, não quem está em não perturbe, não quem está lendo; inscrição vencida sai', async () => {
+    const { org, t, channel, send, env } = await setup();
+    const sub = (email) => ({ endpoint: `https://push.test/${email}`, keys: { p256dh: 'BPk', auth: 'au' } });
+    for (const email of [ANA, BIA, ADMIN]) await env.gs.savePushSubscription(t(email), sub(email));
+    const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA]);
+    await send(ANA, direct.id, 'oi Bia');
+    assert.deepEqual(env.state.pushes.map((p) => p.endpoint), [sub(BIA).endpoint]);
+    const payload = JSON.parse(env.state.pushes[0].payload);
+    assert.equal(payload.title, 'Ana');
+    assert.match(payload.body, /oi Bia/);
+
+    env.state.pushes.length = 0;
+    const c = await channel(ANA);
+    await env.gs.joinChatChannel(t(BIA), c.id);
+    await env.gs.joinChatChannel(t(ADMIN), c.id);
+    await send(ANA, c.id, 'sem menção');
+    assert.equal(env.state.pushes.length, 0, 'canal: só menções por padrão');
+    await send(ANA, c.id, '@Gerente olha', { mentions: [ADMIN] });
+    assert.deepEqual(env.state.pushes.map((p) => p.endpoint), [sub(ADMIN).endpoint]);
+
+    env.state.pushes.length = 0;
+    await env.gs.setChatStatus(t(BIA), org.id, true, '');
+    await send(ANA, direct.id, 'de novo');
+    assert.equal(env.state.pushes.length, 0, 'não perturbe');
+    await env.gs.setChatStatus(t(BIA), org.id, false, '');
+    await env.gs.markChatRead(t(BIA), direct.id, 2);
+    await send(ANA, direct.id, 'lendo');
+    assert.equal(env.state.pushes.length, 0, 'leu há pouco: está na conversa');
+
+    env.state.clockOffset = 5 * MIN;
+    env.state.gonePush.add(sub(BIA).endpoint);
+    await send(ANA, direct.id, 'sumiu');
+    assert.equal(env.records('chat_push').filter((r) => r.email === BIA).length, 0, 'inscrição vencida apagada');
+    env.state.clockOffset = 0;
+  });
+
+  test('sem push: e-mail de resumo depois de 15 min se continuar sem ler (1 por hora)', async () => {
+    const { org, t, send, env } = await setup();
+    const { runChatTasks } = await import('../.test-build/server.mjs');
+    const { runCall } = await import('../.test-build/server.mjs');
+    const tasks = () => runCall(env.mem.platform, null, () => runChatTasks());
+    const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA, ADMIN]);
+    await send(ANA, direct.id, 'reunião amanhã');
+    const outbox = () => env.state.outbox.filter((m) => /Conversas/.test(m.subject));
+    await tasks();
+    assert.equal(outbox().length, 0, 'antes de 15 min, nada');
+    await env.gs.markChatRead(t(ADMIN), direct.id, 1);
+    env.state.clockOffset = 16 * MIN;
+    await tasks();
+    assert.deepEqual(outbox().map((m) => m.to), [BIA], 'só quem não leu');
+    assert.match(outbox()[0].text, /reunião amanhã/);
+    await send(ANA, direct.id, 'mais uma');
+    env.state.clockOffset = 32 * MIN;
+    await tasks();
+    assert.equal(outbox().filter((m) => m.to === BIA).length, 1, 'no máximo 1 por hora');
+    assert.deepEqual(outbox().map((m) => m.to), [BIA, ADMIN], 'a Gerente (que leu a 1ª) recebe pela 2ª');
+    env.state.clockOffset = 0;
+  });
+
+  test('envios vencidos e não usados são apagados', async () => {
+    const { t, channel, env } = await setup();
+    const { runChatTasks, runCall } = await import('../.test-build/server.mjs');
+    const c = await channel(ANA);
+    const ticket = await env.gs.startChatUpload(t(ANA), c.id, { name: 'v.mp4', mimeType: 'video/mp4', size: 3 });
+    const path = upload(env, ticket, [1, 2, 3]);
+    env.state.clockOffset = 2 * 60 * MIN;
+    await runCall(env.mem.platform, null, () => runChatTasks());
+    assert.ok(!env.state.files.has(path));
+    assert.equal(env.records('chat_envios').length, 0);
+    env.state.clockOffset = 0;
+  });
+});

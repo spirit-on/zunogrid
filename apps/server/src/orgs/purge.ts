@@ -15,6 +15,7 @@ import { withScriptLock } from '../lib/lock';
 import { trashAppFiles } from '../storage/files';
 import { appRemovals, exceptionsToDb, memberAppExceptions } from './access';
 import { appsLock } from './service';
+import { chatInboxKey, chatMembersOf, chatPresenceKey } from '../chat/keys';
 
 /**
  * Limpeza agendada dos apps desinstalados (Function `purgeApps`, de hora em hora). Para cada org com remoção vencida
@@ -95,6 +96,20 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
     plain('docs_conteudo'),
     parent('docs_itens', async (_orgId, item) => removeLiveDocs([`docs.${item.docId}`])),
     attachmentFiles('documentos'),
+  ],
+  conversas: [
+    plain('chat_mensagens'),
+    plain('chat_membros'),
+    plain('chat_envios'),
+    plain('chat_avisos'),
+    plain('chat_status'),
+    // Canal de cada conversa e o canal "minhas conversas" de quem estava nela.
+    parent('chat_conversas', async (orgId, row) => removeLiveDocs([`chat.${row.docId}`, ...chatMembersOf(row).map((email) => chatInboxKey(orgId, email))])),
+    async (orgId) => {
+      await removeLiveDocs([chatPresenceKey(orgId)]);
+      return 0;
+    },
+    attachmentFiles('conversas'),
   ],
   roleta: [plain('roletas')],
   retro: [

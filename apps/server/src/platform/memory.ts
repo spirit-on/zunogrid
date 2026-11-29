@@ -1,4 +1,4 @@
-import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, Platform, Store, StoredDoc, ConfigKey } from './types';
+import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, Platform, Pusher, Store, StoredDoc, ConfigKey } from './types';
 
 /** Plataforma em memória, para os testes (o mesmo papel dos fakes do Apps Script de antes). */
 /**
@@ -148,8 +148,29 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
       if (!prefix.endsWith('/') || prefix.split('/').filter(Boolean).length < 3) throw new Error(`Prefixo amplo demais: ${prefix}`);
       for (const path of [...blobs.keys()]) if (path.startsWith(prefix)) blobs.delete(path);
     },
+    async signUpload(path, contentType, ttlMs) {
+      return `mem://put/${path}?type=${encodeURIComponent(contentType)}&ttl=${ttlMs}`;
+    },
+    async signRead(path, ttlMs, downloadName) {
+      return `mem://get/${path}?ttl=${ttlMs}${downloadName ? `&download=${encodeURIComponent(downloadName)}` : ''}`;
+    },
+    async stat(path) {
+      const blob = blobs.get(path);
+      return blob ? { size: blob.bytes.length, contentType: blob.contentType } : null;
+    },
   };
 
-  const platform: Platform = { store, auth, mailer, files, config: (key) => config[key] ?? null };
-  return { platform, collections, users, outbox, blobs, live, pub };
+  /** Push enviados; endpoints em `gonePush` respondem que a inscrição acabou. */
+  const pushes: { endpoint: string; payload: string }[] = [];
+  const gonePush = new Set<string>();
+  const push: Pusher = {
+    async send(target, payload) {
+      if (gonePush.has(target.endpoint)) return 'gone';
+      pushes.push({ endpoint: target.endpoint, payload });
+      return 'ok';
+    },
+  };
+
+  const platform: Platform = { store, auth, mailer, files, push, config: (key) => config[key] ?? null };
+  return { platform, collections, users, outbox, blobs, live, pub, pushes, gonePush };
 }

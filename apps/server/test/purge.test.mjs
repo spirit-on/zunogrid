@@ -46,7 +46,12 @@ async function world() {
     await env.gs.pushDocUpdate(t, page.id, 'AQHWqPflDgAEAQF0BU9sw6EhAA==', 0);
     await env.gs.setDocCursor(t, page.id, '{}');
     await env.gs.uploadAttachment(t, { owner: 'documentos', recordId: page.id, name: 'foto.png', mimeType: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64') });
-    return { org, deal: d, retro, game, liveId: opened.liveId, room, page };
+    const channel = await env.gs.createChatChannel(t, org.id, { name: 'geral', description: '', private: true, members: [] });
+    const ticket = await env.gs.startChatUpload(t, channel.id, { name: 'v.mp4', mimeType: 'video/mp4', size: 3 });
+    env.state.files.set(decodeURIComponent(ticket.url.slice('mem://put/'.length).split('?')[0]), { bytes: new Uint8Array([1, 2, 3]), contentType: 'video/mp4' });
+    await env.gs.sendChatMessage(t, channel.id, { text: 'oi', replyTo: null, attachments: [{ uploadId: ticket.uploadId }], mentions: [] }, -1);
+    await env.gs.setChatPresence(t, org.id, 'online');
+    return { org, deal: d, retro, game, liveId: opened.liveId, room, page, channel };
   };
   const acme = await fill('Acme', 'ACME');
   const beta = await fill('Beta', 'BETA');
@@ -54,7 +59,7 @@ async function world() {
 }
 
 const byOrg = (env, collection, orgId) => env.records(collection).filter((r) => r.org_id === orgId);
-const REMOVED = ['contatos', 'crm', 'formularios', 'documentos', 'retro', 'quiz', 'poker'];
+const REMOVED = ['contatos', 'crm', 'formularios', 'documentos', 'conversas', 'retro', 'quiz', 'poker'];
 const COLLECTIONS = {
   contatos: ['contatos', 'marcadores_contato'],
   crm: ['crm_etapas', 'crm_oportunidades', 'crm_historico', 'crm_tarefas', 'crm_marcadores', 'formularios_links'],
@@ -63,6 +68,7 @@ const COLLECTIONS = {
   quiz: ['quizzes', 'quiz_partidas', 'quiz_jogadores', 'quiz_respostas'],
   poker: ['poker_salas', 'poker_itens'],
   documentos: ['docs_itens', 'docs_conteudo', 'docs_atualizacoes'],
+  conversas: ['chat_conversas', 'chat_membros', 'chat_mensagens'],
 };
 
 /** Roda rodadas pequenas até terminar (conta quantas foram). */
@@ -101,6 +107,10 @@ describe('limpeza dos apps desinstalados', () => {
     assert.ok(!env.state.live.has(`docs.${acme.page.id}`), 'canal da página apagado');
     assert.ok(![...env.state.files.keys()].some((p) => p.startsWith(`anexos/${acme.org.id}/documentos/`)), 'imagens das páginas apagadas');
     assert.ok(env.state.live.has(`docs.${beta.page.id}`), 'canal da Beta intacto');
+    assert.ok(!env.state.live.has(`chat.${acme.channel.id}`) && !env.state.live.has(`chatp.${acme.org.id}`), 'canais das Conversas apagados');
+    assert.ok(![...env.state.live.keys()].some((k) => k.startsWith(`chatu.${acme.org.id}.`)), 'canais "minhas conversas" apagados');
+    assert.ok(![...env.state.files.keys()].some((p) => p.startsWith(`anexos/${acme.org.id}/conversas/`)), 'mídias das Conversas apagadas');
+    assert.ok(env.state.live.has(`chat.${beta.channel.id}`), 'Conversas da Beta intactas');
     if (acme.liveId) assert.deepEqual(env.state.pub.get(acme.liveId), { gone: true }, 'visão pública do quiz vira gone');
 
     for (const [c, n] of Object.entries(betaCounts)) assert.equal(byOrg(env, c, beta.org.id).length, n, `${c} da Beta intacto`);

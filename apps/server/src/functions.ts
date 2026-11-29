@@ -1,14 +1,16 @@
 /**
- * Cloud Functions (entrada do deploy). Duas Functions:
+ * Cloud Functions (entrada do deploy). Três Functions:
  * - `api` (callable): o front manda { name, args } (ver apps/web/src/api/index.ts) e a identidade vem do token do
  *   Firebase Auth que o SDK anexa à chamada.
  * - `purgeApps` (agendada, de hora em hora): apaga os dados dos apps desinstalados há mais de 30 dias
  *   (orgs/purge.ts). Não é chamável de fora.
+ * - `chatTasks` (agendada, a cada 10 min): e-mail de resumo das Conversas não lidas e limpeza dos envios de mídia
+ *   vencidos (chat/notify.ts). Não é chamável de fora.
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { handlers, identityOf, PublicError, runCall, runPurge } from './index';
+import { handlers, identityOf, PublicError, runCall, runChatTasks, runPurge } from './index';
 import { firebasePlatform } from './platform/firebase';
 import type { Platform } from './platform/types';
 
@@ -60,5 +62,12 @@ export const purgeApps = onSchedule(
     // Sem segredos: a limpeza não manda e-mail. O orçamento de 420 s deixa folga para os 540 s da Function.
     const result = await runCall(getPlatform(), null, () => runPurge({ budgetMs: 420_000 }));
     if (!result.done) console.log('[purgeApps] rodada cheia; continua na próxima');
+  },
+);
+
+export const chatTasks = onSchedule(
+  { schedule: 'every 10 minutes', timeZone: 'America/Sao_Paulo', region: 'southamerica-east1', secrets: [RESEND_API_KEY], memory: '256MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0 },
+  async () => {
+    await runCall(getPlatform(), null, () => runChatTasks());
   },
 );
