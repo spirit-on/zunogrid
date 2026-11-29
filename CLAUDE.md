@@ -37,7 +37,8 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
 2. **O front fala com o back apenas por `apps/web/src/api`.** Componentes e hooks nunca usam o SDK do Firebase
    diretamente; chamam `api.<função>()` (Promise), `auth.*` (login) ou `watchVersion` (ao vivo). O SDK fica em
    `api/firebase.ts` (a configuração web do Firebase é pública; quem protege são as regras e o servidor).
-3. **Uma Cloud Function só, `api`** (`apps/server/src/functions.ts`, callable): o front manda `{ name, args }` e ela
+3. **Uma Cloud Function para o front, `api`** (`apps/server/src/functions.ts`, callable), mais a agendada `purgeApps`
+   (de hora em hora, não chamável de fora; ver "Loja de aplicativos"). O front manda `{ name, args }` e a `api`
    chama `handlers[name]` (`apps/server/src/index.ts`). A identidade vem do token do Firebase Auth (só e-mail
    verificado), posta no contexto da chamada (`runCall`); o 1º argumento "token" das funções sobrou do Apps Script e
    é ignorado. **Qualquer visitante pode chamar qualquer nome**: toda função passa por `expose()` (`api/expose.ts`),
@@ -136,12 +137,22 @@ O `viewport` é definido em `apps/web/index.html`.
   para ela.
 - **Catálogo de apps** em `packages/shared` (`APPS`: id, nome, descrição, categoria (`APP_CATEGORIES`), texto e
   lista do "Saiba mais", `status: 'ready' | 'soon'`). App `soon` aparece no lançador e abre `apps/ComingSoonPage`.
-  A org guarda só os **desinstalados** (`organizacoes.apps_desligados`), então app novo nasce instalado em todas.
+  **Org nova nasce sem nenhum app**: a org guarda os **instalados** (`apps_instalados`, com `apps_modelo = 2`). Orgs de
+  antes desta regra (sem `apps_modelo`) seguem pelo modelo antigo, `apps_desligados` (app novo aparecia instalado),
+  até a primeira gravação na loja, que migra mantendo os mesmos apps (`enabledApps`, `orgs/access.ts`).
 - **Loja de aplicativos** (`#/o/:orgKey/aplicativos`, `apps/AppStorePage`): categorias e filtro instalados/não
   instalados na barra lateral (selects no celular), busca, cards com Instalar/Abrir, "Saiba mais" e ⋮ → Desinstalar.
-  Todo membro vê a loja; instalar/desinstalar (`setOrgApps`) é de quem gerencia a org. Desinstalar só tira o app
-  do menu: os dados ficam (e a exceção de papel do app também). Telas de app passam pelo `AppGate` (inexistente ou
-  não instalado → aviso). Todo membro vê todos os apps instalados; o que faz em cada um vem do papel (acima).
+  Todo membro vê a loja; instalar/desinstalar (`setOrgApps`, trava `apps.<org>`) é de quem gerencia a org.
+  **Desinstalar agenda a remoção dos dados** em `APP_REMOVAL_DAYS` (30) dias (`apps_remocao`, JSON `{app: ISO}`;
+  `Organization.appRemovals`): no prazo o app some do menu, ninguém acessa os dados e **reinstalar devolve tudo**;
+  vencido o prazo, a Function agendada `purgeApps` (`orgs/purge.ts`, `runPurge`) apaga em lotes os documentos, os
+  anexos (`anexos/<org>/<app>/` inteiro) e os canais ao vivo daquele app naquela org, retomando na rodada seguinte se
+  o tempo acabar; ao terminar, tira a remoção e a exceção de papel do app nos vínculos. Reinstalar com o prazo
+  vencido é recusado até a limpeza acabar. App que já estava desligado no modelo antigo não entra em remoção (os
+  dados tinham ficado prometidos). A confirmação da loja mostra a data e o que será apagado (`APP_DATA_SUMMARY`,
+  `APP_DEPENDENTS` no shared). Telas de app passam pelo `AppGate` (inexistente ou não instalado → aviso). Todo
+  membro vê todos os apps instalados; o que faz em cada um vem do papel (abaixo). Lançador vazio: quem gerencia vê
+  o atalho para a loja.
 - **Nas regras dos apps abaixo**, "qualquer membro cria/edita" quer dizer **Editor** (o Leitor só vê, salvo ao vivo) e
   "quem gerencia" quer dizer **Administrador do app**.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
@@ -193,7 +204,9 @@ O `viewport` é definido em `apps/web/index.html`.
   de quem criou ou de quem gerencia; excluir resposta é de quem gerencia. Formulários padrão (Demonstração,
   Contrato) nascem na primeira listagem. Cada formulário tem um **link aberto** (desligado ao nascer;
   `setFormAccepting`), com várias respostas. Respostas dos links individuais do CRM também entram em
-  `formularios_respostas` (com `oportunidade_id`). `listFormTemplates` não exige o app instalado (o CRM usa).
+  `formularios_respostas` (com `oportunidade_id`). `listFormTemplates` exige o app instalado, inclusive para o CRM: sem
+  Formulários, a aba da oportunidade mostra os links já enviados mas não envia novos; sem Contatos, o CRM não lista
+  nem grava contato (o que estava gravado fica).
   **Links públicos**: `<APP_URL>/#/formulario/<token>` (64 hex), do link aberto (`formularios.token`) ou individual
   (`formularios_links.token`); links antigos `?formulario=<token>` viram `#/formulario/<token>` (`PublicFormPage`,
   fora dos guardas de login; campos em `apps/forms/FormFields`, também usados na
@@ -289,7 +302,9 @@ O `viewport` é definido em `apps/web/index.html`.
   Excluir apaga de vez. Quem enxerga o registro enxerga os anexos; para outro app ter anexos, acrescente o dono em
   `AttachmentOwner` e em `OWNERS` (`attachments/service.ts`).
 - **Para construir um app:** troque o `status` para `ready`, crie a rota `o/:orgKey/<id>` em `router.tsx` antes de
-  `:appId`, envolva a página em `<AppGate app="<id>">` e use `useOrg()` para a org atual.
+  `:appId`, envolva a página em `<AppGate app="<id>">` e use `useOrg()` para a org atual. **Declare o que apagar**
+  quando o app for desinstalado: passos em `PURGE` (`apps/server/src/orgs/purge.ts`, filhos antes dos pais; todo
+  filtro prende `org_id` ou um `*_id`) e o resumo em `APP_DATA_SUMMARY`.
 - **Ícones dos apps** (`apps/AppIcon.tsx`): desenho próprio, 64×64, 2–3 formas chapadas sobrepostas, paleta da
   Spiriton. Não copie ícones de outros produtos (nem do Odoo).
 - Cards ou ícones: toda grade (orgs, apps, projetos) tem o seletor de visão (`entities/view.tsx`); a escolha fica

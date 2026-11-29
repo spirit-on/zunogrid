@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  * RASCUNHO redigido a partir do que o sistema faz de fato (ver CLAUDE.md). Precisa de revisão jurídica antes de
  * valer. Ao mudar o que o sistema coleta ou com quem compartilha, atualize aqui e a data abaixo.
  */
-export const LEGAL_UPDATED_AT = '28 de novembro de 2026';
+export const LEGAL_UPDATED_AT = '29 de novembro de 2026';
 const CONTACT = 'atendimento@spiriton.com.br';
 
 const Mail = () => <Anchor href={`mailto:${CONTACT}`}>{CONTACT}</Anchor>;
@@ -129,8 +129,10 @@ export function PrivacyPolicy() {
 
       <Section title="7. Por quanto tempo guardamos">
         <P>
-          Os dados ficam guardados enquanto a organização usar o serviço ou até serem excluídos por ela. Códigos de
-          acesso valem 15 minutos. Arquivos excluídos são apagados na hora.
+          Os dados ficam guardados enquanto a organização usar o serviço ou até serem excluídos por ela. Quando a
+          organização desinstala um aplicativo, os dados dele (inclusive os arquivos) são apagados de vez 30 dias
+          depois; até lá, reinstalar recupera tudo. Códigos de acesso valem 15 minutos. Arquivos excluídos são apagados
+          na hora.
         </P>
       </Section>
 
