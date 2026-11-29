@@ -70,7 +70,7 @@ function EditableList<T extends { id: string; name: string }>({
           );
         })}
         <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => onChange([...items, create()])} disabled={items.length >= max} w="fit-content">
-          Acrescentar
+          Adicionar
         </Button>
       </Stack>
     </Card>

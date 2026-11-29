@@ -154,7 +154,7 @@ export function ObjectiveModal({
                   setNewInitiative('');
                 }}
               >
-                Pôr
+                Adicionar
               </Button>
             </Group>
           </Stack>

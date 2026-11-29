@@ -64,7 +64,7 @@ function KanbanArea() {
 }
 
 const TABS = [
-  { value: '', label: 'Quadro' },
+  { value: 'quadro', label: 'Quadro' },
   { value: 'lista', label: 'Lista' },
   { value: 'epicos', label: 'Épicos' },
 ];
@@ -115,7 +115,8 @@ function KanbanProject({ projectId }: { projectId: string }) {
 
   // Aba atual pela rota: `/projetos/SHV` = quadro; `/projetos/SHV/lista` etc. A ficha do item fica fora das abas.
   const rest = location.pathname.slice(base.length).replace(/^\//, '');
-  const tab = rest.split('/')[0] ?? '';
+  // O Mantine não aceita aba com valor vazio: a raiz do projeto é a aba "quadro".
+  const tab = rest.split('/')[0] || 'quadro';
   const tabs = canAdmin ? [...TABS, { value: 'configuracoes', label: 'Configurar' }] : TABS;
 
   return (
@@ -125,7 +126,7 @@ function KanbanProject({ projectId }: { projectId: string }) {
       }
     >
       {tab !== 'itens' && (
-        <Tabs value={tab} onChange={(v) => navigate(v ? `${base}/${v}` : base)} mb="md">
+        <Tabs value={tab} onChange={(v) => navigate(!v || v === 'quadro' ? base : `${base}/${v}`)} mb="md">
           <Tabs.List>
             {tabs.map((t) => (
               <Tabs.Tab key={t.value} value={t.value}>
