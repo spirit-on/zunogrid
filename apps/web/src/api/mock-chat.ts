@@ -11,6 +11,8 @@ import {
   type ChatPresenceMark,
   type ChatSync,
   type ChatRing,
+  type FeedComment,
+  type FeedPost,
   type ChatRingDecline,
   type MeetingJoin,
   type ServerApi,
@@ -61,6 +63,8 @@ interface State {
   inbox: Record<string, number>;
   /** Canal "minhas conversas" → toque e recusa (como os campos do servidor). */
   rings?: Record<string, { toque: ChatRing | null; recusa: ChatRingDecline | null }>;
+  feedVersion?: number;
+  feed?: (Omit<FeedPost, 'canDelete' | 'canEdit' | 'comments' | 'commentCount'> & { orgId: string; mediaUrls: string[]; commentList: FeedComment[] })[];
 }
 
 type Listener = (data: Record<string, unknown> | null) => void;
@@ -95,6 +99,17 @@ type ChatMock = Pick<
   | 'joinChatCall'
   | 'listChatCalls'
   | 'declineChatCall'
+  | 'getFeed'
+  | 'startFeedUpload'
+  | 'createFeedPost'
+  | 'updateFeedPost'
+  | 'deleteFeedPost'
+  | 'reactFeedPost'
+  | 'pinFeedPost'
+  | 'getFeedComments'
+  | 'addFeedComment'
+  | 'deleteFeedComment'
+  | 'getFeedMediaUrl'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -116,6 +131,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
         ? { org: c.orgId, seq: c.seq, total: c.total, publico: c.kind === 'CHANNEL' && !c.private, membros: c.members, ultima: { em: c.lastAt, previa: c.lastPreview, autor: c.lastAuthor } }
         : null;
     }
+    if (key.startsWith('chatf.')) return { org: key.slice(6), versao: String((state.feed ?? []).length) + ':' + String(state.feedVersion ?? 0) };
     if (key.startsWith('chatp.')) return { org: key.slice(6), pessoas: state.presence[key.slice(6)] ?? {} };
     if (key.startsWith('chatu.')) return { versao: String(state.inbox[key] ?? 0), toque: state.rings?.[key]?.toque ?? null, recusa: state.rings?.[key]?.recusa ?? null };
     return null;
@@ -223,6 +239,26 @@ export function createChatMock(ctx: MockContext): ChatMock {
     });
     const title = c.kind === 'CHANNEL' ? `#${c.name}` : c.members.filter((e) => e !== me).map(ctx.nameFromEmail).join(', ') || 'Chamada';
     return { url: LIVEKIT_URL, token: jwt, identity, name: session.user.name, meetingId: c.id, meetingName: title, orgName: org.name, member: true, canManage: false, liveKey: null, startedAt: null, serverNow: now() };
+  }
+
+  function feedAccess(token: string, orgId: string) {
+    const { session, org } = ctx.requireOrg(token, orgId);
+    if (!org.apps.includes('conversas')) throw new Error('Organização não encontrada.');
+    return { me: session.user.email.toLowerCase(), role: org.appRoles.conversas };
+  }
+  function feedPost(token: string, postId: string) {
+    const state = load();
+    const post = (state.feed ?? []).find((p) => p.id === postId);
+    if (!post) throw new Error('Publicação não encontrada.');
+    return { state, post, ...feedAccess(token, post.orgId) };
+  }
+  function feedView(p: NonNullable<State['feed']>[number], me: string, role: string): FeedPost {
+    const { orgId: _o, mediaUrls: _m, commentList, ...rest } = p;
+    return { ...rest, commentCount: commentList.length, comments: commentList.slice(-3), canDelete: p.author === me || role === 'ADMIN', canEdit: p.author === me };
+  }
+  function saveFeed(state: State, orgId: string) {
+    state.feedVersion = (state.feedVersion ?? 0) + 1;
+    save(state, [`chatf.${orgId}`]);
   }
 
   const strip = (m: StoredMessage): ChatMessage => {
@@ -485,6 +521,91 @@ export function createChatMock(ctx: MockContext): ChatMock {
       const uploadId = crypto.randomUUID();
       uploads.set(uploadId, { name: request.name, mimeType: request.mimeType || 'application/octet-stream', size: request.size, url: null });
       return { uploadId, url: `mock-upload:${uploadId}`, contentType: request.mimeType || 'application/octet-stream' };
+    },
+    getFeed(token, orgId) {
+      const { me, role } = feedAccess(token, orgId);
+      const state = load();
+      const posts = (state.feed ?? []).filter((p) => p.orgId === orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => feedView(p, me, role));
+      return { posts: posts.filter((p) => !p.pinned), pinned: posts.filter((p) => p.pinned), before: null, liveKey: `chatf.${orgId}`, canModerate: role === 'ADMIN' };
+    },
+    startFeedUpload(token, orgId, request) {
+      feedAccess(token, orgId);
+      if (!/^(image|video)\//.test(request.mimeType)) throw new Error('Tipo de arquivo não aceito.');
+      const uploadId = crypto.randomUUID();
+      uploads.set(uploadId, { name: request.name, mimeType: request.mimeType, size: request.size, url: null });
+      return { uploadId, url: `mock-upload:${uploadId}`, contentType: request.mimeType };
+    },
+    createFeedPost(token, orgId, input) {
+      const { me, role } = feedAccess(token, orgId);
+      if (!input.text.trim() && !input.media.length) throw new Error('Escreva alguma coisa.');
+      const media: ChatAttachment[] = [];
+      const urls: string[] = [];
+      for (const m of input.media) {
+        const up = uploads.get(m.uploadId);
+        if (!up) throw new Error('Envio não encontrado.');
+        media.push({ kind: chatKindOf(up.mimeType), name: up.name, mimeType: up.mimeType, size: up.size, ...(m.width && m.height ? { width: m.width, height: m.height } : {}) });
+        urls.push(up.url ?? '');
+        uploads.delete(m.uploadId);
+      }
+      const state = load();
+      const post = { id: crypto.randomUUID(), orgId, author: me, authorName: ctx.nameFromEmail(me), text: input.text.trim(), mentions: input.mentions, media, mediaUrls: urls, reactions: {}, pinned: false, createdAt: now(), editedAt: '', commentList: [] };
+      state.feed = [...(state.feed ?? []), post];
+      saveFeed(state, orgId);
+      return feedView(post, me, role);
+    },
+    updateFeedPost(token, postId, text) {
+      const { state, post, me, role } = feedPost(token, postId);
+      if (post.author !== me) throw new Error('Só quem publicou pode editar.');
+      Object.assign(post, { text: text.trim(), editedAt: now() });
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    deleteFeedPost(token, postId) {
+      const { state, post, me, role } = feedPost(token, postId);
+      if (post.author !== me && role !== 'ADMIN') throw new Error('Só quem publicou ou o Administrador do app pode apagar.');
+      state.feed = (state.feed ?? []).filter((p) => p.id !== postId);
+      saveFeed(state, post.orgId);
+    },
+    reactFeedPost(token, postId, emoji) {
+      const { state, post, me, role } = feedPost(token, postId);
+      const list = post.reactions[emoji] ?? [];
+      post.reactions = { ...post.reactions, [emoji]: list.includes(me) ? list.filter((e) => e !== me) : [...list, me] };
+      if (!post.reactions[emoji]!.length) delete post.reactions[emoji];
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    pinFeedPost(token, postId, pinned) {
+      const { state, post, me, role } = feedPost(token, postId);
+      if (role !== 'ADMIN') throw new Error('Só o Administrador do app fixa publicações.');
+      post.pinned = pinned;
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    getFeedComments(token, postId) {
+      return feedPost(token, postId).post.commentList;
+    },
+    addFeedComment(token, postId, text, mentions) {
+      const { state, post, me, role } = feedPost(token, postId);
+      if (!text.trim()) throw new Error('Escreva alguma coisa.');
+      post.commentList.push({ id: crypto.randomUUID(), author: me, authorName: ctx.nameFromEmail(me), text: text.trim(), mentions, createdAt: now() });
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    deleteFeedComment(token, commentId) {
+      const state = load();
+      const post = (state.feed ?? []).find((p) => p.commentList.some((c) => c.id === commentId));
+      if (!post) throw new Error('Comentário não encontrado.');
+      const { me, role } = feedAccess(token, post.orgId);
+      const comment = post.commentList.find((c) => c.id === commentId)!;
+      if (comment.author !== me && role !== 'ADMIN') throw new Error('Só quem comentou ou o Administrador do app pode apagar.');
+      post.commentList = post.commentList.filter((c) => c.id !== commentId);
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    getFeedMediaUrl(token, postId, index) {
+      const url = feedPost(token, postId).post.mediaUrls[index];
+      if (!url) throw new Error('No modo de teste, a mídia só abre na aba que enviou.');
+      return url;
     },
     getChatCall(token, id) {
       const { c } = find(token, id);

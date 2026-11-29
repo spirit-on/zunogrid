@@ -211,7 +211,7 @@ describe('superfície', () => {
       'bloqueios_login',
       'chat_avisos',
       'chat_conversas',
-      'chat_envios',
+      'chat_envios', 'chat_feed', 'chat_feed_comentarios',
       'chat_membros',
       'chat_mensagens',
       'chat_push',

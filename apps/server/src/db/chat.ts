@@ -100,3 +100,13 @@ export type ChatUploadRow = NonNullable<Awaited<ReturnType<typeof chatUploads.by
 export async function allChatRows(collection: 'chat_avisos' | 'chat_envios'): Promise<TableRow<string>[]> {
   return (await platform().store.all(collection)).map((d) => ({ docId: d.id, data: d.data }));
 }
+
+/**
+ * Feed das Conversas. `chat_feed`: `mes` (AAAA-MM do criado_em; a busca é por mês), `anexos` (JSON como nas mensagens,
+ * com o caminho no Storage), `mencoes` e `reacoes` (JSON), `fixado` SIM, `comentarios` (contagem). Comentários em
+ * `chat_feed_comentarios` (`post_id`).
+ */
+export const chatFeed = orgRepository('chat_feed', ['id', 'org_id', 'autor', 'texto', 'anexos', 'mencoes', 'reacoes', 'fixado', 'comentarios', 'mes', 'criado_em', 'editado_em'] as const);
+export type ChatFeedRow = NonNullable<Awaited<ReturnType<typeof chatFeed.byId>>>;
+
+export const chatFeedComments = orgRepository('chat_feed_comentarios', ['id', 'org_id', 'post_id', 'autor', 'texto', 'mencoes', 'criado_em'] as const);

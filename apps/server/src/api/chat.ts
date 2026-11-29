@@ -6,6 +6,7 @@ import * as media from '../chat/media';
 import * as notify from '../chat/notify';
 import * as presence from '../chat/presence';
 import * as call from '../chat/call';
+import * as feed from '../chat/feed';
 import { chatInboxKey, chatPresenceKey } from '../chat/keys';
 import { PublicError } from '../lib/errors';
 import { expose } from './expose';
@@ -93,6 +94,17 @@ type ChatApi = Pick<
   | 'joinChatCall'
   | 'listChatCalls'
   | 'declineChatCall'
+  | 'getFeed'
+  | 'startFeedUpload'
+  | 'createFeedPost'
+  | 'updateFeedPost'
+  | 'deleteFeedPost'
+  | 'reactFeedPost'
+  | 'pinFeedPost'
+  | 'getFeedComments'
+  | 'addFeedComment'
+  | 'deleteFeedComment'
+  | 'getFeedMediaUrl'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -140,6 +152,24 @@ export const chatApi: ChatApi = {
   getChatCall: expose('getChatCall', async (token, cid) => call.getChatCall(await requireSession(token), id(cid))),
   joinChatCall: expose('joinChatCall', async (token, cid, video) => call.joinChatCall(await requireSession(token), id(cid), video === true)),
   listChatCalls: expose('listChatCalls', async (token, org) => call.listChatCalls(await requireSession(token), orgId(org))),
+  getFeed: expose('getFeed', async (token, org, before) => feed.getFeed(await requireSession(token), orgId(org), before === null || before === undefined ? null : str(before, 7))),
+  startFeedUpload: expose('startFeedUpload', async (token, org, request) => {
+    const data = requireObject(request);
+    return feed.startFeedUpload(await requireSession(token), orgId(org), { name: str(data.name, 300), mimeType: str(data.mimeType ?? '', 200), size: int(data.size, 1) });
+  }),
+  createFeedPost: expose('createFeedPost', async (token, org, input) => {
+    const data = requireObject(input);
+    const sent = parseSend({ text: data.text, mentions: data.mentions, attachments: data.media, replyTo: null });
+    return feed.createFeedPost(await requireSession(token), orgId(org), { text: sent.text, mentions: sent.mentions, media: sent.attachments });
+  }),
+  updateFeedPost: expose('updateFeedPost', async (token, pid, text, mentions) => feed.updateFeedPost(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []))),
+  deleteFeedPost: expose('deleteFeedPost', async (token, pid) => feed.deleteFeedPost(await requireSession(token), id(pid, 'Publicação'))),
+  reactFeedPost: expose('reactFeedPost', async (token, pid, emoji) => feed.reactFeedPost(await requireSession(token), id(pid, 'Publicação'), str(emoji, 20))),
+  pinFeedPost: expose('pinFeedPost', async (token, pid, pinned) => feed.pinFeedPost(await requireSession(token), id(pid, 'Publicação'), pinned === true)),
+  getFeedComments: expose('getFeedComments', async (token, pid) => feed.getFeedComments(await requireSession(token), id(pid, 'Publicação'))),
+  addFeedComment: expose('addFeedComment', async (token, pid, text, mentions) => feed.addFeedComment(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []))),
+  deleteFeedComment: expose('deleteFeedComment', async (token, cid) => feed.deleteFeedComment(await requireSession(token), id(cid, 'Comentário'))),
+  getFeedMediaUrl: expose('getFeedMediaUrl', async (token, pid, index) => feed.getFeedMediaUrl(await requireSession(token), id(pid, 'Publicação'), int(index, 0))),
   declineChatCall: expose('declineChatCall', async (token, cid) => call.declineChatCall(await requireSession(token), id(cid))),
   getChatMediaUrl: expose('getChatMediaUrl', async (token, cid, seq, index) => media.getChatMediaUrl(await requireSession(token), id(cid), int(seq, 1), int(index, 0))),
   setChatPresence: expose('setChatPresence', async (token, org, state) => {

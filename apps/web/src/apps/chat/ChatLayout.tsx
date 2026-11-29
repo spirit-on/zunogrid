@@ -1,5 +1,5 @@
 import { Alert, AppShell, Button, Center, Loader } from '@mantine/core';
-import { Outlet, useParams } from 'react-router';
+import { Outlet, useLocation, useParams } from 'react-router';
 import { IncomingCall } from './IncomingCall';
 import { AppHeader } from '../../components/AppHeader';
 import { HeaderTitle } from '../../components/HeaderTitle';
@@ -28,6 +28,9 @@ function ChatArea() {
   const { token } = useSession();
   const chat = useChatState(token, org.id, org.apps.includes('reunioes'));
   const { conversationId } = useParams();
+  // No celular, a lista some quando algo está aberto à direita (uma conversa ou o Feed).
+  const location = useLocation();
+  const open = !!conversationId || location.pathname.endsWith('/conversas/feed');
   return (
     <ChatContext.Provider value={chat}>
       <AppShell header={{ height: 56 }} padding={0}>
@@ -48,10 +51,10 @@ function ChatArea() {
             </Alert>
           ) : (
             <div className={classes.shell}>
-              <aside className={`${classes.side} ${conversationId ? classes.hideMobile : ''}`}>
-                <ChatList activeId={conversationId ?? null} />
+              <aside className={`${classes.side} ${open ? classes.hideMobile : ''}`}>
+                <ChatList activeId={conversationId ?? (open ? 'feed' : null)} />
               </aside>
-              <section className={`${classes.main} ${conversationId ? '' : classes.hideMobile}`}>
+              <section className={`${classes.main} ${open ? '' : classes.hideMobile}`}>
                 <Outlet />
               </section>
             </div>

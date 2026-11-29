@@ -106,6 +106,8 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
     attachmentFiles('documentos'),
   ],
   conversas: [
+    plain('chat_feed_comentarios'),
+    plain('chat_feed'),
     plain('chat_mensagens'),
     plain('chat_membros'),
     plain('chat_envios'),
@@ -114,7 +116,7 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
     // Canal de cada conversa e o canal "minhas conversas" de quem estava nela.
     parent('chat_conversas', async (orgId, row) => removeLiveDocs([`chat.${row.docId}`, ...chatMembersOf(row).map((email) => chatInboxKey(orgId, email))])),
     async (orgId) => {
-      await removeLiveDocs([chatPresenceKey(orgId)]);
+      await removeLiveDocs([chatPresenceKey(orgId), `chatf.${orgId}`]);
       return 0;
     },
     attachmentFiles('conversas'),

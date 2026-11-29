@@ -48,6 +48,7 @@ import type {
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
+import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
 import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
@@ -525,6 +526,7 @@ export * from './chat';
 export * from './meet';
 export * from './kanban';
 export * from './okrs';
+export * from './feed';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -728,6 +730,23 @@ export interface ServerApi {
   joinChatCall(token: string, conversationId: string, video: boolean): MeetingJoin;
   /** Recusar (ou parar o toque de) uma chamada: some o toque e quem ligou fica sabendo. */
   declineChatCall(token: string, conversationId: string): void;
+  /*
+   * Feed das Conversas (toda a org). Todo membro com o app publica, comenta e reage; quem escreveu edita e apaga; o
+   * Administrador do app fixa e apaga de qualquer um. `before` null = do mês atual para trás.
+   */
+  getFeed(token: string, orgId: string, before: string | null): FeedPage;
+  /** Link de envio de foto/vídeo para um post (como `startChatUpload`). */
+  startFeedUpload(token: string, orgId: string, request: ChatUploadRequest): ChatUploadTicket;
+  createFeedPost(token: string, orgId: string, input: FeedPostInput): FeedPost;
+  updateFeedPost(token: string, postId: string, text: string, mentions: string[]): FeedPost;
+  deleteFeedPost(token: string, postId: string): void;
+  reactFeedPost(token: string, postId: string, emoji: string): FeedPost;
+  pinFeedPost(token: string, postId: string, pinned: boolean): FeedPost;
+  getFeedComments(token: string, postId: string): FeedComment[];
+  addFeedComment(token: string, postId: string, text: string, mentions: string[]): FeedPost;
+  deleteFeedComment(token: string, commentId: string): FeedPost;
+  /** Link de leitura (6 h) da mídia `index` do post. */
+  getFeedMediaUrl(token: string, postId: string, index: number): string;
   setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
   setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;
   savePushSubscription(token: string, subscription: ChatPushSubscription): void;

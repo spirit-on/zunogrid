@@ -170,6 +170,32 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
 }
 
 /**
+ * Push simples (Feed: menção, comentário no meu post): para cada pessoa ainda na org, sem "não perturbe", nos aparelhos
+ * com notificação ligada. Sem push ativo, nada (o Feed não manda e-mail). Melhor esforço: falha não desfaz nada.
+ */
+export async function pushPeople(orgId: string, emails: string[], message: { title: string; body: string; url: string; tag: string }): Promise<void> {
+  const targets = [...new Set(emails)];
+  if (!targets.length) return;
+  let keys: Promise<VapidKeys> | null = null;
+  await Promise.allSettled(
+    targets.map(async (email) => {
+      const [status, inOrg, subs] = await Promise.all([chatStatus.byId(statusId(orgId, email)), stillInOrg(orgId, email), chatPushTable().where('email', email)]);
+      if (!inOrg || status?.data.nao_perturbe === 'SIM' || !subs.length) return;
+      keys ??= vapidKeys();
+      const vapid = await keys;
+      await Promise.allSettled(
+        subs
+          .filter((sub) => isPushEndpoint(sub.data.endpoint))
+          .map(async (sub) => {
+            const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, JSON.stringify(message), vapid, appUrl());
+            if (result === 'gone') await chatPushTable().deleteRows([sub]);
+          }),
+      );
+    }),
+  );
+}
+
+/**
  * Tarefas agendadas (Function `chatTasks`, a cada 10 min): e-mail de resumo para quem continua sem ler (no máximo 1 por
  * hora por pessoa) e limpeza dos envios de mídia vencidos e não usados.
  */

@@ -51,22 +51,29 @@ export async function startChatUpload(session: AuthSession, conversationId: stri
   const ctx = await requireConversation(session, conversationId);
   requireJoined(ctx);
   if (ctx.row.data.arquivada === 'SIM') throw new PublicError('Canal arquivado.');
+  return issueUpload(ctx.row.data.org_id, conversationId, ctx.who.email, request, ALLOWED);
+}
+
+/**
+ * Emite o link de envio (preso ao tipo e ao caminho `anexos/<org>/conversas/<escopo>/…`) e guarda o envio por 1 h.
+ * `scope` = id da conversa, ou `feed` para os posts do Feed.
+ */
+export async function issueUpload(orgId: string, scope: string, email: string, request: ChatUploadRequest, allowed: Set<string>): Promise<ChatUploadTicket> {
   const name = String(request.name ?? '').trim().slice(0, 150);
   const ext = attachmentExtension(name);
-  if (!name || !ALLOWED.has(ext)) throw new PublicError(`Tipo de arquivo não aceito${ext ? ` (.${ext})` : ''}.`);
+  if (!name || !allowed.has(ext)) throw new PublicError(`Tipo de arquivo não aceito${ext ? ` (.${ext})` : ''}.`);
   const size = Number(request.size);
   if (!Number.isInteger(size) || size <= 0) throw new PublicError('Arquivo vazio.');
   if (size > CHAT_LIMITS.file) throw new PublicError('Arquivos de até 100 MB.');
   const contentType = MIME.test(String(request.mimeType ?? '')) && request.mimeType.length <= 100 ? request.mimeType.toLowerCase() : 'application/octet-stream';
-  const orgId = ctx.row.data.org_id;
   const safe = name.replace(/[^\w.\- ]+/g, '_').slice(0, 120);
-  const path = ['anexos', orgId, 'conversas', conversationId, `${uuid()}-${safe}`].join('/');
+  const path = ['anexos', orgId, 'conversas', scope, `${uuid()}-${safe}`].join('/');
   const id = uuid();
   await chatUploads.insert({
     id,
     org_id: orgId,
-    conversa_id: conversationId,
-    autor: ctx.who.email,
+    conversa_id: scope,
+    autor: email,
     arquivo: path,
     nome: name,
     tipo_mime: contentType,
@@ -84,13 +91,18 @@ const seconds = (value: unknown) => (typeof value === 'number' && Number.isFinit
  * Storage, do tipo e no tamanho declarados. Usado = apagado (não serve para outra mensagem).
  */
 export async function consumeUploads(row: ChatConversationRow, who: ChatAccess, items: ChatSendAttachment[]): Promise<StoredAttachment[]> {
+  return consumeUploadsFor(row.data.org_id, row.data.id, who.email, items);
+}
+
+/** Igual a `consumeUploads`, para qualquer escopo (conversa ou `feed`) da org. */
+export async function consumeUploadsFor(orgId: string, scope: string, email: string, items: ChatSendAttachment[]): Promise<StoredAttachment[]> {
   const out: StoredAttachment[] = [];
   const seen = new Set<string>();
   for (const item of items) {
     if (seen.has(item.uploadId)) throw new PublicError('Envio não encontrado.');
     seen.add(item.uploadId);
     const upload = await chatUploads.byId(item.uploadId);
-    if (!upload || upload.data.autor !== who.email || upload.data.conversa_id !== row.data.id || Date.parse(upload.data.vence_em) < Date.now()) {
+    if (!upload || upload.data.autor !== email || upload.data.org_id !== orgId || upload.data.conversa_id !== scope || Date.parse(upload.data.vence_em) < Date.now()) {
       throw new PublicError('Envio não encontrado.');
     }
     const stat = await platform().files.stat(upload.data.arquivo);

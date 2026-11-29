@@ -8,14 +8,14 @@ import { AudioPlayer } from './AudioPlayer';
 import { mediaUrl } from './media';
 import classes from './chat.module.css';
 
-function useMediaUrl(conversationId: string, seq: number, index: number, enabled = true) {
+function useMediaUrl(conversationId: string, seq: number, index: number, enabled = true, load?: () => Promise<string>) {
   const { token } = useSession();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    mediaUrl(token, conversationId, seq, index).then(
+    (load ? load() : mediaUrl(token, conversationId, seq, index)).then(
       (u) => alive && setUrl(u),
       (err) => alive && setError(errorMessage(err)),
     );
@@ -27,8 +27,21 @@ function useMediaUrl(conversationId: string, seq: number, index: number, enabled
 }
 
 /** Uma mídia da mensagem: foto (toque abre grande), vídeo e áudio tocam ali, documento baixa. */
-export function MediaView({ conversationId, seq, index, attachment }: { conversationId: string; seq: number; index: number; attachment: ChatAttachment }) {
-  const { url, error } = useMediaUrl(conversationId, seq, index, attachment.kind === 'image' || attachment.kind === 'video');
+export function MediaView({
+  conversationId,
+  seq,
+  index,
+  attachment,
+  load,
+}: {
+  conversationId: string;
+  seq: number;
+  index: number;
+  attachment: ChatAttachment;
+  /** Outro jeito de pegar o link (o Feed); sem isso, o da mensagem da conversa. */
+  load?: () => Promise<string>;
+}) {
+  const { url, error } = useMediaUrl(conversationId, seq, index, attachment.kind === 'image' || attachment.kind === 'video', load);
   const [zoom, setZoom] = useState(false);
   const { token } = useSession();
   const [downloading, setDownloading] = useState(false);

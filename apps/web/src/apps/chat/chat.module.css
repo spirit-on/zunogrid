@@ -589,3 +589,79 @@
   border-bottom: 1px solid var(--mantine-color-default-border);
   background: light-dark(var(--mantine-color-green-0), rgba(64, 192, 87, 0.08));
 }
+
+/* Feed: coluna central de leitura (largura toda no celular). */
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.feedColumn {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.feedThumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.feedThumb {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-color-default-hover);
+}
+
+.feedThumb img,
+.feedThumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.feedThumbRemove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: var(--mantine-color-body);
+}
+
+.feedThumbProgress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  background: var(--mantine-color-body);
+}
+
+.feedComments {
+  padding-top: 8px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.feedComment {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+}
+
+.feedIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--mantine-color-brand-6);
+}

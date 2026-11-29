@@ -441,3 +441,40 @@ describe('conversas: ligação direta e canal de voz', () => {
     assert.equal(text.voice, false);
   });
 });
+
+describe('conversas: feed', () => {
+  test('publicar com foto, reagir, comentar; editar só quem publicou; apagar quem publicou ou Administrador', async () => {
+    const { env, org, t } = await setup();
+    const ticket = await env.gs.startFeedUpload(t(ANA), org.id, { name: 'foto.png', mimeType: 'image/png', size: 4 });
+    upload(env, ticket, [1, 2, 3, 4]);
+    await assert.rejects(() => env.gs.startFeedUpload(t(ANA), org.id, { name: 'planilha.xlsx', mimeType: 'application/vnd.ms-excel', size: 4 }), /Tipo de arquivo/);
+    const post = await env.gs.createFeedPost(t(ANA), org.id, { text: 'Bem-vindos @Bia', mentions: [BIA, 'fora@x.com'], media: [{ uploadId: ticket.uploadId, width: 10, height: 10 }] });
+    assert.equal(post.media.length, 1);
+    assert.equal(post.media[0].kind, 'image');
+    assert.deepEqual(post.mentions, [BIA], 'só menciona gente da org');
+    assert.ok((await env.gs.getFeedMediaUrl(t(VIEWER), post.id, 0)).length > 0, 'todo membro vê as mídias');
+    await assert.rejects(() => env.gs.createFeedPost(t(ANA), org.id, { text: 'x', mentions: [], media: [{ uploadId: ticket.uploadId }] }), /Envio não encontrado/, 'envio usado uma vez');
+
+    const liked = await env.gs.reactFeedPost(t(BIA), post.id, '👍');
+    assert.deepEqual(liked.reactions['👍'], [BIA]);
+    assert.deepEqual((await env.gs.reactFeedPost(t(BIA), post.id, '👍')).reactions, {}, 'de novo tira');
+    const commented = await env.gs.addFeedComment(t(VIEWER), post.id, 'Oi!', []);
+    assert.equal(commented.commentCount, 1);
+    assert.equal(commented.comments[0].authorName, 'Leitor');
+
+    await assert.rejects(() => env.gs.updateFeedPost(t(BIA), post.id, 'mudei', []), /Só quem publicou/);
+    assert.equal((await env.gs.updateFeedPost(t(ANA), post.id, 'Bem-vindos!', [])).text, 'Bem-vindos!');
+    await assert.rejects(() => env.gs.pinFeedPost(t(ANA), post.id, true), /Administrador/);
+    assert.equal((await env.gs.pinFeedPost(t(ADMIN), post.id, true)).pinned, true);
+
+    const page = await env.gs.getFeed(t(BIA), org.id, null);
+    assert.equal(page.pinned[0].id, post.id, 'fixado vem à parte');
+    assert.equal(page.posts.length, 0);
+    assert.ok(env.state.live.get(`chatf.${org.id}`).versao);
+
+    await assert.rejects(() => env.gs.deleteFeedPost(t(BIA), post.id), /Só quem publicou/);
+    await env.gs.deleteFeedPost(t(ADMIN), post.id);
+    assert.equal((await env.gs.getFeed(t(ANA), org.id, null)).pinned.length, 0);
+    await assert.rejects(() => env.gs.getFeed(t(OUTSIDER), org.id, null), /não encontrada/);
+  });
+});

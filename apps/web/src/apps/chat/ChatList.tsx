@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Menu, SegmentedControl, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconBell, IconHash, IconMessagePlus, IconPhone, IconPlus, IconSearch, IconVolume } from '@tabler/icons-react';
+import { IconBell, IconHash, IconMessagePlus, IconNews, IconPhone, IconPlus, IconSearch, IconVolume } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { ChatConversation } from '@smarthub/shared';
@@ -151,6 +151,19 @@ export function ChatList({ activeId }: { activeId: string | null }) {
         </Text>
       )}
       <div className={`${classes.scroll} soft-scroll`} style={{ padding: '0 6px' }}>
+        <Link to={`/o/${org.key}/conversas/feed`} className={`${classes.item} ${activeId === 'feed' ? classes.itemActive : ''}`}>
+          <span className={classes.feedIcon} aria-hidden>
+            <IconNews size={20} />
+          </span>
+          <div className={classes.itemBody}>
+            <Text size="sm" fw={500}>
+              Feed
+            </Text>
+            <Text size="xs" c="dimmed" className={classes.ellipsis}>
+              Novidades de toda a organização
+            </Text>
+          </div>
+        </Link>
         <div className={classes.sectionLabel}>Canais</div>
         {channels.map(row)}
         {!channels.length && (

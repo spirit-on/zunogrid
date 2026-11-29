@@ -356,6 +356,13 @@ O `viewport` é definido em `apps/web/index.html`.
   `listChatCalls` (a cada 20 s com a aba visível, só com Reuniões instalado) dá quem está em cada chamada das minhas
   conversas e dos canais de voz públicos (uma `ListRooms` para contar e `ListParticipants` nas que têm gente); a lista
   mostra 📞 e os nomes no lugar da última mensagem.
+  **Feed** (`chat/feed.ts`, `apps/chat/FeedPage`, rota `conversas/feed`, item fixo no topo da lista; `packages/shared/src/feed.ts`;
+  coleções `chat_feed`, `chat_feed_comentarios`): publicações para a org toda (texto com @menção e até 4 fotos/vídeos
+  pelo mesmo envio assinado das mensagens, escopo `feed`: `issueUpload`/`consumeUploadsFor` em `chat/media.ts`),
+  reações, comentários (o post traz os 3 últimos; `getFeedComments` dá todos). Busca **por mês** (`mes` = AAAA-MM, o
+  Firestore só filtra por igualdade): soma meses para trás até 15 posts ou 6 meses; fixados vêm à parte. Todo membro
+  com o app publica, comenta e reage; quem escreveu edita/apaga; o Administrador do app fixa e apaga qualquer um.
+  Menção e comentário no meu post vão por push (`pushPeople`, sem e-mail). Ao vivo: `live/chatf.<org>` (`versao`).
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o

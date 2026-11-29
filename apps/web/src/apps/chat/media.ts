@@ -1,4 +1,4 @@
-import { CHAT_LIMITS, chatKindOf, type ChatSendAttachment } from '@smarthub/shared';
+import { CHAT_LIMITS, chatKindOf, type ChatSendAttachment, type ChatUploadRequest, type ChatUploadTicket } from '@smarthub/shared';
 import { api, uploadChatFile } from '../../api';
 
 /** Links de leitura das mídias (6 h no servidor): guardados por 5 h nesta aba. */
@@ -108,6 +108,8 @@ export async function uploadOne(
   original: File,
   onProgress: (fraction: number) => void,
   extra: { duration?: number; transcript?: string } = {},
+  /** Outro link de envio (o Feed usa `startFeedUpload`); sem isso, o da conversa. */
+  start?: (request: ChatUploadRequest) => Promise<ChatUploadTicket>,
 ): Promise<ChatSendAttachment> {
   if (original.size > CHAT_LIMITS.file) throw new Error(`${original.name}: arquivos de até 100 MB.`);
   const type = original.type || 'application/octet-stream';
@@ -122,7 +124,8 @@ export async function uploadOne(
     meta = { ...(await mediaMeta(original, kind)), ...extra };
     if (kind === 'audio') meta.waveform = await audioWaveform(original);
   }
-  const ticket = await api.startChatUpload(token, conversationId, { name: file.name, mimeType: file.type || type, size: file.size });
+  const request = { name: file.name, mimeType: file.type || type, size: file.size };
+  const ticket = await (start ? start(request) : api.startChatUpload(token, conversationId, request));
   await uploadChatFile(ticket, file, onProgress);
   return { uploadId: ticket.uploadId, ...meta };
 }
