@@ -1,3 +1,4 @@
+import { NotificationsProvider } from './lib/notifications';
 import type { ComponentType } from 'react';
 import { createHashRouter, Navigate, Outlet, useParams } from 'react-router';
 import { readPublicFormBoot } from './api';
@@ -57,13 +58,16 @@ export const router = createHashRouter([
     children: [
       {
         element: (
-          <OrganizationsProvider>
-            <Outlet />
-          </OrganizationsProvider>
+          <NotificationsProvider>
+            <OrganizationsProvider>
+              <Outlet />
+            </OrganizationsProvider>
+          </NotificationsProvider>
         ),
         children: [
           { path: 'organizacoes', element: <OrganizationsPage /> },
           { path: 'usuarios', lazy: page(() => import('./pages/users/UsersPage'), 'UsersPage') },
+          { path: 'notificacoes', lazy: page(() => import('./pages/notifications/NotificationsPage'), 'NotificationsPage') },
           { path: 'perfil', lazy: page(() => import('./pages/profile/ProfilePage'), 'ProfilePage') },
           {
             path: 'o/:orgKey',

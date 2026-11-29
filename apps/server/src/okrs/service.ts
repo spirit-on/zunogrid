@@ -24,6 +24,7 @@ import { listOrgMembers, okrCheckIns, okrCycles, okrKeyResults, okrObjectives, u
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
+import { notify } from '../notifications/service';
 import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /** App OKRs. Ver docs/superpowers/specs/2026-11-29-okrs-design.md. */
@@ -330,5 +331,12 @@ export async function checkInOkr(session: AuthSession, keyResultId: string, inpu
   const at = now();
   await okrKeyResults.update(kr, { atual: value, confianca: input.confidence, atualizado_em: at });
   await okrCheckIns.insert({ id: uuid(), org_id: objective.data.org_id, kr_id: keyResultId, objetivo_id: objective.data.id, valor: value, confianca: input.confidence, nota: note, autor: who.email, criado_em: at });
+  const risk = input.confidence === 'OFF_TRACK' ? ' (fora do rumo)' : input.confidence === 'AT_RISK' ? ' (em risco)' : '';
+  await notify(
+    objective.data.org_id,
+    [objective.data.dono, kr.data.dono],
+    { kind: 'okrs', title: `${session.user.name} fez check-in${risk}`, body: `${kr.data.titulo}${note ? ` · ${note}` : ''}`, path: `/o/${who.org.data.chave}/okrs/${objective.data.id}`, tag: `okr.${kr.data.id}` },
+    who.email,
+  );
   return getOkrObjective(session, objective.data.id);
 }

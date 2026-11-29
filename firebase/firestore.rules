@@ -28,7 +28,10 @@ service cloud.firestore {
       // lê (página privada). O servidor grava o dono ao criar/mover a página e, se faltar, ao abri-la.
       // Conversas: canal da conversa (chat.*) só para quem está nela (`membros`) ou, se público, para a org; "minhas
       // conversas" (chatu.*) só para o dono; presença (chatp.*) para a org. Sem os campos, fechado.
-      allow get: if signedIn() && active() && (resource == null || (canSee(resource.data.org)
+      // Notificações (notif.*): de uma pessoa só, sem org: só o `dono` lê.
+      allow get: if signedIn() && active() && (resource == null
+        || (key.matches('notif[.].*') && resource.data.get('dono', null) == request.auth.token.email.lower())
+        || (!key.matches('notif[.].*') && canSee(resource.data.org)
         && (key.matches('docs[.].*')
           ? resource.data.get('dono', null) in ['', request.auth.token.email.lower()]
           : key.matches('chat[.].*')

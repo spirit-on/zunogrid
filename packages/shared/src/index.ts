@@ -50,6 +50,7 @@ import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
 import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOverview, HrPerson, HrPersonDetail, HrPersonInput, HrSelfInput } from './hr';
 import type { ProfileInput, UserProfile } from './profile';
+import type { NotificationPrefs, NotificationsPage } from './notifications';
 import type { PerfCycleDetail, PerfCycleInput, PerfCycleStatus, PerfEvaluation, PerfFeedback, PerfFeedbackInput, PerfGoal, PerfHome, PerfPersonView, PerfRequest, PerfReview, PerfCycle } from './performance';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
@@ -584,6 +585,7 @@ export * from './okrs';
 export * from './feed';
 export * from './hr';
 export * from './profile';
+export * from './notifications';
 export * from './performance';
 
 /**
@@ -786,6 +788,13 @@ export interface ServerApi {
    * Perfil público (vale em todas as orgs). Cada um edita o próprio; o nome é o do cadastro (aparece em todo lugar).
    * Ver o perfil de outro exige estar na mesma org (`orgId`).
    */
+  /* Notificações: a central (todas as minhas orgs) e as preferências de push. */
+  getNotifications(token: string, before: string | null): NotificationsPage;
+  /** null = todas. */
+  markNotificationsRead(token: string, ids: string[] | null): void;
+  setNotificationPrefs(token: string, prefs: NotificationPrefs): NotificationPrefs;
+  /** Manda um push de teste para os meus aparelhos (quantos receberam). */
+  sendTestNotification(token: string): number;
   getMyProfile(token: string): UserProfile;
   saveMyProfile(token: string, input: ProfileInput): UserProfile;
   /** Data URL de áudio (null apaga). */

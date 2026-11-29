@@ -1,0 +1,24 @@
+.head {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.foot {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.item {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.item:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.item[data-unread] {
+  background: var(--mantine-color-brand-light);
+  border-left: 3px solid var(--mantine-color-brand-6);
+}

@@ -1,6 +1,6 @@
 /*
- * Service worker do Zunogrid: só notificações (push das Conversas). Não guarda páginas em cache: o app continua
- * sempre vindo do servidor. O servidor manda { title, body, tag, url } (apps/server/src/chat/notify.ts).
+ * Service worker do Zunogrid: só notificações (push de todos os apps: Conversas e a central, notifications/service.ts). Não guarda páginas em cache: o app continua
+ * sempre vindo do servidor. O servidor manda { title, body, tag, url } (apps/server/src/chat/notify.ts, sendPushTo).
  */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

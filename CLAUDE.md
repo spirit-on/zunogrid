@@ -406,6 +406,19 @@ O `viewport` é definido em `apps/web/index.html`.
   Firestore só filtra por igualdade): soma meses para trás até 15 posts ou 6 meses; fixados vêm à parte. Todo membro
   com o app publica, comenta e reage; quem escreveu edita/apaga; o Administrador do app fixa e apaga qualquer um.
   Menção e comentário no meu post vão por push (`pushPeople`, sem e-mail). Ao vivo: `live/chatf.<org>` (`versao`).
+- **Notificações** (`apps/server/src/notifications`, `packages/shared/src/notifications.ts`, `lib/notifications.tsx`,
+  `components/NotificationBell`, `#/notificacoes`; coleções `notificacoes` e `notificacoes_prefs`): **central** (sino no
+  `AppHeader`, em toda tela logada; todas as orgs da pessoa) e **push** (Web Push, inscrição por aparelho em
+  `chat_push`, vale para tudo; ligar, testar e desligar em `#/notificacoes`, que também tem as preferências de push por
+  tipo, `NOTIFY_KINDS`). Os apps avisam com `notify(orgId, emails, { kind, title, body, path, tag }, quemFez)`:
+  grava na central (`mes` = AAAA-MM; a busca e a limpeza são por mês, mais de 3 meses saem na `chatTasks`), troca a
+  versão de `live/notif.<sha256 do e-mail>` (`dono`: só ele lê, regra própria sem org) e manda o push se a pessoa quer
+  aquele tipo e não está em "não perturbe" do Conversas naquela org; melhor esforço (nunca derruba a ação). Quem
+  avisa: Kanban (item atribuído, comentário para responsável/relator, menção), CRM (entrar como responsável, tarefa
+  atribuída, menção em nota, formulário respondido), RH (pedido de ausência → gestor; decisão → pessoa), Desempenho,
+  Feed, OKRs (check-in → donos do objetivo e do KR) e Formulários (resposta no link aberto → quem criou). Mensagens do
+  Conversas **não** entram na central (o chat já mostra as não lidas), mas respeitam a preferência de push. O título
+  da aba mostra "(n)" com as não lidas.
 - **Perfil** (`#/perfil`, "Meu perfil" no menu do avatar; `users/profile.ts`, `packages/shared/src/profile.ts`;
   coleções `perfis` e `perfis_pronuncia`, id = e-mail): nome público (é o `nome` de `usuarios`, então vale em todo o
   Zunogrid e na sessão), foto (data URL quadrada reduzida no navegador por `prepareLogo`, até 60 mil caracteres),

@@ -111,8 +111,9 @@ export function PrivacyPolicy() {
               acima dela e o Administrador do app.
             </>,
             <>
-              <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para
-              avisar de mensagens novas.
+              <b>Notificações:</b> os avisos da central (o sino: o que aconteceu nos apps, com o título e um trecho, guardados
+              por cerca de 3 meses), as suas preferências de push e, se você ativar, o endereço de notificação do seu
+              navegador ou celular, usado só para mandar esses avisos.
             </>,
             <>
               <b>Formulários públicos:</b> as respostas e os arquivos enviados por quem preenche um formulário

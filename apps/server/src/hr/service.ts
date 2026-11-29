@@ -23,6 +23,7 @@ import { cleanAllocations, cleanPersonal, cleanProfessional, parseJson, personal
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
+import { notify } from '../notifications/service';
 import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /** App RH. Ver packages/shared/src/hr.ts. */
@@ -384,6 +385,12 @@ export async function requestHrAbsence(session: AuthSession, orgId: string, inpu
     criado_em: at,
     decidido_em: approved ? at : '',
   });
+  // Pendente: avisa quem aprova (o gestor da pessoa, pela ficha).
+  const manager = !approved ? people.find((p) => p.data.id === person.data.gestor_id)?.data.email : '';
+  if (manager) {
+    const label = HR_ABSENCE_TYPES.find((t) => t.value === input.type)!.label;
+    await notify(orgId, [manager], { kind: 'rh', title: `${person.data.nome} pediu ${label.toLowerCase()}`, body: `${start.split('-').reverse().join('/')} a ${end.split('-').reverse().join('/')} · aprove no RH`, path: `/o/${who.org.data.chave}/rh/ausencias`, tag: `rh.aus.${id}` }, who.email);
+  }
   return toAbsence((await hrAbsences.byId(id))!, people, who, todayBr());
 }
 
@@ -393,6 +400,13 @@ export async function decideHrAbsence(session: AuthSession, absenceId: string, a
   if (!canDecideFor(row.data.pessoa_id, people, who)) throw new PublicError('Só o gestor da pessoa ou o Administrador do app decide.');
   if (row.data.status !== 'PENDENTE') throw new PublicError('Essa ausência já foi decidida.');
   await hrAbsences.update(row, { status: approve ? 'APROVADA' : 'RECUSADA', nota_decisao: text(note, HR_LIMITS.note, 'a observação'), decidido_por: who.email, decidido_em: now() });
+  const person = people.find((p) => p.data.id === row.data.pessoa_id);
+  await notify(
+    row.data.org_id,
+    [person?.data.email, row.data.pedido_por],
+    { kind: 'rh', title: `Sua ausência foi ${approve ? 'aprovada' : 'recusada'}`, body: `${row.data.inicio.split('-').reverse().join('/')} a ${row.data.fim.split('-').reverse().join('/')}${note ? ` · ${note}` : ''}`, path: `/o/${who.org.data.chave}/rh/ausencias`, tag: `rh.aus.${row.data.id}` },
+    who.email,
+  );
   return toAbsence((await hrAbsences.byId(absenceId))!, people, who, todayBr());
 }
 

@@ -1,5 +1,5 @@
 import { Avatar, Badge, Group, Menu, Text, UnstyledButton } from '@mantine/core';
-import { IconLogout, IconUserCircle, IconUsers } from '@tabler/icons-react';
+import { IconBell, IconLogout, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import { Link } from 'react-router';
 import { isGlobalManager } from '@smarthub/shared';
 import { useAuth, useSession } from '../auth/useAuth';
@@ -52,6 +52,9 @@ export function UserMenu() {
         </Menu.Label>
         <Menu.Item component={Link} to="/perfil" leftSection={<IconUserCircle size={16} />} py="sm">
           Meu perfil
+        </Menu.Item>
+        <Menu.Item component={Link} to="/notificacoes" leftSection={<IconBell size={16} />} py="sm">
+          Notificações
         </Menu.Item>
         {isGlobalManager(user.role) && (
           <Menu.Item component={Link} to="/usuarios" leftSection={<IconUsers size={16} />} py="sm">

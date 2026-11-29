@@ -24,6 +24,7 @@ import {
   type PublicFormFile,
   type PublicFormUpload,
 } from '@smarthub/shared';
+import { notify } from '../notifications/service';
 import { storeAttachment } from '../attachments/service';
 import { removeAllAttachments, removeAttachmentRows } from '../attachments/store';
 import { addHistory, getDeal, requireDeal } from '../crm/service';
@@ -554,6 +555,10 @@ export async function submitPublicForm(token: string, answers: PublicFormAnswers
       const { json } = buildAnswers(fields, answers, await unclaimedFormFiles(again.row));
       await formResponses.insert({ id: uuid(), org_id: orgId, formulario_id: formId, link_id: '', oportunidade_id: '', respostas: json, enviado_em: now() });
     });
+    const org = await findOrgById(orgId);
+    if (org) {
+      await notify(orgId, [target.row.data.criado_por], { kind: 'formularios', title: `Nova resposta: ${target.row.data.nome}`, body: 'Alguém respondeu o seu formulário.', path: `/o/${org.data.chave}/formularios/${formId}`, tag: `form.${formId}` });
+    }
     return;
   }
 
@@ -593,6 +598,7 @@ async function notifyOwners(link: FormLinkRow, orgId: string, dealId: string): P
     if (!owners.length) return;
     const names = await userNames();
     const url = `${appUrl()}/#/o/${org.data.chave}/crm/${dealId}`;
+    await notify(orgId, owners, { kind: 'crm', title: `Formulário respondido: ${link.data.modelo_nome}`, body: deal.title, path: `/o/${org.data.chave}/crm/${dealId}`, tag: `crm.${dealId}` });
     for (const email of owners) {
       const first = (names.get(email) ?? '').split(' ')[0];
       await sendEmail({

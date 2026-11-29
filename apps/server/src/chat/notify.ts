@@ -24,6 +24,8 @@ import type { VapidKeys } from '../platform/types';
 import { trashFile } from '../storage/files';
 import { chatMembersOf } from './keys';
 import { memberId, notifyOf, type ConversationContext } from './service';
+import { wantsPush } from '../notifications/prefs';
+import { purgeOldNotifications } from '../notifications/service';
 
 /**
  * Avisos do Conversas. Push (Web Push com VAPID; as chaves nascem no servidor e ficam em `_config/push`) para quem tem
@@ -64,7 +66,7 @@ export function isPushEndpoint(endpoint: string): boolean {
 }
 
 /** Ainda pode receber avisos desta org: cadastro ativo e (membro da org ou OWNER/ADMIN global). */
-async function stillInOrg(orgId: string, email: string): Promise<boolean> {
+export async function stillInOrg(orgId: string, email: string): Promise<boolean> {
   const [user, member] = await Promise.all([findUserByEmail(email), findMember(orgId, email)]);
   if (!user || !isUserActive(user)) return false;
   return !!member || userRole(user) !== 'MEMBER';
@@ -137,6 +139,7 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
     const mode = notifyOf(row, member);
     if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) return;
     if (status?.data.nao_perturbe === 'SIM') return;
+    if (!(await wantsPush(email, 'conversas'))) return;
     if (Date.now() - (Date.parse(member.data.vendo_em || '') || 0) < VIEWING_MS) return;
     if (!subs.length) {
       await chatNotices.create({
@@ -170,29 +173,26 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
 }
 
 /**
- * Push simples (Feed: menção, comentário no meu post): para cada pessoa ainda na org, sem "não perturbe", nos aparelhos
- * com notificação ligada. Sem push ativo, nada (o Feed não manda e-mail). Melhor esforço: falha não desfaz nada.
+ * Push para os aparelhos de uma pessoa (melhor esforço: falha não desfaz nada; inscrição vencida sai). Devolve quantos
+ * aparelhos aceitaram. Quem chama decide se a pessoa quer (preferências, "não perturbe").
  */
-export async function pushPeople(orgId: string, emails: string[], message: { title: string; body: string; url: string; tag: string }): Promise<void> {
-  const targets = [...new Set(emails)];
-  if (!targets.length) return;
-  let keys: Promise<VapidKeys> | null = null;
-  await Promise.allSettled(
-    targets.map(async (email) => {
-      const [status, inOrg, subs] = await Promise.all([chatStatus.byId(statusId(orgId, email)), stillInOrg(orgId, email), chatPushTable().where('email', email)]);
-      if (!inOrg || status?.data.nao_perturbe === 'SIM' || !subs.length) return;
-      keys ??= vapidKeys();
-      const vapid = await keys;
-      await Promise.allSettled(
-        subs
-          .filter((sub) => isPushEndpoint(sub.data.endpoint))
-          .map(async (sub) => {
-            const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, JSON.stringify(message), vapid, appUrl());
-            if (result === 'gone') await chatPushTable().deleteRows([sub]);
-          }),
-      );
+export async function sendPushTo(email: string, message: { title: string; body: string; url: string; tag: string }): Promise<number> {
+  const subs = (await chatPushTable().where('email', email)).filter((sub) => isPushEndpoint(sub.data.endpoint));
+  if (!subs.length) return 0;
+  const vapid = await vapidKeys();
+  const results = await Promise.allSettled(
+    subs.map(async (sub) => {
+      const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, JSON.stringify(message), vapid, appUrl());
+      if (result === 'gone') await chatPushTable().deleteRows([sub]);
+      return result;
     }),
   );
+  return results.filter((r) => r.status === 'fulfilled' && r.value !== 'gone').length;
+}
+
+/** "Não perturbe" do Conversas nesta org (vale para todo push da org). */
+export async function doNotDisturb(orgId: string, email: string): Promise<boolean> {
+  return (await chatStatus.byId(statusId(orgId, email)))?.data.nao_perturbe === 'SIM';
 }
 
 /**
@@ -200,6 +200,7 @@ export async function pushPeople(orgId: string, emails: string[], message: { tit
  * hora por pessoa) e limpeza dos envios de mídia vencidos e não usados.
  */
 export async function runChatTasks(): Promise<void> {
+  await purgeOldNotifications().catch((e) => console.warn('[notify] limpeza falhou', e));
   const at = Date.now();
   const notices = (await allChatRows('chat_avisos')).filter((n) => Date.parse(n.data.vence_em) <= at);
   const byEmail = new Map<string, typeof notices>();

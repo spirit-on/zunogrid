@@ -42,6 +42,7 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { appUrl, emailHtml, sendEmail } from '../mail';
+import { notify } from '../notifications/service';
 import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /**
@@ -398,7 +399,19 @@ export async function createKanbanItem(session: AuthSession, projectId: string, 
   }, projectLock(projectId));
   const item = (await kanbanItems.byId(id))!;
   await addKanbanHistory(orgId, item, 'CREATED', `Criou o item (${type.name}).`, ctx.email);
+  if (assignee) await notifyItem(ctx, item, [assignee], `${session.user.name} atribuiu um item a você`);
   return fullItem({ ...ctx, item });
+}
+
+/** Aviso (central e push) sobre um item, sem avisar quem fez a ação. */
+async function notifyItem(ctx: ItemContext | ProjectContext, item: KanbanItemRow, emails: string[], title: string, body?: string): Promise<void> {
+  const key = kanbanKey(ctx.project.data.chave, num(item.data.numero));
+  await notify(
+    ctx.project.data.org_id,
+    emails,
+    { kind: 'projetos', title, body: body?.slice(0, 160) || `${key} ${item.data.titulo}`, path: `/o/${ctx.access.org.data.chave}/projetos/${ctx.project.data.chave}/itens/${key}`, tag: `kanban.${item.data.id}` },
+    ctx.email,
+  );
 }
 
 export async function updateKanbanItem(session: AuthSession, itemId: string, patch: KanbanItemPatch): Promise<KanbanItem> {
@@ -459,6 +472,7 @@ export async function updateKanbanItem(session: AuthSession, itemId: string, pat
   if (Object.keys(changes).length) {
     await kanbanItems.update(ctx.item, { ...changes, atualizado_em: now(), atualizado_por: ctx.email });
     for (const note of notes) await addKanbanHistory(orgId, ctx.item, note.kind, note.text, ctx.email);
+    if (changes.responsavel) await notifyItem(ctx, ctx.item, [changes.responsavel], `${session.user.name} atribuiu um item a você`);
   }
   return fullItem({ ...ctx, item: (await kanbanItems.byId(itemId))! });
 }
@@ -551,6 +565,10 @@ export async function addKanbanComment(session: AuthSession, itemId: string, tex
   });
   await kanbanItems.update(ctx.item, { atualizado_em: now(), atualizado_por: ctx.email });
 
+  // Central/push: quem foi citado, e o responsável e o relator do item (se não foram citados).
+  const author0 = known.get(ctx.email) || ctx.email.split('@')[0]!;
+  await notifyItem(ctx, ctx.item, cited, `${author0} mencionou você num comentário`, clean);
+  await notifyItem(ctx, ctx.item, [ctx.item.data.responsavel, ctx.item.data.relator].filter((e) => e && !cited.includes(e)), `${author0} comentou um item seu`, clean);
   // Falha de e-mail não desfaz o comentário (vai para o log).
   const key = kanbanKey(ctx.project.data.chave, num(ctx.item.data.numero));
   const url = `${appUrl()}/#/o/${ctx.access.org.data.chave}/projetos/${ctx.project.data.chave}/itens/${key}`;

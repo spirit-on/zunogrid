@@ -209,6 +209,12 @@ export function watchChat(key: string, onData: (data: Record<string, unknown> | 
   return watchLive(key, onData, onError);
 }
 
+/** Canal das minhas notificações (`live/notif.<chave>`, só eu leio): avisa quando a versão muda. No mock, nada. */
+export function watchNotifications(key: string, onChange: () => void, onError: () => void): () => void {
+  if (useMocks) return () => undefined;
+  return watchLive(key, (data) => data && onChange(), onError);
+}
+
 /** Canal da sala de espera das Reuniões (`live/meet.<id>`, só membros da org): o documento inteiro a cada mudança. */
 export function watchMeet(key: string, onData: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
   if (useMocks) return watchMockMeet(key, onData);
@@ -400,6 +406,10 @@ export const api: AsyncApi = {
   saveOkrKeyResult: (token, objectiveId, krId, input) => call('saveOkrKeyResult', token, objectiveId, krId, input),
   deleteOkrKeyResult: (token, krId) => call('deleteOkrKeyResult', token, krId),
   checkInOkr: (token, krId, input) => call('checkInOkr', token, krId, input),
+  getNotifications: (token, before) => call('getNotifications', token, before),
+  markNotificationsRead: (token, ids) => call('markNotificationsRead', token, ids),
+  setNotificationPrefs: (token, prefs) => call('setNotificationPrefs', token, prefs),
+  sendTestNotification: (token) => call('sendTestNotification', token),
   getMyProfile: (token) => call('getMyProfile', token),
   saveMyProfile: (token, input) => call('saveMyProfile', token, input),
   setMyPronunciation: (token, audio) => call('setMyPronunciation', token, audio),

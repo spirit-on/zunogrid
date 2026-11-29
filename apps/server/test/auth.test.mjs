@@ -237,7 +237,7 @@ describe('superfície', () => {
       'formularios_links',
       'formularios_respostas', 'kanban_comentarios', 'kanban_historico', 'kanban_itens',
       'marcadores_contato',
-      'membros_organizacao', 'okr_checkins', 'okr_ciclos', 'okr_krs', 'okr_objetivos',
+      'membros_organizacao', 'notificacoes', 'notificacoes_prefs', 'okr_checkins', 'okr_ciclos', 'okr_krs', 'okr_objetivos',
       'organizacoes',
       'perfis',
       'perfis_pronuncia',

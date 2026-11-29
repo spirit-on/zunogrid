@@ -20,12 +20,11 @@ import {
   type PerfReview,
   type PerfReviewSummary,
 } from '@smarthub/shared';
-import { pushPeople } from '../chat/notify';
+import { notify } from '../notifications/service';
 import { hrPeople, perfCycles, perfFeedbacks, perfRequests, perfReviews, userNames, type HrPersonRow, type PerfCycleRow, type PerfFeedbackRow, type PerfRequestRow, type PerfReviewRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { appUrl } from '../mail';
 import { enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /** App Desempenho. Ver packages/shared/src/performance.ts. */
@@ -165,7 +164,7 @@ export async function setPerfCycleStatus(session: AuthSession, cycleId: string, 
   if (status !== row.data.status && status !== 'DRAFT') {
     const msg = status === 'GOALS' ? 'Defina as suas metas' : status === 'REVIEW' ? 'Hora da avaliação: faça a sua autoavaliação' : 'O resultado da sua avaliação foi liberado';
     const emails = ctx.people.filter((p) => p.data.ativo !== 'NAO' && p.data.email).map((p) => p.data.email);
-    await pushPeople(ctx.orgId, emails, { title: `${row.data.nome}: ${msg}`, body: 'Desempenho', url: `${appUrl()}/#/o/${ctx.org.data.chave}/desempenho/ciclos/${cycleId}`, tag: `perf.${cycleId}` });
+    await notify(ctx.orgId, emails, { kind: 'desempenho', title: `${row.data.nome}: ${msg}`, body: 'Desempenho', path: `/o/${ctx.org.data.chave}/desempenho/ciclos/${cycleId}`, tag: `perf.${cycleId}` }, ctx.email);
   }
   return cycleDetail(ctx, (await perfCycles.byId(cycleId))!);
 }
@@ -304,7 +303,7 @@ export async function savePerfEvaluation(session: AuthSession, reviewId: string,
   }, `perf.${reviewId}`);
   if (submit && as === 'SELF') {
     const manager = ctx.byId.get(ctx.byId.get(row.data.pessoa_id)?.data.gestor_id ?? '')?.data.email;
-    if (manager) await pushPeople(ctx.orgId, [manager], { title: `${nameOf(ctx, row.data.pessoa_id)} enviou a autoavaliação`, body: cycle.data.nome, url: `${appUrl()}/#/o/${ctx.org.data.chave}/desempenho/avaliacoes/${reviewId}`, tag: `perf.${reviewId}` });
+    if (manager) await notify(ctx.orgId, [manager], { kind: 'desempenho', title: `${nameOf(ctx, row.data.pessoa_id)} enviou a autoavaliação`, body: cycle.data.nome, path: `/o/${ctx.org.data.chave}/desempenho/avaliacoes/${reviewId}`, tag: `perf.${reviewId}` });
   }
   return toReview(ctx, (await perfReviews.byId(reviewId))!, cycle);
 }
@@ -407,7 +406,7 @@ export async function givePerfFeedback(session: AuthSession, orgId: string, inpu
   });
   if (target.data.email) {
     const label = PERF_FEEDBACK_KINDS.find((k) => k.value === kind)!.label;
-    await pushPeople(orgId, [target.data.email], { title: `Novo feedback: ${label.toLowerCase()}`, body: kind === 'CLIENT' ? `De ${clientName}` : `De ${session.user.name}`, url: `${appUrl()}/#/o/${ctx.org.data.chave}/desempenho/feedbacks`, tag: `perf.fb.${id}` });
+    await notify(orgId, [target.data.email], { kind: 'desempenho', title: `Novo feedback: ${label.toLowerCase()}`, body: kind === 'CLIENT' ? `Client input de ${clientName}` : `De ${session.user.name}`, path: `/o/${ctx.org.data.chave}/desempenho/feedbacks`, tag: `perf.fb.${id}` }, ctx.email);
   }
   return toFeedback(ctx, (await perfFeedbacks.byId(id))!, await userNames());
 }
@@ -430,7 +429,7 @@ export async function requestPerfFeedback(session: AuthSession, orgId: string, a
   if (text.length > PERF_LIMITS.question) throw new PublicError(`Pergunta com no máximo ${PERF_LIMITS.question} caracteres.`);
   const id = uuid();
   await perfRequests.insert({ id, org_id: orgId, pessoa_id: ctx.me.data.id, pedido_por: ctx.email, pergunta: text, convidados: JSON.stringify(asked), respondidos: '[]', criado_em: now() });
-  await pushPeople(orgId, asked.map((a) => ctx.byId.get(a)!.data.email), { title: `${ctx.me.data.nome} pediu o seu feedback`, body: text || 'Desempenho', url: `${appUrl()}/#/o/${ctx.org.data.chave}/desempenho`, tag: `perf.req.${id}` });
+  await notify(orgId, asked.map((a) => ctx.byId.get(a)!.data.email), { kind: 'desempenho', title: `${ctx.me.data.nome} pediu o seu feedback`, body: text || 'Responda pelo Desempenho', path: `/o/${ctx.org.data.chave}/desempenho`, tag: `perf.req.${id}` }, ctx.email);
   return toRequest(ctx, (await perfRequests.byId(id))!);
 }
 

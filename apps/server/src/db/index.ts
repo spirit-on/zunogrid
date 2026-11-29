@@ -13,6 +13,7 @@ export * from './okrs';
 export * from './hr';
 export * from './performance';
 export * from './profiles';
+export * from './notifications';
 export * from './forms';
 export * from './attachments';
 export * from './wheels';

@@ -16,10 +16,9 @@ import { activeMemberNames } from '../orgs/access';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { appUrl } from '../mail';
 import { platform } from '../platform/context';
 import { attachmentsOf, consumeUploadsFor, issueUpload, publicAttachment, trashAttachments } from './media';
-import { pushPeople } from './notify';
+import { notify } from '../notifications/service';
 import { chatAccess, type ChatAccess } from './service';
 
 /**
@@ -150,8 +149,8 @@ async function cleanMentions(who: ChatAccess, mentions: string[]): Promise<strin
   return [...new Set(mentions.map((e) => String(e).toLowerCase()))].filter((e) => e !== who.email && names.has(e)).slice(0, 50);
 }
 
-function feedUrl(who: ChatAccess) {
-  return `${appUrl()}/#/o/${who.org.data.chave}/conversas/feed`;
+function feedPath(who: ChatAccess) {
+  return `/o/${who.org.data.chave}/conversas/feed`;
 }
 
 /** `@todos`: só a partir de Editor; avisa todo mundo ativo da org (menos quem escreveu). */
@@ -188,8 +187,8 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
   const author = session.user.name || who.email.split('@')[0]!;
   await Promise.all([
     bump(orgId),
-    pushPeople(orgId, mentions, { title: `${author} mencionou você no Feed`, body: chatPreview(text, media) || 'Nova publicação', url: feedUrl(who), tag: `feed.${id}` }),
-    pushPeople(orgId, all.filter((e) => !mentions.includes(e)), { title: `${author} publicou para todos no Feed`, body: chatPreview(text, media) || 'Nova publicação', url: feedUrl(who), tag: `feed.${id}` }),
+    notify(orgId, mentions, { kind: 'feed', title: `${author} mencionou você no Feed`, body: chatPreview(text, media) || 'Nova publicação', path: feedPath(who), tag: `feed.${id}` }, who.email),
+    notify(orgId, all.filter((e) => !mentions.includes(e)), { kind: 'feed', title: `${author} publicou para todos no Feed`, body: chatPreview(text, media) || 'Nova publicação', path: feedPath(who), tag: `feed.${id}` }, who.email),
   ]);
   return (await toPosts([(await chatFeed.byId(id))!], who))[0]!;
 }
@@ -268,7 +267,7 @@ export async function addFeedComment(session: AuthSession, postId: string, text:
   const skip = (e: string | null) => !e || e === who.email || cited.includes(e);
   const toReplied = replied && !skip(replied) ? [replied] : [];
   const toAuthor = !skip(row.data.autor) && row.data.autor !== replied ? [row.data.autor] : [];
-  const push = (emails: string[], title: string) => pushPeople(row.data.org_id, emails, { title, body: clean.slice(0, 120), url: feedUrl(who), tag: `feed.${postId}` });
+  const push = (emails: string[], title: string) => notify(row.data.org_id, emails, { kind: 'feed', title, body: clean.slice(0, 120), path: feedPath(who), tag: `feed.${postId}` }, who.email);
   await Promise.all([
     bump(row.data.org_id),
     push(cited, `${author} mencionou você num comentário`),

@@ -50,6 +50,7 @@ import { listDealForms, removeDealForms } from '../forms/service';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
+import { notify } from '../notifications/service';
 import { enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const APP = 'crm';
@@ -429,8 +430,14 @@ async function dataColumns(orgId: string, session: AuthSession, input: DealInput
   };
 }
 
+/** Aviso (central e push) sobre uma oportunidade, sem avisar quem fez a ação. */
+async function notifyDeal(orgKey: string, orgId: string, dealId: string, emails: string[], title: string, body: string, session: AuthSession): Promise<void> {
+  await notify(orgId, emails, { kind: 'crm', title, body: body.slice(0, 160), path: `/o/${orgKey}/crm/${dealId}`, tag: `crm.${dealId}` }, session.user.email);
+}
+
 export async function createDeal(session: AuthSession, orgId: string, input: DealInput): Promise<Deal> {
-  requireAppRole(await requireOrgApp(session, orgId, APP), 'EDITOR');
+  const createAccess = await requireOrgApp(session, orgId, APP);
+  requireAppRole(createAccess, 'EDITOR');
   const stage = await stageOf(orgId, input.stageId);
   if (stage.kind === 'WON' || stage.kind === 'LOST') throw new PublicError('Crie a oportunidade numa etapa em andamento.');
   return withScriptLock(async () => {
@@ -452,13 +459,15 @@ export async function createDeal(session: AuthSession, orgId: string, input: Dea
     });
     await addHistory(orgId, id, 'CREATED', `Criou a oportunidade em ${stage.name}.`, session.user.email);
     await applyStageTasks(orgId, id, stage, input.owners, session);
-    return await toDeal((await crmDeals.byId(id))!, await lookups(orgId));
+    const created = (await crmDeals.byId(id))!;
+    await notifyDeal(createAccess.org.data.chave, orgId, id, splitList(created.data.responsaveis), `${session.user.name} pôs você numa oportunidade`, created.data.titulo, session);
+    return await toDeal(created, await lookups(orgId));
   });
 }
 
 /** Edita os dados. A etapa não muda aqui (use moveDeal, que registra no histórico e cuida de ganho/perda). */
 export async function updateDeal(session: AuthSession, id: string, input: DealInput): Promise<Deal> {
-  const { row: found } = await requireDeal(session, id, 'EDITOR');
+  const { row: found, access } = await requireDeal(session, id, 'EDITOR');
   const orgId = found.data.org_id;
   return withScriptLock(async () => {
     const row = await crmDeals.byId(id);
@@ -468,6 +477,9 @@ export async function updateDeal(session: AuthSession, id: string, input: DealIn
       atualizado_em: now(),
       atualizado_por: session.user.email,
     });
+    const before = new Set(splitList(found.data.responsaveis));
+    const added = splitList(row.data.responsaveis).filter((e) => !before.has(e));
+    await notifyDeal(access.org.data.chave, orgId, id, added, `${session.user.name} pôs você numa oportunidade`, row.data.titulo, session);
     return await toDeal(row, await lookups(orgId));
   });
 }
@@ -582,6 +594,7 @@ export async function addDealNote(session: AuthSession, id: string, text: string
     return toHistory(created, await userNames());
   });
 
+  await notifyDeal(access.org.data.chave, orgId, id, mentions, `${entry.authorName} mencionou você em "${row.data.titulo}"`, text, session);
   // Fora do lock: e-mail é lento. Falha de envio não desfaz a nota (vai para o log).
   const url = `${appUrl()}/#/o/${access.org.data.chave}/crm/${id}`;
   const author = entry.authorName;
@@ -645,9 +658,9 @@ async function reload(deal: CrmDealRow) {
 }
 
 export async function addDealTask(session: AuthSession, dealId: string, input: DealTaskInput): Promise<Deal> {
-  const { row } = await requireDeal(session, dealId, 'EDITOR');
+  const { row, access } = await requireDeal(session, dealId, 'EDITOR');
   const orgId = row.data.org_id;
-  return withScriptLock(async () => {
+  const result = await withScriptLock(async () => {
     if ((await crmTasks.listWhere(orgId, { oportunidade_id: dealId })).length >= CRM_LIMITS.dealTasks) {
       throw new PublicError(`No máximo ${CRM_LIMITS.dealTasks} tarefas por oportunidade.`);
     }
@@ -668,6 +681,9 @@ export async function addDealTask(session: AuthSession, dealId: string, input: D
     await touch(row, session);
     return await reload(row);
   });
+  const assignee = result.tasks.find((t) => t.title === input.title)?.assignee;
+  if (assignee) await notifyDeal(access.org.data.chave, orgId, dealId, [assignee], `${session.user.name} passou uma tarefa para você`, `${input.title} · ${row.data.titulo}`, session);
+  return result;
 }
 
 export async function updateDealTask(session: AuthSession, taskId: string, input: DealTaskInput): Promise<Deal> {
