@@ -45,5 +45,6 @@ export { PublicError } from './lib/errors';
 export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e testes
 export { runChatTasks } from './chat/notify'; // functions.ts (avisos e limpeza do Conversas) e testes
 export { renderMeetLink } from './meet/link'; // functions.ts (prévia do link /r/<código>) e testes
+export { liveKitServer } from './platform/livekit'; // testes (assinatura do token)
 export { composeQuizGame } from '@smarthub/shared'; // testes
 export { identityOf } from './auth/token'; // functions.ts e testes

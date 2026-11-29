@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { renderMeetLink, runCall } from '../.test-build/server.mjs';
+import { liveKitServer, renderMeetLink, runCall } from '../.test-build/server.mjs';
 import { loggedIn, withApps } from './helpers.mjs';
 
 const OWNER = 'dona@exemplo.com';
@@ -62,7 +62,9 @@ describe('reuniões: salas e entrada de membros', () => {
     const grant = env.state.meet.tokens.at(-1);
     assert.equal(grant.room, `zg_${m.id}`);
     assert.equal(grant.name, 'Leitor');
-    assert.deepEqual(JSON.parse(grant.metadata), { guest: false });
+    assert.deepEqual(JSON.parse(grant.metadata), { guest: false, host: false });
+    await env.gs.joinMeeting(t(ANA), m.id);
+    assert.deepEqual(JSON.parse(env.state.meet.tokens.at(-1).metadata), { guest: false, host: true }, 'quem criou conduz (abaixa mãos)');
     assert.ok(!JSON.stringify(grant).includes('@'), 'nenhum e-mail vai para o LiveKit');
     assert.ok(grant.ttlSeconds <= 60, 'token curto: quem é tirado não volta com o antigo');
     assert.equal(env.state.meet.rooms.get(`zg_${m.id}`).max, 16);
@@ -122,7 +124,7 @@ describe('reuniões: convidados', () => {
     assert.equal(join.identity, key);
     assert.equal(join.member, false);
     assert.equal(join.liveKey, null);
-    assert.deepEqual(JSON.parse(env.state.meet.tokens.at(-1).metadata), { guest: true });
+    assert.deepEqual(JSON.parse(env.state.meet.tokens.at(-1).metadata), { guest: true, host: false });
     await assert.rejects(() => env.gs.admitMeetingGuest(t(OUTSIDER), m.id, key, true), NOT_FOUND);
   });
 
@@ -205,5 +207,22 @@ describe('reuniões: convidados', () => {
     assert.match(generic, /og:title" content="Reunião no Zunogrid"/);
     const weird = await runCall(env.mem.platform, null, () => renderMeetLink('"><script>'));
     assert.ok(!weird.includes('<script>alert') && weird.includes('location.replace("/#/r/")'));
+  });
+});
+
+describe('reuniões: token do LiveKit', () => {
+  test('JWT HS256 com a sala, sem permissão de trocar o próprio nome/metadados', async () => {
+    const { createHmac } = await import('node:crypto');
+    const server = liveKitServer(() => ({ url: 'wss://lk.test', apiKey: 'key1', apiSecret: 'segredo' }));
+    const jwt = await server.token({ room: 'zg_x', identity: 'm1', name: 'Ana', metadata: '{"guest":false,"host":true}', ttlSeconds: 60 });
+    const [h, b, sig] = jwt.split('.');
+    assert.equal(createHmac('sha256', 'segredo').update(`${h}.${b}`).digest('base64url'), sig);
+    const claims = JSON.parse(Buffer.from(b, 'base64url').toString());
+    assert.equal(claims.iss, 'key1');
+    assert.equal(claims.sub, 'm1');
+    assert.ok(claims.exp - claims.nbf <= 70);
+    assert.equal(claims.video.room, 'zg_x');
+    assert.equal(claims.video.roomJoin, true);
+    assert.ok(!claims.video.canUpdateOwnMetadata && !claims.video.roomAdmin, 'sem trocar metadados nem administrar a sala');
   });
 });

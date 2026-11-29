@@ -103,9 +103,28 @@ export interface MeetingGuestEntry {
   statusId: string;
 }
 
-/** Metadados de cada participante no LiveKit (JSON em `participant.metadata`). */
+/**
+ * Metadados de cada participante no LiveKit (JSON em `participant.metadata`), assinados pelo servidor no token. Como o
+ * token não dá `canUpdateOwnMetadata`, ninguém os troca: a tela confia em `host` para aceitar "abaixar a mão".
+ */
 export interface MeetingParticipantMeta {
   guest: boolean;
+  /** Gerencia a sala (quem criou ou o Administrador do app). */
+  host: boolean;
 }
+
+/** Mensagens entre as telas da chamada (dados do LiveKit, tópico `MEET_TOPIC`; não passam pelo servidor do Zunogrid). */
+export const MEET_TOPIC = 'zg';
+/** O último (📢) é o alerta de "atenção" (sirene): som alto, um por pessoa a cada 8 s. */
+export const MEET_REACTIONS = ['👍', '👏', '😂', '❤️', '🎉', '😮', '📢'] as const;
+export const MEET_CHAT_MAX = 1000;
+export type MeetSignal =
+  | { t: 'chat'; text: string }
+  /** `silent`: mostra a reação sem tocar o som. */
+  | { t: 'react'; emoji: string; silent?: boolean }
+  /** Minha mão (at = quando levantei; null = abaixei). Reenviada a quem entra. */
+  | { t: 'hand'; at: number | null }
+  /** Só vale vindo de quem tem `host`: pede para quem é `who` abaixar a mão. */
+  | { t: 'lower'; who: string };
 
 export const meetRoomName = (meetingId: string) => `zg_${meetingId}`;

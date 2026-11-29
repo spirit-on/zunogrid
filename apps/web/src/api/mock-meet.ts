@@ -147,11 +147,12 @@ export function createMeetMock(ctx: MockContext): MeetMock {
   const gone = () => new Error('Este link de reunião não vale mais. Peça um novo a quem convidou.');
 
   async function token(room: StoredRoom, identity: string, name: string, guest: boolean, orgName: string, extra: Partial<MeetingJoin>): Promise<MeetingJoin> {
+    const host = !!extra.canManage;
     const now = Math.floor(Date.now() / 1000);
     const jwt = await signToken({
       sub: identity,
       name,
-      metadata: JSON.stringify({ guest }),
+      metadata: JSON.stringify({ guest, host }),
       nbf: now - 10,
       exp: now + MEET_LIMITS.tokenSeconds,
       video: { room: meetRoomName(room.id), roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },

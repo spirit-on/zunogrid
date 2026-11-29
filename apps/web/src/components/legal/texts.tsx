@@ -78,7 +78,7 @@ export function PrivacyPolicy() {
             <>
               <b>Reuniões:</b> as salas da organização (nome e quem criou) e, de quem entra por um link de convidado, o
               nome que a pessoa digitar. O áudio, o vídeo e a tela compartilhada vão direto entre os participantes e
-              o servidor de chamadas e <b>não são gravados</b>. O fundo desfocado ou a imagem de fundo são feitos no
+              o servidor de chamadas e <b>não são gravados</b>; o chat da chamada também não fica guardado (só quem está nela vê, enquanto está). O fundo desfocado ou a imagem de fundo são feitos no
               seu aparelho; a imagem que você escolher fica só no seu navegador.
             </>,
             <>

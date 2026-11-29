@@ -224,3 +224,232 @@
   flex-direction: column;
   height: 100%;
 }
+
+.bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  width: 14px;
+  justify-content: center;
+}
+
+.bars > span {
+  width: 3px;
+  height: 14px;
+  border-radius: 1px;
+  background: #1ec8a5;
+  transform-origin: center;
+  transition: transform 120ms;
+}
+
+.hand {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-size: 22px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: var(--mantine-radius-xs);
+  background: #ffc21a;
+}
+
+.pin {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0.85;
+}
+
+/* Reações que sobem pela tela, como bolhas: cada uma nasce num ponto, balança de um lado para o outro e some no alto. */
+.reactions {
+  position: absolute;
+  left: 8px;
+  bottom: 84px;
+  width: 140px;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+  --rise: min(48dvh, 320px);
+}
+
+@media (min-width: 48em) {
+  .reactions {
+    left: 20px;
+    --rise: min(60dvh, 460px);
+  }
+}
+
+.reaction {
+  position: absolute;
+  bottom: 0;
+  left: var(--x, 0px);
+  animation: float var(--dur, 4s) cubic-bezier(0.22, 0.6, 0.35, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.reactionSway {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: sway var(--sway-dur, 1.4s) ease-in-out infinite alternate;
+}
+
+.reaction b {
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.reaction span {
+  font-size: 12px;
+  line-height: 1.4;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 0 6px;
+  border-radius: var(--mantine-radius-xs);
+  animation: label var(--dur, 4s) linear forwards;
+}
+
+@keyframes float {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  8% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--rise)));
+  }
+}
+
+@keyframes sway {
+  0% {
+    transform: translateX(calc(-0.5 * var(--sway, 16px))) rotate(calc(-0.5 * var(--tilt, 0deg)));
+  }
+  100% {
+    transform: translateX(calc(0.5 * var(--sway, 16px))) rotate(calc(0.5 * var(--tilt, 0deg)));
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes label {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  65%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction,
+  .reactionSway,
+  .reaction b {
+    animation: none;
+  }
+  .reaction {
+    animation: fade var(--dur, 4s) linear forwards;
+  }
+  @keyframes fade {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+
+.emojiRow {
+  display: grid;
+  grid-template-columns: repeat(4, 44px);
+  gap: 4px;
+}
+
+@media (min-width: 30em) {
+  .emojiRow {
+    grid-template-columns: repeat(7, 44px);
+  }
+}
+
+.emojiBtn {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--mantine-radius-xs);
+  cursor: pointer;
+}
+
+.emojiBtn:hover,
+.emojiBtn:focus-visible {
+  background: var(--mantine-color-default-hover);
+}
+
+.chatList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.chatLine {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chatPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100dvh - 90px);
+}
+
+.ctl.ctl {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+
+@media (min-width: 48em) {
+  .ctl.ctl {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+.controls {
+  gap: 6px;
+}
+
+/* Destaque e faixa: o quadro ocupa a altura da área (na grade, a própria grade estica). */
+.screenMain > .tile,
+.strip > .tile {
+  height: 100%;
+}

@@ -293,8 +293,17 @@ O `viewport` é definido em `apps/web/index.html`.
   `smarthub.meet.background*`): `@livekit/track-processors` 0.8.3 + `livekit-client` 2.24.1 (versões exatas), no
   aparelho. Wasm do MediaPipe servido pelo próprio site em `/mediapipe/wasm/` (plugin `mediapipeWasm` no
   `vite.config.ts`, do `node_modules`, fora do git) e modelo em `public/mediapipe/`. Tela: prévia (câmera, microfone,
-  aparelhos, fundo) → chamada em tela cheia (`useCall`: grade, tela compartilhada em destaque, borda em quem fala,
-  virar câmera no celular). Mock: tokens assinados no navegador para um LiveKit local
+  aparelhos, fundo) → chamada em tela cheia (`useCall`): grade ou "quem fala" em destaque (`smarthub.meet.layout`),
+  fixar qualquer quadro (📌), esconder quem está sem câmera, tela compartilhada em destaque e **com som** (aba; sistema
+  inteiro no Chrome/Edge do Windows), barrinhas de voz em quem fala, virar câmera no celular. **Entre as telas** (dados
+  do LiveKit, tópico `MEET_TOPIC`, tipos `MeetSignal`; não passam pela Function): chat da chamada (não guardado, quem
+  entra depois não vê), reações (`MEET_REACTIONS`, emoji subindo + som em `sounds.ts`: aplauso (👏), risada (😂 e 🎉) e alerta (📢, sirene) são
+  mp3 do Pixabay em `public/meet-sounds/` (origem em `CREDITOS.txt`), baixados ao entrar na chamada e cortados no
+  código; ❤️, 👍 e 😮 não têm som; o alerta é alto e limitado a um por pessoa a cada 8 s; quem reage pode mandar sem
+  som para todos (`silent` no sinal, `smarthub.meet.react-silent`) e cada um desliga os sons para si em
+  `smarthub.meet.sounds`) e mão levantada (fila por ordem; reenviada a quem entra). "Abaixar a mão" de outra pessoa
+  só vale vindo de quem tem `host` nos metadados, que o servidor assina no token (quem gerencia a sala); o token
+  **não** dá `canUpdateOwnMetadata`, senão qualquer um trocaria o próprio nome ou se diria `host`. Mock: tokens assinados no navegador para um LiveKit local
   (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`;
   `VITE_LIVEKIT_URL` para outro); salas e espera no `localStorage` (teste o convidado no mesmo navegador com um
   e-mail `membro.…` de fora da org). Ligar pelas Conversas fica para a parte 2.

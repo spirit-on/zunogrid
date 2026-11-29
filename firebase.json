@@ -38,7 +38,7 @@
         ]
       },
       {
-        "source": "/@(og|meet-bg|mediapipe)/**",
+        "source": "/@(og|meet-bg|meet-sounds|mediapipe)/**",
         "headers": [
           {
             "key": "Cache-Control",
