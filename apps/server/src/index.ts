@@ -36,5 +36,6 @@ export const handlers: ServerImpl = {
 export { runCall, setPlatform } from './platform/context';
 export { declaredTables } from './db';
 export { PublicError } from './lib/errors';
+export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e testes
 export { composeQuizGame } from '@smarthub/shared'; // testes
 export { identityOf } from './auth/token'; // functions.ts e testes

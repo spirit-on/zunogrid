@@ -130,3 +130,9 @@ export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'roleta
 export async function withApps(env, token, org, apps = READY_APPS) {
   return env.gs.setOrgApps(token, org.id, apps);
 }
+
+/** Roda uma rodada da limpeza agendada (orgs/purge.ts), como a Function `purgeApps` faria. */
+export async function purge(env, options = {}) {
+  const { runPurge } = await import('../.test-build/server.mjs');
+  return runCall(env.mem.platform, null, () => runPurge(options));
+}

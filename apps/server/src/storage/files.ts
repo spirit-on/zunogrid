@@ -25,3 +25,9 @@ export async function trashFile(id: string): Promise<void> {
     console.warn('[storage] não deu para apagar', id, error);
   }
 }
+
+/** Apaga todos os arquivos de um app numa org (`anexos/<org>/<app>/`), inclusive os órfãos. */
+export async function trashAppFiles(orgId: string, owner: string): Promise<void> {
+  if (!orgId || !owner) throw new Error('Org e app são obrigatórios.');
+  await platform().files.removePrefix(`anexos/${orgId}/${owner}/`);
+}
