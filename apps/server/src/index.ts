@@ -17,6 +17,7 @@ import { pokerApi } from './api/poker';
 import { quizApi } from './api/quiz';
 import { retroApi } from './api/retro';
 import { wheelsApi } from './api/wheels';
+import { docsApi } from './api/docs';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -27,6 +28,7 @@ export const handlers: ServerImpl = {
   ...attachmentsApi,
   ...formsApi,
   ...wheelsApi,
+  ...docsApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,

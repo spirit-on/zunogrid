@@ -5,7 +5,7 @@ import { PublicError } from '../lib/errors';
 import { expose } from './expose';
 import { requireObject, requireString } from './validate';
 
-const OWNERS = ['crm'] as const;
+const OWNERS = ['crm', 'documentos'] as const;
 
 function parseUpload(value: unknown): AttachmentUpload {
   const data = requireObject(value);

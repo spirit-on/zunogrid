@@ -10,6 +10,7 @@ import {
   type AuthSession,
 } from '@smarthub/shared';
 import { addHistory, requireDeal } from '../crm/service';
+import { requireDocItem } from '../docs/service';
 import { attachmentsTable, forms, userNames, type AttachmentRow } from '../db';
 import { requireAppRole, requireOrgAccess } from '../orgs/access';
 import { PublicError } from '../lib/errors';
@@ -40,6 +41,11 @@ const OWNERS: Record<AttachmentOwner, (session: AuthSession, recordId: string) =
     const access = await requireOrgAccess(session, form.data.org_id);
     // Ninguém exclui um arquivo solto: ele sai junto com a resposta (deleteFormResponse) ou com o formulário.
     return { orgId: form.data.org_id, appRole: access.appRoles.formularios, canDeleteAny: false, log: async () => undefined };
+  },
+  async documentos(session, recordId) {
+    // Imagens das páginas: quem vê a página vê as imagens (privada: só quem criou). Saem com a página ou com o app.
+    const { row, who } = await requireDocItem(session, recordId);
+    return { orgId: row.data.org_id, appRole: who.appRole, canDeleteAny: who.appRole === 'ADMIN', log: async () => undefined };
   },
   async crm(session, recordId) {
     const { row, access } = await requireDeal(session, recordId);

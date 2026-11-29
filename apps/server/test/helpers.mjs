@@ -124,7 +124,7 @@ export function setUserField(env, email, field, value) {
 }
 
 /** Apps prontos do catálogo (org nova nasce sem nenhum instalado). */
-export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'roleta', 'retro', 'poker', 'quiz'];
+export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'documentos', 'roleta', 'retro', 'poker', 'quiz'];
 
 /** Instala os apps prontos na org (como o admin faria na loja) e devolve a org atualizada. */
 export async function withApps(env, token, org, apps = READY_APPS) {

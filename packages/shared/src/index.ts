@@ -30,6 +30,7 @@ import type {
   PublicFormUpload,
 } from './forms';
 import type { Wheel, WheelInput, WheelList } from './wheels';
+import type { DocItem, DocItemInput, DocItemPatch, DocOpen, DocSync } from './docs';
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
@@ -243,11 +244,12 @@ export const APPS: readonly AppDefinition[] = [
   {
     id: 'documentos',
     name: 'Documentos',
-    description: 'Arquivos da organização, organizados por pasta.',
+    description: 'Documentos do time no estilo Notion, com edição simultânea.',
     category: 'produtividade',
-    details: 'Os arquivos da organização num lugar só, organizados por pasta.',
-    features: ['Pastas por assunto', 'Envio de arquivos', 'Acesso pelos membros da org'],
-    status: 'soon',
+    details:
+      'Páginas da organização numa árvore, com subpáginas, e páginas privadas só suas. O editor por blocos (Zuno Docs) deixa várias pessoas escreverem na mesma página ao mesmo tempo.',
+    features: ['Páginas e subpáginas', 'Edição simultânea com cursores', 'Páginas privadas', 'Imagens e sumário'],
+    status: 'ready',
   },
   {
     id: 'assinar',
@@ -371,6 +373,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   retro: 'as retrospectivas, cartões e ações',
   poker: 'as salas, histórias e estimativas',
   quiz: 'os quizzes e as partidas',
+  documentos: 'todas as páginas, inclusive as privadas, e as imagens delas',
 };
 
 /** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
@@ -454,6 +457,7 @@ export * from './retro';
 export * from './poker';
 export * from './quiz';
 export * from './live';
+export * from './docs';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -569,6 +573,23 @@ export interface ServerApi {
   /** `wheelId` null = nova. */
   saveWheel(token: string, orgId: string, wheelId: string | null, input: WheelInput): Wheel;
   deleteWheel(token: string, wheelId: string): void;
+  /*
+   * App Documentos (Zuno Docs). Páginas da org: Editor cria, edita e move; excluir é de quem criou ou do Administrador
+   * do app. Privadas: só quem criou vê. O conteúdo é Yjs (base64), enviado e recebido em atualizações numeradas.
+   */
+  listDocItems(token: string, orgId: string): DocItem[];
+  createDocItem(token: string, orgId: string, input: DocItemInput): DocItem;
+  updateDocItem(token: string, itemId: string, patch: DocItemPatch): DocItem;
+  /** Põe a página sob `parentId` (null = raiz), antes de `beforeId` (null = no fim), na seção `private`. Devolve a árvore. */
+  moveDocItem(token: string, itemId: string, parentId: string | null, beforeId: string | null, isPrivate: boolean): DocItem[];
+  /** Apaga a página e as subpáginas; devolve os ids apagados. */
+  deleteDocItem(token: string, itemId: string): string[];
+  openDocPage(token: string, itemId: string): DocOpen;
+  /** Envia uma atualização e devolve o que a tela ainda não tem depois de `since`. */
+  pushDocUpdate(token: string, itemId: string, data: string, since: number): DocSync;
+  pullDocUpdates(token: string, itemId: string, since: number): DocSync;
+  /** Cursor da pessoa no canal ao vivo (null = saiu). */
+  setDocCursor(token: string, itemId: string, cursor: string | null): void;
   /*
    * App Retrospectiva. Todo membro da org vê, escreve, vota e cria ações; quem conduz (quem criou ou quem gerencia)
    * muda etapa, cronômetro e opções. As mutações devolvem o quadro já atualizado.

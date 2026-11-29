@@ -11,6 +11,7 @@ export * from './crm';
 export * from './forms';
 export * from './attachments';
 export * from './wheels';
+export * from './docs';
 export * from './retro';
 export * from './poker';
 export * from './quiz';
