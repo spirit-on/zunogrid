@@ -17,6 +17,7 @@ import {
 import { callFunction, firebaseAuth, watchLive } from './firebase';
 import { chatMock, docsMock, mockServer } from './mock';
 import { watchMockPublic } from './mock-live';
+import { watchMockMeet } from './mock-meet';
 
 type AsyncApi = {
   [K in ServerFunctionName]: (
@@ -208,6 +209,12 @@ export function watchChat(key: string, onData: (data: Record<string, unknown> | 
   return watchLive(key, onData, onError);
 }
 
+/** Canal da sala de espera das Reuniões (`live/meet.<id>`, só membros da org): o documento inteiro a cada mudança. */
+export function watchMeet(key: string, onData: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
+  if (useMocks) return watchMockMeet(key, onData);
+  return watchLive(key, onData, onError);
+}
+
 /**
  * Envia o arquivo direto ao Storage pelo link assinado (`startChatUpload`), com progresso de 0 a 1. Rejeita com uma
  * mensagem legível se a rede cair ou o Storage recusar.
@@ -376,6 +383,19 @@ export const api: AsyncApi = {
   setChatStatus: (token, orgId, dnd, text) => call('setChatStatus', token, orgId, dnd, text),
   savePushSubscription: (token, sub) => call('savePushSubscription', token, sub),
   removePushSubscription: (token, endpoint) => call('removePushSubscription', token, endpoint),
+  listMeetings: (token, orgId) => call('listMeetings', token, orgId),
+  createMeeting: (token, orgId, input) => call('createMeeting', token, orgId, input),
+  updateMeeting: (token, id, patch) => call('updateMeeting', token, id, patch),
+  setMeetingGuests: (token, id, enabled) => call('setMeetingGuests', token, id, enabled),
+  deleteMeeting: (token, id) => call('deleteMeeting', token, id),
+  joinMeeting: (token, id) => call('joinMeeting', token, id),
+  admitMeetingGuest: (token, id, key, accept) => call('admitMeetingGuest', token, id, key, accept),
+  removeMeetingParticipant: (token, id, identity) => call('removeMeetingParticipant', token, id, identity),
+  resolveMeetingCode: (token, code) => call('resolveMeetingCode', token, code),
+  getMeetingInvite: (code) => call('getMeetingInvite', code),
+  joinMeetingAsGuest: (code, name) => call('joinMeetingAsGuest', code, name),
+  getGuestMeetingToken: (token) => call('getGuestMeetingToken', token),
+  leaveMeetingQueue: (token) => call('leaveMeetingQueue', token),
 };
 
 /** Token de formulário público num link antigo (?formulario=<token>); os novos já abrem em #/formulario/<token>. */

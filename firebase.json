@@ -7,6 +7,13 @@
     ],
     "rewrites": [
       {
+        "source": "/r/**",
+        "function": {
+          "functionId": "meetLink",
+          "region": "southamerica-east1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
@@ -27,6 +34,15 @@
           {
             "key": "Cache-Control",
             "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/@(og|meet-bg|mediapipe)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
           }
         ]
       },

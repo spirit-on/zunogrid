@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Pusher, Store, StoredDoc } from './types';
+import { liveKitServer } from './livekit';
 
 /**
  * Plataforma de produção: Firestore, Firebase Auth, Cloud Storage e Resend. ÚNICO arquivo do servidor que conhece o
@@ -266,5 +267,7 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     },
   };
 
-  return { store, auth, mailer, files, push, config };
+  const meet = liveKitServer(() => ({ url: config('LIVEKIT_URL'), apiKey: config('LIVEKIT_API_KEY'), apiSecret: config('LIVEKIT_API_SECRET') }));
+
+  return { store, auth, mailer, files, push, meet, config };
 }

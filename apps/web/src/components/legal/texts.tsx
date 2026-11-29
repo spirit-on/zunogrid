@@ -76,6 +76,12 @@ export function PrivacyPolicy() {
               Conversas privadas e diretas só são mostradas a quem participa delas.
             </>,
             <>
+              <b>Reuniões:</b> as salas da organização (nome e quem criou) e, de quem entra por um link de convidado, o
+              nome que a pessoa digitar. O áudio, o vídeo e a tela compartilhada vão direto entre os participantes e
+              o servidor de chamadas e <b>não são gravados</b>. O fundo desfocado ou a imagem de fundo são feitos no
+              seu aparelho; a imagem que você escolher fica só no seu navegador.
+            </>,
+            <>
               <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para
               avisar de mensagens novas.
             </>,
@@ -120,6 +126,11 @@ export function PrivacyPolicy() {
               <b>Google:</b> a plataforma roda no Google Cloud / Firebase (hospedagem, banco de dados Firestore,
               login, funções e armazenamento de arquivos), na região de São Paulo, onde os dados e arquivos ficam
               guardados.
+            </>,
+            <>
+              <b>Chamadas (Reuniões):</b> o áudio e o vídeo das reuniões passam por um servidor de chamadas próprio
+              da Spiriton (LiveKit), hospedado na Contabo, na Europa. Ele recebe o nome de quem está na
+              chamada (sem e-mail) e repassa a mídia em tempo real, sem gravar.
             </>,
             <>
               <b>Envio de e-mails:</b> o provedor de e-mail transacional (Resend) recebe o destinatário e o conteúdo

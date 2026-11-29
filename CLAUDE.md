@@ -39,7 +39,7 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
    `api/firebase.ts` (a configuração web do Firebase é pública; quem protege são as regras e o servidor).
 3. **Uma Cloud Function para o front, `api`** (`apps/server/src/functions.ts`, callable), mais as agendadas `purgeApps`
    (de hora em hora; ver "Loja de aplicativos") e `chatTasks` (a cada 10 min; e-mails e limpeza do app Conversas),
-   não chamáveis de fora. O front manda `{ name, args }` e a `api`
+   não chamáveis de fora, e a HTTP `meetLink` (só a página do link `/r/<código>` das Reuniões, com a prévia og). O front manda `{ name, args }` e a `api`
    chama `handlers[name]` (`apps/server/src/index.ts`). A identidade vem do token do Firebase Auth (só e-mail
    verificado), posta no contexto da chamada (`runCall`); o 1º argumento "token" das funções sobrou do Apps Script e
    é ignorado. **Qualquer visitante pode chamar qualquer nome**: toda função passa por `expose()` (`api/expose.ts`),
@@ -130,7 +130,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Assinar).
+- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Projetos lista
   os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`; criar e editar projetos
   é do Administrador do app Projetos.
@@ -270,6 +270,32 @@ O `viewport` é definido em `apps/web/index.html`.
   pela tela de início (a tela explica). Papéis: Leitor conversa e abre direta; Editor cria canal; quem criou o canal
   ou o Administrador do app edita, arquiva e remove membros; conversa privada não aparece nem para o Administrador.
   Mock: `api/mock-chat.ts` (localStorage + `BroadcastChannel`; abra duas abas com e-mails diferentes).
+- **App Reuniões** (`apps/web/src/apps/meet`, `apps/server/src/meet`, `packages/shared/src/meet.ts`; design em
+  `docs/superpowers/specs/2026-11-29-reunioes-design.md`; coleções `reunioes_salas`, `reunioes_espera`; id do app
+  `reunioes`): chamadas de voz e vídeo pelo **LiveKit** da Spiriton (VPS na Contabo, Europa, publicada pelo Coolify em
+  `wss://livekit.spiriton.com.br`). O servidor do Zunogrid só decide quem entra e assina o token (JWT HS256, 10 min,
+  `platform/livekit.ts`, sem SDK); mídia vai direto entre o navegador e o LiveKit. Sala no LiveKit `zg_<id>` (criada
+  com `CreateRoom`, até 16 pessoas); identidade **opaca** (membro: `m` + HMAC do e-mail por sala, convidado:
+  `g<id>`): e-mail nunca vai para o LiveKit. Salas fixas e "Reunião agora" (avulsa). Leitor entra; Editor cria; quem
+  criou ou o Administrador do app renomeia, liga o link, troca a sala de espera e exclui; qualquer membro na chamada
+  aceita/recusa/tira **convidados**; tirar **membro** é de quem gerencia a sala.
+  **Convidados**: link `<APP_URL>/r/<código>` (10 letras, `convite` de 64 hex por trás; desligar e religar troca os
+  dois e tira quem estava). O Hosting reescreve `/r/**` para a Function `meetLink` (`meet/link.ts`): HTML com
+  `og:*`/`twitter:*` (imagem fixa `public/og/reuniao.png`), texto escapado, código inválido = página genérica, e
+  `location.replace('/#/r/<código>')`. Na tela (`pages/meet/MeetGuestPage`, fora dos guardas), quem é da org vai
+  para a sala (`resolveMeetingCode`); os outros (inclusive com conta) entram só com o nome (`joinMeetingAsGuest`,
+  credencial em `convidados` tipo `meet`, 100 entradas/h por código e 40/h por IP) e passam pela **sala de espera**
+  (padrão): `live/meet.<sala>` (`org`, `espera` `{chave: {n, t}}`, lido pelos membros) e o status do convidado em
+  `live_pub/<id>` (`{status}`); `getGuestMeetingToken` só com status aceito.
+  **Fundo** (desfoque leve/forte, imagens de `public/meet-bg` ou uma da pessoa, reduzida e guardada só no navegador:
+  `smarthub.meet.background*`): `@livekit/track-processors` 0.8.3 + `livekit-client` 2.24.1 (versões exatas), no
+  aparelho. Wasm do MediaPipe servido pelo próprio site em `/mediapipe/wasm/` (plugin `mediapipeWasm` no
+  `vite.config.ts`, do `node_modules`, fora do git) e modelo em `public/mediapipe/`. Tela: prévia (câmera, microfone,
+  aparelhos, fundo) → chamada em tela cheia (`useCall`: grade, tela compartilhada em destaque, borda em quem fala,
+  virar câmera no celular). Mock: tokens assinados no navegador para um LiveKit local
+  (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0`;
+  `VITE_LIVEKIT_URL` para outro); salas e espera no `localStorage` (teste o convidado no mesmo navegador com um
+  e-mail `membro.…` de fora da org). Ligar pelas Conversas fica para a parte 2.
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o
@@ -450,7 +476,9 @@ O `viewport` é definido em `apps/web/index.html`.
 - Erros: lance `PublicError` para mensagens ao usuário; o resto vira mensagem genérica e vai para o log.
 - **Configuração** (parâmetros das Functions; ver `platform/types.ts` e `functions.ts`): `APP_URL` (padrão
   `https://zunogrid.web.app`), `OWNER_EMAILS`, `MAIL_FROM`, `MAIL_REPLY_TO`, em `apps/server/.env.zunogrid` (fora do
-  git, copiado pelo build); segredo `RESEND_API_KEY` (`pnpm exec firebase functions:secrets:set RESEND_API_KEY`).
+  git, copiado pelo build), `LIVEKIT_URL` (`wss://…` do LiveKit; vazio = Reuniões "não configuradas"); segredos
+  `RESEND_API_KEY`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` (`pnpm exec firebase functions:secrets:set <NOME>`; o
+  par chave/segredo é o do `LIVEKIT_KEYS` do LiveKit no Coolify).
 
 ### Testes do servidor
 
@@ -479,8 +507,10 @@ teste automático.
 3. `pnpm exec firebase login`
 4. `pnpm exec firebase functions:secrets:set RESEND_API_KEY` (chave do Resend, com o domínio
    `notifications.spiriton.com.br` verificado lá).
-5. Crie `apps/server/.env.zunogrid` (fora do git; o build copia para `dist/functions`) a partir de
-   `apps/server/.env.example`, com `OWNER_EMAILS` = o seu e-mail.
-6. `pnpm run deploy`.
-7. Abra o app, use "Primeiro acesso? Defina sua senha" com o e-mail de `OWNER_EMAILS` e cadastre as outras pessoas
+5. `pnpm exec firebase functions:secrets:set LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` (o par do `LIVEKIT_KEYS` do
+   servidor LiveKit; sem eles o deploy da `api` falha).
+6. Crie `apps/server/.env.zunogrid` (fora do git; o build copia para `dist/functions`) a partir de
+   `apps/server/.env.example`, com `OWNER_EMAILS` = o seu e-mail e `LIVEKIT_URL`.
+7. `pnpm run deploy`.
+8. Abra o app, use "Primeiro acesso? Defina sua senha" com o e-mail de `OWNER_EMAILS` e cadastre as outras pessoas
    em Usuários.

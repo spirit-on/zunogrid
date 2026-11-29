@@ -6,15 +6,20 @@
  *   (orgs/purge.ts). Não é chamável de fora.
  * - `chatTasks` (agendada, a cada 10 min): e-mail de resumo das Conversas não lidas e limpeza dos envios de mídia
  *   vencidos (chat/notify.ts). Não é chamável de fora.
+ * - `meetLink` (HTTP, só leitura): página do link `/r/<código>` das Reuniões, com as tags `og:*` da prévia
+ *   (WhatsApp etc.); o Hosting reescreve `/r/**` para ela (meet/link.ts).
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { handlers, identityOf, PublicError, runCall, runChatTasks, runPurge } from './index';
+import { handlers, identityOf, PublicError, renderMeetLink, runCall, runChatTasks, runPurge } from './index';
 import { firebasePlatform } from './platform/firebase';
 import type { Platform } from './platform/types';
 
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
+const LIVEKIT_API_KEY = defineSecret('LIVEKIT_API_KEY');
+const LIVEKIT_API_SECRET = defineSecret('LIVEKIT_API_SECRET');
+const LIVEKIT_URL = defineString('LIVEKIT_URL', { default: '' });
 const APP_URL = defineString('APP_URL', { default: 'https://zunogrid.web.app' });
 const OWNER_EMAILS = defineString('OWNER_EMAILS', { default: '' });
 const MAIL_FROM = defineString('MAIL_FROM', { default: '' });
@@ -28,10 +33,22 @@ const getPlatform = () =>
     OWNER_EMAILS: OWNER_EMAILS.value(),
     MAIL_FROM: MAIL_FROM.value(),
     MAIL_REPLY_TO: MAIL_REPLY_TO.value(),
+    LIVEKIT_URL: LIVEKIT_URL.value(),
+    // Segredos só existem nas Functions que os declaram (a `api`); nas outras, ficam vazios.
+    LIVEKIT_API_KEY: safeSecret(LIVEKIT_API_KEY),
+    LIVEKIT_API_SECRET: safeSecret(LIVEKIT_API_SECRET),
   })));
 
+function safeSecret(secret: ReturnType<typeof defineSecret>): string {
+  try {
+    return secret.value();
+  } catch {
+    return '';
+  }
+}
+
 export const api = onCall(
-  { region: 'southamerica-east1', secrets: [RESEND_API_KEY], memory: '512MiB', cpu: 1, timeoutSeconds: 60, maxInstances: 20, concurrency: 40 },
+  { region: 'southamerica-east1', secrets: [RESEND_API_KEY, LIVEKIT_API_KEY, LIVEKIT_API_SECRET], memory: '512MiB', cpu: 1, timeoutSeconds: 60, maxInstances: 20, concurrency: 40 },
   async (request) => {
     const data = request.data as { name?: unknown; args?: unknown } | null;
     const name = typeof data?.name === 'string' ? data.name : '';
@@ -69,5 +86,25 @@ export const chatTasks = onSchedule(
   { schedule: 'every 10 minutes', timeZone: 'America/Sao_Paulo', region: 'southamerica-east1', secrets: [RESEND_API_KEY], memory: '256MiB', timeoutSeconds: 300, maxInstances: 1, retryCount: 0 },
   async () => {
     await runCall(getPlatform(), null, () => runChatTasks());
+  },
+);
+
+export const meetLink = onRequest(
+  { region: 'southamerica-east1', memory: '256MiB', timeoutSeconds: 15, maxInstances: 5, concurrency: 40 },
+  async (request, response) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.status(405).send('');
+      return;
+    }
+    const code = String(request.path ?? '').split('/').filter(Boolean)[1] ?? '';
+    try {
+      const html = await runCall(getPlatform(), null, () => renderMeetLink(code));
+      response.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+      response.set('Content-Type', 'text/html; charset=utf-8');
+      response.status(200).send(html);
+    } catch (error) {
+      console.error('[meetLink]', error);
+      response.redirect(302, `/#/r/${encodeURIComponent(code)}`);
+    }
   },
 );

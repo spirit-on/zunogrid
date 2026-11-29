@@ -38,6 +38,7 @@ export const router = createHashRouter([
   // Convidados dos apps ao vivo (sem login): link do convite e entrada pelo PIN.
   { path: 'ao-vivo/:invite', lazy: page(() => import('./pages/live/LiveGuestPage'), 'LiveGuestPage') },
   { path: 'entrar', lazy: page(() => import('./pages/live/LivePinPage'), 'LivePinPage') },
+  { path: 'r/:code', lazy: page(() => import('./pages/meet/MeetGuestPage'), 'MeetGuestPage') },
   {
     element: <GuestOnly />,
     children: [
@@ -112,6 +113,14 @@ export const router = createHashRouter([
                 children: [
                   { index: true, lazy: page(() => import('./apps/chat/ChatLayout'), 'ChatHomePage') },
                   { path: ':conversationId', lazy: page(() => import('./apps/chat/ChatRoom'), 'ChatRoomPage') },
+                ],
+              },
+              {
+                path: 'reunioes',
+                lazy: page(() => import('./apps/meet/MeetLayout'), 'MeetLayout'),
+                children: [
+                  { index: true, lazy: page(() => import('./apps/meet/MeetListPage'), 'MeetListPage') },
+                  { path: ':meetingId', lazy: page(() => import('./apps/meet/MeetRoomPage'), 'MeetRoomPage') },
                 ],
               },
               {

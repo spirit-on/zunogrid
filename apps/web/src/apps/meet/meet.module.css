@@ -1,0 +1,226 @@
+/* Reuniões. Celular primeiro: a chamada ocupa a tela toda (100dvh) e a barra de controles fica embaixo. */
+
+.call {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  background: #121016;
+  color: #f4f2f7;
+  height: 100dvh;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 48px;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(var(--cols-base, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+@media (min-width: 48em) {
+  .grid {
+    grid-template-columns: repeat(var(--cols-sm, 2), minmax(0, 1fr));
+  }
+  .stage {
+    padding: 0 12px;
+  }
+}
+
+.screenStage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 62em) {
+  .screenStage {
+    flex-direction: row;
+  }
+}
+
+.screenMain {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  flex: none;
+  height: 96px;
+}
+
+.strip > * {
+  flex: 0 0 136px;
+}
+
+@media (min-width: 62em) {
+  .strip {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    width: 220px;
+    height: auto;
+  }
+  .strip > * {
+    flex: 0 0 124px;
+  }
+}
+
+.tile {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: #221d2b;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color 120ms;
+}
+
+.speaking {
+  outline-color: #1ec8a5;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.contain {
+  object-fit: contain;
+  background: #000;
+}
+
+.mirror {
+  transform: scaleX(-1);
+}
+
+.avatarWrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.label {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+}
+
+.ctl {
+  width: 48px;
+  height: 48px;
+}
+
+.preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: #221d2b;
+  color: #f4f2f7;
+}
+
+.bgGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 30em) {
+  .bgGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.bgOption {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--mantine-radius-xs);
+  border: 2px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-default) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  cursor: pointer;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  min-height: 44px;
+}
+
+.bgOption[aria-pressed='true'] {
+  border-color: var(--mantine-color-brand-filled);
+  box-shadow: 0 0 0 2px var(--mantine-color-brand-filled);
+}
+
+.waiting {
+  position: absolute;
+  top: 56px;
+  right: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (min-width: 48em) {
+  .waiting {
+    left: auto;
+    width: 360px;
+  }
+}
+
+.roomCard {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}

@@ -98,6 +98,15 @@ const ICONS: Record<AppId, ReactNode> = {
       <circle cx="34" cy="35" r="2.6" fill="#fff" opacity="0.85" />
     </>
   ),
+  // Tela de vídeo com a lente ao lado e um rosto: a reunião.
+  reunioes: (
+    <>
+      <rect x="6" y="14" width="38" height="36" rx="6" fill={C.roxo} opacity="0.95" />
+      <path d="M40 27l18-10v30L40 37z" fill={C.dourado} opacity="0.92" />
+      <circle cx="25" cy="28" r="6" fill="#fff" opacity="0.88" />
+      <path d="M13 46a12 9 0 0 1 24 0z" fill="#fff" opacity="0.88" />
+    </>
+  ),
   // Caneta e rubrica.
   assinar: (
     <>

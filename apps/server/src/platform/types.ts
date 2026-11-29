@@ -109,12 +109,36 @@ export interface Pusher {
   send(target: PushTarget, payload: string, keys: VapidKeys, subject: string): Promise<'ok' | 'gone'>;
 }
 
+/** Permissões de um token de sala (entrar, publicar e receber áudio/vídeo/dados). */
+export interface MeetGrant {
+  room: string;
+  identity: string;
+  name: string;
+  /** JSON visível a todos na sala. */
+  metadata: string;
+  ttlSeconds: number;
+}
+
+/** Servidor de chamadas (LiveKit, na VPS da Spiriton). */
+export interface MeetServer {
+  /** Endereço `wss://` para o navegador (null = não configurado). */
+  url(): string | null;
+  token(grant: MeetGrant): Promise<string>;
+  /** Cria a sala se não existir (limite de pessoas; some 5 min depois de vazia). */
+  ensureRoom(room: string, maxParticipants: number): Promise<void>;
+  /** Pessoas agora em cada sala (as que não existem ficam de fora). */
+  countParticipants(rooms: string[]): Promise<Record<string, number>>;
+  /** Tira alguém da sala (já fora: nada acontece). */
+  removeParticipant(room: string, identity: string): Promise<void>;
+}
+
 export interface Platform {
   store: Store;
   auth: AuthAdmin;
   mailer: Mailer;
   files: FileStore;
   push: Pusher;
+  meet: MeetServer;
   /** Configuração (variáveis de ambiente / segredos das Functions). */
   config(key: ConfigKey): string | null;
 }
@@ -127,5 +151,7 @@ export interface Platform {
  * | RESEND_API_KEY | segredo: envio de e-mails pelo Resend                                       |
  * | MAIL_FROM      | remetente; padrão Zunogrid <no-reply@notifications.spiriton.com.br>         |
  * | MAIL_REPLY_TO  | resposta; padrão atendimento@spiriton.com.br                                |
+ * | LIVEKIT_URL    | `wss://` do servidor de chamadas (Reuniões)                                 |
+ * | LIVEKIT_API_KEY / LIVEKIT_API_SECRET | segredos: assinar tokens e usar a API de salas do LiveKit |
  */
-export type ConfigKey = 'APP_URL' | 'OWNER_EMAILS' | 'RESEND_API_KEY' | 'MAIL_FROM' | 'MAIL_REPLY_TO';
+export type ConfigKey = 'APP_URL' | 'OWNER_EMAILS' | 'RESEND_API_KEY' | 'MAIL_FROM' | 'MAIL_REPLY_TO' | 'LIVEKIT_URL' | 'LIVEKIT_API_KEY' | 'LIVEKIT_API_SECRET';

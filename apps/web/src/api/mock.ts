@@ -30,6 +30,7 @@ import {
 import { createCrmMock, type MockContext } from './mock-crm';
 import { createWheelsMock } from './mock-wheels';
 import { createChatMock } from './mock-chat';
+import { createMeetMock } from './mock-meet';
 import { createDocsMock } from './mock-docs';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
@@ -250,6 +251,7 @@ const crmMock = createCrmMock(mockContext);
 const wheelsMock = createWheelsMock(mockContext);
 export const docsMock = createDocsMock(mockContext);
 export const chatMock = createChatMock(mockContext);
+const meetMock = createMeetMock(mockContext);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
 const liveMock = createLiveMock(mockContext);
@@ -263,6 +265,7 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   ...pokerMock,
   ...quizMock,
   ...chatMock,
+  ...meetMock,
   ...liveMock.api,
   listDocItems: docsMock.listDocItems,
   createDocItem: docsMock.createDocItem,

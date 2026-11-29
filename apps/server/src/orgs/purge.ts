@@ -111,6 +111,14 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
     },
     attachmentFiles('conversas'),
   ],
+  reunioes: [
+    // Convidados esperando: a tela deles vê "não vale mais".
+    parent('reunioes_espera', async (_orgId, row) => markPublicGone(row.data.pub_id ?? '')),
+    parent('reunioes_salas', async (orgId, room) => {
+      await removeGuests(orgId, room.docId);
+      await removeLiveDocs([`meet.${room.docId}`]);
+    }),
+  ],
   roleta: [plain('roletas')],
   retro: [
     parent('retros', async (orgId, retro) => {

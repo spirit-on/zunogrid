@@ -1,4 +1,4 @@
-import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, Platform, Pusher, Store, StoredDoc, ConfigKey } from './types';
+import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, MeetGrant, MeetServer, Platform, Pusher, Store, StoredDoc, ConfigKey } from './types';
 
 /** Plataforma em memória, para os testes (o mesmo papel dos fakes do Apps Script de antes). */
 /**
@@ -171,6 +171,36 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     },
   };
 
-  const platform: Platform = { store, auth, mailer, files, push, config: (key) => config[key] ?? null };
-  return { platform, collections, users, outbox, blobs, live, pub, pushes, gonePush };
+  /** LiveKit de mentira: salas (nome → identidades dentro), tokens emitidos e quem foi removido. */
+  const meetState = {
+    configured: true,
+    rooms: new Map<string, { max: number; people: Set<string> }>(),
+    tokens: [] as MeetGrant[],
+    removed: [] as { room: string; identity: string }[],
+  };
+  const meet: MeetServer = {
+    url: () => (meetState.configured ? (config.LIVEKIT_URL ?? 'wss://livekit.test') : null),
+    async token(grant) {
+      meetState.tokens.push(grant);
+      return `mem-token:${JSON.stringify(grant)}`;
+    },
+    async ensureRoom(room, maxParticipants) {
+      if (!meetState.rooms.has(room)) meetState.rooms.set(room, { max: maxParticipants, people: new Set() });
+    },
+    async countParticipants(rooms) {
+      const out: Record<string, number> = {};
+      for (const name of rooms) {
+        const room = meetState.rooms.get(name);
+        if (room) out[name] = room.people.size;
+      }
+      return out;
+    },
+    async removeParticipant(room, identity) {
+      meetState.removed.push({ room, identity });
+      meetState.rooms.get(room)?.people.delete(identity);
+    },
+  };
+
+  const platform: Platform = { store, auth, mailer, files, push, meet, config: (key) => config[key] ?? null };
+  return { platform, collections, users, outbox, blobs, live, pub, pushes, gonePush, meetState };
 }

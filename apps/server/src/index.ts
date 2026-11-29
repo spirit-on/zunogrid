@@ -19,6 +19,7 @@ import { retroApi } from './api/retro';
 import { wheelsApi } from './api/wheels';
 import { docsApi } from './api/docs';
 import { chatApi } from './api/chat';
+import { meetApi } from './api/meet';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -31,6 +32,7 @@ export const handlers: ServerImpl = {
   ...wheelsApi,
   ...docsApi,
   ...chatApi,
+  ...meetApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,
@@ -42,5 +44,6 @@ export { declaredTables } from './db';
 export { PublicError } from './lib/errors';
 export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e testes
 export { runChatTasks } from './chat/notify'; // functions.ts (avisos e limpeza do Conversas) e testes
+export { renderMeetLink } from './meet/link'; // functions.ts (prévia do link /r/<código>) e testes
 export { composeQuizGame } from '@smarthub/shared'; // testes
 export { identityOf } from './auth/token'; // functions.ts e testes

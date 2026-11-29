@@ -13,6 +13,7 @@ export * from './attachments';
 export * from './wheels';
 export * from './docs';
 export * from './chat';
+export * from './meet';
 export * from './retro';
 export * from './poker';
 export * from './quiz';

@@ -46,6 +46,7 @@ import type {
 } from './chat';
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
+import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
 import type { RetroActionInput, RetroActionItem, RetroBoard, RetroInput, RetroPhase, RetroPoll, RetroSettings, RetroSummary } from './retro';
 
@@ -144,7 +145,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -275,6 +276,16 @@ export const APPS: readonly AppDefinition[] = [
     status: 'ready',
   },
   {
+    id: 'reunioes',
+    name: 'Reuniões',
+    description: 'Chamadas de voz e vídeo, com fundo desfocado e link para quem é de fora.',
+    category: 'produtividade',
+    details:
+      'Salas de reunião da organização e "Reunião agora" num toque: vídeo, áudio e compartilhamento de tela, desfoque ou imagem de fundo, e um link para convidar clientes, que esperam na sala de espera até alguém aceitar.',
+    features: ['Salas fixas e reunião na hora', 'Vídeo, áudio e compartilhar tela', 'Desfoque e imagem de fundo', 'Link para convidados com sala de espera', 'Até 16 pessoas por chamada'],
+    status: 'ready',
+  },
+  {
     id: 'assinar',
     name: 'Assinar',
     description: 'Envio de documentos para assinatura.',
@@ -398,6 +409,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   quiz: 'os quizzes e as partidas',
   documentos: 'todas as páginas, inclusive as privadas, e as imagens delas',
   conversas: 'os canais, as conversas diretas, as mensagens e todas as mídias enviadas',
+  reunioes: 'as salas de reunião e os links de convidados',
 };
 
 /** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
@@ -483,6 +495,7 @@ export * from './quiz';
 export * from './live';
 export * from './docs';
 export * from './chat';
+export * from './meet';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -755,6 +768,32 @@ export interface ServerApi {
   saveCrmStages(token: string, organizationId: string, stages: CrmStageInput[]): CrmStage[];
   updateCrmTag(token: string, tagId: string, input: { name: string; color: TagColor }): CrmTag;
   deleteCrmTag(token: string, tagId: string): void;
+
+  /*
+   * App Reuniões (ver meet.ts). Leitor entra; Editor cria salas; quem criou ou o Administrador do app gerencia a sala.
+   */
+  listMeetings(token: string, orgId: string): MeetingList;
+  createMeeting(token: string, orgId: string, input: MeetingInput): Meeting;
+  updateMeeting(token: string, meetingId: string, input: { name?: string; waitingRoom?: boolean }): Meeting;
+  /** Liga (código e convite novos) ou desliga o link de convidados. Desligar tira todos os convidados. */
+  setMeetingGuests(token: string, meetingId: string, enabled: boolean): Meeting;
+  deleteMeeting(token: string, meetingId: string): void;
+  /** Token para entrar (membro da org). */
+  joinMeeting(token: string, meetingId: string): MeetingJoin;
+  /** Aceita ou recusa quem está na sala de espera (`guestKey` = identidade `g…`). Qualquer membro. */
+  admitMeetingGuest(token: string, meetingId: string, guestKey: string, accept: boolean): void;
+  /** Tira alguém da chamada: convidado, qualquer membro; membro, só quem gerencia a sala. */
+  removeMeetingParticipant(token: string, meetingId: string, identity: string): void;
+  /** Quem tem conta abriu o link: a sala dentro da org (se for membro), senão erro (entra como convidado). */
+  resolveMeetingCode(token: string, code: string): { orgKey: string; meetingId: string };
+  /** O que o link mostra antes de entrar. Público. */
+  getMeetingInvite(code: string): MeetingInvite;
+  /** Pede para entrar com o nome. Público, com limites por link e por IP. */
+  joinMeetingAsGuest(code: string, name: string): MeetingGuestEntry;
+  /** Token do convidado (`token` = credencial `guest:…`), só depois de aceito. */
+  getGuestMeetingToken(token: string): MeetingJoin;
+  /** Convidado desistiu de esperar (sai da lista). */
+  leaveMeetingQueue(token: string): void;
 
   /* Anexos (Cloud Storage). Quem enxerga o registro enxerga os anexos dele. */
 
