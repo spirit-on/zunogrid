@@ -1,5 +1,5 @@
 import { Combobox, Textarea, useCombobox, type TextareaProps } from '@mantine/core';
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { CrmPerson } from '@smarthub/shared';
 import { normalize } from './crm-utils';
 import classes from './crm.module.css';
@@ -54,9 +54,15 @@ export function MentionTextarea({
   value,
   onChange,
   people,
+  ref: outer,
   ...props
-}: Omit<TextareaProps, 'value' | 'onChange'> & { value: string; onChange(value: string): void; people: CrmPerson[] }) {
+}: Omit<TextareaProps, 'value' | 'onChange'> & { value: string; onChange(value: string): void; people: CrmPerson[]; ref?: RefObject<HTMLTextAreaElement | null> }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Quem usa também pode focar o campo (ex.: "Comentar" no Feed).
+  const setRef = (el: HTMLTextAreaElement | null) => {
+    ref.current = el;
+    if (outer) outer.current = el;
+  };
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() });
 
@@ -96,7 +102,7 @@ export function MentionTextarea({
       <Combobox.Target targetType="input">
         <Textarea
           {...props}
-          ref={ref}
+          ref={setRef}
           value={value}
           onChange={(e) => {
             onChange(e.currentTarget.value);

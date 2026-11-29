@@ -104,6 +104,7 @@ type ChatApi = Pick<
   | 'getFeedComments'
   | 'addFeedComment'
   | 'deleteFeedComment'
+  | 'likeFeedComment'
   | 'getFeedMediaUrl'
   | 'setChatPresence'
   | 'setChatStatus'
@@ -160,14 +161,17 @@ export const chatApi: ChatApi = {
   createFeedPost: expose('createFeedPost', async (token, org, input) => {
     const data = requireObject(input);
     const sent = parseSend({ text: data.text, mentions: data.mentions, attachments: data.media, replyTo: null });
-    return feed.createFeedPost(await requireSession(token), orgId(org), { text: sent.text, mentions: sent.mentions, media: sent.attachments });
+    return feed.createFeedPost(await requireSession(token), orgId(org), { text: sent.text, mentions: sent.mentions, mentionAll: requireObject(input).mentionAll === true, media: sent.attachments });
   }),
-  updateFeedPost: expose('updateFeedPost', async (token, pid, text, mentions) => feed.updateFeedPost(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []))),
+  updateFeedPost: expose('updateFeedPost', async (token, pid, text, mentions, all) => feed.updateFeedPost(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []), all === true)),
   deleteFeedPost: expose('deleteFeedPost', async (token, pid) => feed.deleteFeedPost(await requireSession(token), id(pid, 'Publicação'))),
   reactFeedPost: expose('reactFeedPost', async (token, pid, emoji) => feed.reactFeedPost(await requireSession(token), id(pid, 'Publicação'), str(emoji, 20))),
   pinFeedPost: expose('pinFeedPost', async (token, pid, pinned) => feed.pinFeedPost(await requireSession(token), id(pid, 'Publicação'), pinned === true)),
   getFeedComments: expose('getFeedComments', async (token, pid) => feed.getFeedComments(await requireSession(token), id(pid, 'Publicação'))),
-  addFeedComment: expose('addFeedComment', async (token, pid, text, mentions) => feed.addFeedComment(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []))),
+  addFeedComment: expose('addFeedComment', async (token, pid, text, mentions, parent) =>
+    feed.addFeedComment(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []), parent === null || parent === undefined || parent === '' ? null : id(parent, 'Comentário')),
+  ),
+  likeFeedComment: expose('likeFeedComment', async (token, cid) => feed.likeFeedComment(await requireSession(token), id(cid, 'Comentário'))),
   deleteFeedComment: expose('deleteFeedComment', async (token, cid) => feed.deleteFeedComment(await requireSession(token), id(cid, 'Comentário'))),
   getFeedMediaUrl: expose('getFeedMediaUrl', async (token, pid, index) => feed.getFeedMediaUrl(await requireSession(token), id(pid, 'Publicação'), int(index, 0))),
   declineChatCall: expose('declineChatCall', async (token, cid) => call.declineChatCall(await requireSession(token), id(cid))),

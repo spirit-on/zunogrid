@@ -13,7 +13,7 @@ import classes from './chat.module.css';
 
 /**
  * Rotas #/o/:orgKey/conversas/*: lista à esquerda e a conversa à direita (no celular, uma de cada vez). Cada coluna
- * rola por dentro; o rodapé legal fica no fim da lista.
+ * rola por dentro; o rodapé legal fica no fim da lista. O Feed ocupa a tela toda (sem a lista).
  */
 export function ChatLayout() {
   return (
@@ -30,7 +30,8 @@ function ChatArea() {
   const { conversationId } = useParams();
   // No celular, a lista some quando algo está aberto à direita (uma conversa ou o Feed).
   const location = useLocation();
-  const open = !!conversationId || location.pathname.endsWith('/conversas/feed');
+  const feed = location.pathname.endsWith('/conversas/feed');
+  const open = !!conversationId || feed;
   return (
     <ChatContext.Provider value={chat}>
       <AppShell header={{ height: 56 }} padding={0}>
@@ -51,7 +52,7 @@ function ChatArea() {
             </Alert>
           ) : (
             <div className={classes.shell}>
-              <aside className={`${classes.side} ${open ? classes.hideMobile : ''}`}>
+              <aside className={`${classes.side} ${open ? classes.hideMobile : ''} ${feed ? classes.sideHidden : ''}`}>
                 <ChatList activeId={conversationId ?? (open ? 'feed' : null)} />
               </aside>
               <section className={`${classes.main} ${open ? '' : classes.hideMobile}`}>

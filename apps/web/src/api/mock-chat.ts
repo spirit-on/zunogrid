@@ -64,7 +64,7 @@ interface State {
   /** Canal "minhas conversas" → toque e recusa (como os campos do servidor). */
   rings?: Record<string, { toque: ChatRing | null; recusa: ChatRingDecline | null }>;
   feedVersion?: number;
-  feed?: (Omit<FeedPost, 'canDelete' | 'canEdit' | 'comments' | 'commentCount'> & { orgId: string; mediaUrls: string[]; commentList: FeedComment[] })[];
+  feed?: (Omit<FeedPost, 'canDelete' | 'canEdit' | 'comments' | 'commentCount' | 'mentionAll'> & { orgId: string; mentionAll?: boolean; mediaUrls: string[]; commentList: (Omit<FeedComment, 'parentId' | 'likes'> & Partial<Pick<FeedComment, 'parentId' | 'likes'>>)[] })[];
 }
 
 type Listener = (data: Record<string, unknown> | null) => void;
@@ -109,6 +109,7 @@ type ChatMock = Pick<
   | 'getFeedComments'
   | 'addFeedComment'
   | 'deleteFeedComment'
+  | 'likeFeedComment'
   | 'getFeedMediaUrl'
   | 'setChatPresence'
   | 'setChatStatus'
@@ -254,7 +255,9 @@ export function createChatMock(ctx: MockContext): ChatMock {
   }
   function feedView(p: NonNullable<State['feed']>[number], me: string, role: string): FeedPost {
     const { orgId: _o, mediaUrls: _m, commentList, ...rest } = p;
-    return { ...rest, commentCount: commentList.length, comments: commentList.slice(-3), canDelete: p.author === me || role === 'ADMIN', canEdit: p.author === me };
+    const list = commentList.map((c) => ({ ...c, parentId: c.parentId ?? null, likes: c.likes ?? [] }));
+    const roots = new Set(list.filter((c) => !c.parentId).slice(-3).map((c) => c.id));
+    return { ...rest, mentionAll: !!p.mentionAll, commentCount: list.length, comments: list.filter((c) => roots.has(c.id) || (c.parentId && roots.has(c.parentId))), canDelete: p.author === me || role === 'ADMIN', canEdit: p.author === me };
   }
   function saveFeed(state: State, orgId: string) {
     state.feedVersion = (state.feedVersion ?? 0) + 1;
@@ -548,15 +551,15 @@ export function createChatMock(ctx: MockContext): ChatMock {
         uploads.delete(m.uploadId);
       }
       const state = load();
-      const post = { id: crypto.randomUUID(), orgId, author: me, authorName: ctx.nameFromEmail(me), text: input.text.trim(), mentions: input.mentions, media, mediaUrls: urls, reactions: {}, pinned: false, createdAt: now(), editedAt: '', commentList: [] };
+      const post = { id: crypto.randomUUID(), orgId, author: me, authorName: ctx.nameFromEmail(me), text: input.text.trim(), mentions: input.mentions, mentionAll: input.mentionAll && role !== 'VIEWER', media, mediaUrls: urls, reactions: {}, pinned: false, createdAt: now(), editedAt: '', commentList: [] };
       state.feed = [...(state.feed ?? []), post];
       saveFeed(state, orgId);
       return feedView(post, me, role);
     },
-    updateFeedPost(token, postId, text) {
+    updateFeedPost(token, postId, text, mentions, all) {
       const { state, post, me, role } = feedPost(token, postId);
       if (post.author !== me) throw new Error('Só quem publicou pode editar.');
-      Object.assign(post, { text: text.trim(), editedAt: now() });
+      Object.assign(post, { text: text.trim(), mentions, mentionAll: all, editedAt: now() });
       saveFeed(state, post.orgId);
       return feedView(post, me, role);
     },
@@ -582,12 +585,25 @@ export function createChatMock(ctx: MockContext): ChatMock {
       return feedView(post, me, role);
     },
     getFeedComments(token, postId) {
-      return feedPost(token, postId).post.commentList;
+      return feedPost(token, postId).post.commentList.map((c) => ({ ...c, parentId: c.parentId ?? null, likes: c.likes ?? [] }));
     },
-    addFeedComment(token, postId, text, mentions) {
+    addFeedComment(token, postId, text, mentions, parentId) {
       const { state, post, me, role } = feedPost(token, postId);
       if (!text.trim()) throw new Error('Escreva alguma coisa.');
-      post.commentList.push({ id: crypto.randomUUID(), author: me, authorName: ctx.nameFromEmail(me), text: text.trim(), mentions, createdAt: now() });
+      const parent = parentId ? post.commentList.find((c) => c.id === parentId) : null;
+      const root = parent?.parentId ?? parent?.id ?? null;
+      post.commentList.push({ id: crypto.randomUUID(), author: me, authorName: ctx.nameFromEmail(me), text: text.trim(), mentions, parentId: root, likes: [], createdAt: now() });
+      saveFeed(state, post.orgId);
+      return feedView(post, me, role);
+    },
+    likeFeedComment(token, commentId) {
+      const state = load();
+      const post = (state.feed ?? []).find((p) => p.commentList.some((c) => c.id === commentId));
+      if (!post) throw new Error('Comentário não encontrado.');
+      const { me, role } = feedAccess(token, post.orgId);
+      const c = post.commentList.find((x) => x.id === commentId)!;
+      const likes = c.likes ?? [];
+      c.likes = likes.includes(me) ? likes.filter((e) => e !== me) : [...likes, me];
       saveFeed(state, post.orgId);
       return feedView(post, me, role);
     },
@@ -598,7 +614,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
       const { me, role } = feedAccess(token, post.orgId);
       const comment = post.commentList.find((c) => c.id === commentId)!;
       if (comment.author !== me && role !== 'ADMIN') throw new Error('Só quem comentou ou o Administrador do app pode apagar.');
-      post.commentList = post.commentList.filter((c) => c.id !== commentId);
+      post.commentList = post.commentList.filter((c) => c.id !== commentId && c.parentId !== commentId);
       saveFeed(state, post.orgId);
       return feedView(post, me, role);
     },

@@ -86,8 +86,10 @@ export function PrivacyPolicy() {
               seu aparelho; a imagem que você escolher fica só no seu navegador.
             </>,
             <>
-              <b>Feed (Conversas):</b> as publicações, fotos, vídeos, reações e comentários, visíveis para todos os
-              membros da organização.
+              <b>Feed (Conversas):</b> as publicações, fotos, vídeos, reações, comentários, respostas e curtidas,
+              visíveis para todos os membros da organização. Vídeos do YouTube citados numa publicação mostram a
+              miniatura do próprio YouTube e, só quando você toca para assistir, carregam o player dele (pelo domínio
+              sem cookies, youtube-nocookie.com), sujeito à política do Google.
             </>,
             <>
               <b>RH:</b> a ficha de cada pessoa que a organização cadastrar (nome, cargo, área, gestor, data de admissão,

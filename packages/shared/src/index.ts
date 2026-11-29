@@ -773,12 +773,15 @@ export interface ServerApi {
   /** Link de envio de foto/vídeo para um post (como `startChatUpload`). */
   startFeedUpload(token: string, orgId: string, request: ChatUploadRequest): ChatUploadTicket;
   createFeedPost(token: string, orgId: string, input: FeedPostInput): FeedPost;
-  updateFeedPost(token: string, postId: string, text: string, mentions: string[]): FeedPost;
+  updateFeedPost(token: string, postId: string, text: string, mentions: string[], mentionAll: boolean): FeedPost;
   deleteFeedPost(token: string, postId: string): void;
   reactFeedPost(token: string, postId: string, emoji: string): FeedPost;
   pinFeedPost(token: string, postId: string, pinned: boolean): FeedPost;
   getFeedComments(token: string, postId: string): FeedComment[];
-  addFeedComment(token: string, postId: string, text: string, mentions: string[]): FeedPost;
+  /** `parentId`: responder a um comentário (resposta de resposta vira resposta do de cima). */
+  addFeedComment(token: string, postId: string, text: string, mentions: string[], parentId: string | null): FeedPost;
+  /** Curtir/descurtir um comentário. */
+  likeFeedComment(token: string, commentId: string): FeedPost;
   deleteFeedComment(token: string, commentId: string): FeedPost;
   /** Link de leitura (6 h) da mídia `index` do post. */
   getFeedMediaUrl(token: string, postId: string, index: number): string;

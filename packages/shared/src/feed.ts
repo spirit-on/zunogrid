@@ -17,13 +17,26 @@ export const FEED_LIMITS = {
   monthsPerLoad: 6,
 } as const;
 
+/** Menção a toda a org no Feed (`@todos`): avisa todos os membros. Leitor não usa. */
+export const FEED_ALL = '@todos';
+
 export interface FeedComment {
   id: string;
   author: string;
   authorName: string;
   text: string;
   mentions: string[];
+  /** Resposta a outro comentário (sempre o de cima: um nível só). */
+  parentId: string | null;
+  /** Quem curtiu (e-mails). */
+  likes: string[];
   createdAt: string;
+}
+
+/** Vídeos do YouTube citados no texto (ids, na ordem, sem repetir). O front mostra o player. */
+export function youtubeIds(text: string): string[] {
+  const re = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g;
+  return [...new Set([...text.matchAll(re)].map((m) => m[1]!))];
 }
 
 export interface FeedPost {
@@ -32,12 +45,14 @@ export interface FeedPost {
   authorName: string;
   text: string;
   mentions: string[];
+  /** Mencionou `@todos`. */
+  mentionAll: boolean;
   media: ChatAttachment[];
   /** emoji → e-mails. */
   reactions: Record<string, string[]>;
   pinned: boolean;
   commentCount: number;
-  /** Os últimos comentários (até 3); o resto vem por `getFeedComments`. */
+  /** Os últimos comentários (até 3 de primeiro nível, com as respostas); o resto vem por `getFeedComments`. */
   comments: FeedComment[];
   createdAt: string;
   editedAt: string;
@@ -61,6 +76,7 @@ export interface FeedPage {
 export interface FeedPostInput {
   text: string;
   mentions: string[];
+  mentionAll: boolean;
   media: ChatSendAttachment[];
 }
 

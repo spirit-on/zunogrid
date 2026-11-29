@@ -368,10 +368,23 @@ O `viewport` é definido em `apps/web/index.html`.
   **Feed** (`chat/feed.ts`, `apps/chat/FeedPage`, rota `conversas/feed`, item fixo no topo da lista; `packages/shared/src/feed.ts`;
   coleções `chat_feed`, `chat_feed_comentarios`): publicações para a org toda (texto com @menção e até 4 fotos/vídeos
   pelo mesmo envio assinado das mensagens, escopo `feed`: `issueUpload`/`consumeUploadsFor` em `chat/media.ts`),
-  reações, comentários (o post traz os 3 últimos; `getFeedComments` dá todos). Busca **por mês** (`mes` = AAAA-MM, o
+  reações, comentários com **respostas** (um nível: `resposta_a` aponta o de cima; resposta de resposta sobe) e
+  **curtidas** (`curtidas`, `likeFeedComment`; o post traz os 3 últimos de primeiro nível com as respostas;
+  `getFeedComments` dá todos; apagar um comentário leva as respostas). **`@todos`** (`FEED_ALL`, pseudo-pessoa da
+  lista de menções; coluna `todos`): avisa por push todo membro ativo, só a partir de Editor. Link do YouTube no texto
+  vira player (`youtubeIds` no shared; miniatura do `i.ytimg.com` até tocar, depois `youtube-nocookie.com`). Tela
+  cheia (sem a lista de conversas, `sideHidden`), estilo rede social: a partir de 75em, meu perfil à esquerda e
+  "Online agora" à direita; avatar e nome abrem o perfil (`ProfileCard`). Busca **por mês** (`mes` = AAAA-MM, o
   Firestore só filtra por igualdade): soma meses para trás até 15 posts ou 6 meses; fixados vêm à parte. Todo membro
   com o app publica, comenta e reage; quem escreveu edita/apaga; o Administrador do app fixa e apaga qualquer um.
   Menção e comentário no meu post vão por push (`pushPeople`, sem e-mail). Ao vivo: `live/chatf.<org>` (`versao`).
+- **Perfil** (`#/perfil`, "Meu perfil" no menu do avatar; `users/profile.ts`, `packages/shared/src/profile.ts`;
+  coleções `perfis` e `perfis_pronuncia`, id = e-mail): nome público (é o `nome` de `usuarios`, então vale em todo o
+  Zunogrid e na sessão), foto (data URL quadrada reduzida no navegador por `prepareLogo`, até 60 mil caracteres),
+  pronome, bio e a **pronúncia do nome** (gravada pelo `MediaRecorder`, até 8 s, data URL à parte para a lista de
+  fotos não ler o áudio). Cada um edita o próprio; ver o de outra pessoa exige a mesma org (`getUserProfile`,
+  `getPronunciation`). Fotos: `getOrgAvatars` ao abrir a org (`lib/avatars.ts`, guardadas na última resposta) e
+  `useAvatar(email)`/`UserAvatar` em todo avatar de pessoa; `ProfileCard` mostra o perfil num modal.
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o

@@ -1,33 +1,55 @@
-import { ActionIcon, Alert, Badge, Button, Card, Center, CloseButton, Group, Loader, Menu, Popover, Progress, Stack, Text, Textarea, Tooltip } from '@mantine/core';
-import { IconArrowLeft, IconDots, IconMoodPlus, IconPencil, IconPhoto, IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Alert, Anchor, Badge, Button, Card, Center, CloseButton, Group, Loader, Menu, Popover, Progress, Stack, Text, Tooltip } from '@mantine/core';
+import { IconArrowLeft, IconBrandYoutube, IconDots, IconMessageCircle, IconMoodPlus, IconPencil, IconPhoto, IconPin, IconPinnedOff, IconThumbUp, IconTrash } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { FEED_LIMITS, FEED_REACTIONS, type ChatPerson, type ChatSendAttachment, type FeedComment, type FeedPage as FeedPageData, type FeedPost } from '@smarthub/shared';
+import { FEED_ALL, FEED_LIMITS, FEED_REACTIONS, youtubeIds, type ChatPerson, type ChatSendAttachment, type FeedComment, type FeedPage as FeedPageData, type FeedPost } from '@smarthub/shared';
 import { api, errorMessage, watchChat } from '../../api';
 import { useSession } from '../../auth/useAuth';
+import { ProfileCard } from '../../components/profile/ProfileCard';
+import { UserAvatar } from '../../components/UserAvatar';
 import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
 import { MentionTextarea, mentionedEmails } from '../crm/mentions';
-import { PersonAvatar } from './bits';
+import { presenceLabel, PersonAvatar } from './bits';
 import { dayLabel, formatMessage, timeOf } from './format';
 import { uploadOne } from './media';
 import { MediaView } from './MediaView';
-import { useChat } from './useChat';
+import { useChat, type PersonView } from './useChat';
 import classes from './chat.module.css';
 
 const when = (iso: string) => `${dayLabel(iso)}, ${timeOf(iso)}`;
+/** Pseudo-pessoa da lista de menções: `@todos` avisa a org inteira. */
+const ALL: ChatPerson = { email: FEED_ALL, name: 'todos' };
 
-/** Feed das Conversas (#/o/:org/conversas/feed): publicações da org toda. */
+/** Menções do texto, separando o `@todos`. */
+function splitMentions(text: string, people: ChatPerson[]) {
+  const emails = mentionedEmails(text, people);
+  return { text, mentions: emails.filter((e) => e !== FEED_ALL), mentionAll: emails.includes(FEED_ALL) };
+}
+
+/** Abrir o perfil de alguém (avatar e nome são botões). */
+type OpenProfile = (email: string) => void;
+
+/**
+ * Feed das Conversas (#/o/:org/conversas/feed): a rede social da org, em tela cheia. No celular, só as publicações;
+ * a partir de 75em, o meu perfil à esquerda e quem está online à direita.
+ */
 export function FeedPage() {
   const { org } = useOrg();
-  const { token } = useSession();
+  const { token, user } = useSession();
   const chat = useChat();
+  const { can } = useAppRole('conversas');
   const me = chat.inbox?.me ?? '';
   const people: ChatPerson[] = useMemo(() => [...chat.people.values()].map((p) => ({ email: p.email, name: p.name })), [chat.people]);
+  // Quem escreve: @todos só a partir de Editor (o servidor confere).
+  const writePeople = useMemo(() => (can('EDITOR') ? [ALL, ...people] : people), [people, can]);
+  const readPeople = useMemo(() => [ALL, ...people], [people]);
   const [page, setPage] = useState<FeedPageData | null>(null);
   const [older, setOlder] = useState<FeedPost[]>([]);
   const [before, setBefore] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<string | null>(null);
 
   const loadFirst = useCallback(async () => {
     try {
@@ -85,13 +107,19 @@ export function FeedPage() {
 
   const seen = new Set<string>();
   const posts = [...(page?.posts ?? []), ...older].filter((p) => !seen.has(p.id) && seen.add(p.id));
+  const online = [...chat.people.values()].filter((p) => p.state !== 'offline' && p.email !== me).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const card = (post: FeedPost) => (
+    <PostCard key={post.id} post={post} me={me} people={readPeople} writePeople={writePeople} canModerate={page!.canModerate} onChange={replace} onDelete={drop} onProfile={setProfile} />
+  );
 
   return (
     <div className={classes.room}>
       <header className={classes.roomHeader}>
-        <ActionIcon component={Link} to={`/o/${org.key}/conversas`} variant="subtle" color="gray" hiddenFrom="md" className="touch-target" aria-label="Voltar às conversas">
-          <IconArrowLeft size={20} />
-        </ActionIcon>
+        <Tooltip label="Voltar às conversas">
+          <ActionIcon component={Link} to={`/o/${org.key}/conversas`} variant="subtle" color="gray" className="touch-target" aria-label="Voltar às conversas">
+            <IconArrowLeft size={20} />
+          </ActionIcon>
+        </Tooltip>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Text fw={700}>Feed</Text>
           <Text size="xs" c="dimmed">
@@ -100,40 +128,102 @@ export function FeedPage() {
         </div>
       </header>
       <div className={`${classes.feed} soft-scroll`}>
-        <Stack gap="md" className={classes.feedColumn}>
-          <Composer people={people} onPosted={(post) => setPage((p) => (p ? { ...p, posts: [post, ...p.posts.filter((x) => x.id !== post.id)] } : p))} />
-          {error && (
-            <Alert color="red" variant="light">
-              {error}
-            </Alert>
-          )}
-          {!page ? (
-            <Center py="xl">
-              <Loader size="sm" />
-            </Center>
-          ) : (
-            <>
-              {page.pinned.map((post) => (
-                <PostCard key={post.id} post={post} me={me} people={people} canModerate={page.canModerate} onChange={replace} onDelete={drop} />
-              ))}
-              {posts.map((post) => (
-                <PostCard key={post.id} post={post} me={me} people={people} canModerate={page.canModerate} onChange={replace} onDelete={drop} />
-              ))}
-              {posts.length === 0 && page.pinned.length === 0 && (
-                <Text c="dimmed" ta="center" py="lg">
-                  Nada publicado ainda. Que tal a primeira novidade?
+        <div className={classes.feedLayout}>
+          <aside className={classes.feedAside}>
+            <Card withBorder radius="sm" padding="md">
+              <Stack align="center" gap={6} ta="center">
+                <UserAvatar email={user.email} name={user.name} size={72} />
+                <button type="button" className={classes.nameButton} onClick={() => setProfile(user.email)}>
+                  <Text fw={700}>{user.name}</Text>
+                </button>
+                <Anchor component={Link} to="/perfil" size="sm">
+                  Editar meu perfil
+                </Anchor>
+              </Stack>
+            </Card>
+          </aside>
+          <Stack gap="md" style={{ minWidth: 0 }}>
+            <Composer people={writePeople} me={{ email: user.email, name: user.name }} onPosted={(post) => setPage((p) => (p ? { ...p, posts: [post, ...p.posts.filter((x) => x.id !== post.id)] } : p))} />
+            {error && (
+              <Alert color="red" variant="light">
+                {error}
+              </Alert>
+            )}
+            {!page ? (
+              <Center py="xl">
+                <Loader size="sm" />
+              </Center>
+            ) : (
+              <>
+                {page.pinned.map(card)}
+                {posts.map(card)}
+                {posts.length === 0 && page.pinned.length === 0 && (
+                  <Text c="dimmed" ta="center" py="lg">
+                    Nada publicado ainda. Que tal a primeira novidade?
+                  </Text>
+                )}
+                {before && posts.length > 0 && (
+                  <Button variant="subtle" loading={loadingMore} onClick={() => void loadMore()}>
+                    Ver publicações anteriores
+                  </Button>
+                )}
+              </>
+            )}
+          </Stack>
+          <aside className={classes.feedAside}>
+            <Card withBorder radius="sm" padding="sm">
+              <Text fw={700} size="sm" mb={4}>
+                Online agora
+              </Text>
+              {online.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                  Ninguém além de você.
                 </Text>
+              ) : (
+                online.slice(0, 30).map((p: PersonView) => (
+                  <button key={p.email} type="button" className={classes.personRow} onClick={() => setProfile(p.email)}>
+                    <PersonAvatar email={p.email} name={p.name} person={p} size={32} />
+                    <span style={{ minWidth: 0 }}>
+                      <Text size="sm" truncate>
+                        {p.name}
+                      </Text>
+                      <Text size="xs" c="dimmed" truncate>
+                        {p.text || presenceLabel(p)}
+                      </Text>
+                    </span>
+                  </button>
+                ))
               )}
-              {before && posts.length > 0 && (
-                <Button variant="subtle" loading={loadingMore} onClick={() => void loadMore()}>
-                  Ver publicações anteriores
-                </Button>
-              )}
-            </>
-          )}
-        </Stack>
+            </Card>
+          </aside>
+        </div>
       </div>
+      <ProfileCard orgId={org.id} email={profile} onClose={() => setProfile(null)} />
     </div>
+  );
+}
+
+/** Vídeo do YouTube: miniatura até tocar (só então carrega o player, pelo domínio sem cookies). */
+function YouTube({ id }: { id: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (playing)
+    return (
+      <div className={classes.youtube}>
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
+          title="Vídeo do YouTube"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+      </div>
+    );
+  return (
+    <button type="button" className={classes.youtube} onClick={() => setPlaying(true)} aria-label="Tocar o vídeo do YouTube">
+      <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" />
+      <span className={classes.youtubePlay}>
+        <IconBrandYoutube size={64} />
+      </span>
+    </button>
   );
 }
 
@@ -146,7 +236,7 @@ interface Pending {
   error: string | null;
 }
 
-function Composer({ people, onPosted }: { people: ChatPerson[]; onPosted(post: FeedPost): void }) {
+function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email: string; name: string }; onPosted(post: FeedPost): void }) {
   const { org } = useOrg();
   const { token } = useSession();
   const [text, setText] = useState('');
@@ -179,7 +269,7 @@ function Composer({ people, onPosted }: { people: ChatPerson[]; onPosted(post: F
     setBusy(true);
     setError(null);
     try {
-      const post = await api.createFeedPost(token, org.id, { text, mentions: mentionedEmails(text, people), media: ready.map((f) => f.result!) });
+      const post = await api.createFeedPost(token, org.id, { ...splitMentions(text, people), media: ready.map((f) => f.result!) });
       onPosted(post);
       setText('');
       files.forEach((f) => URL.revokeObjectURL(f.preview));
@@ -194,9 +284,12 @@ function Composer({ people, onPosted }: { people: ChatPerson[]; onPosted(post: F
   return (
     <Card withBorder radius="sm" padding="sm">
       <Stack gap="xs">
+        <Group gap="sm" wrap="nowrap" align="flex-start">
+        <UserAvatar email={me.email} name={me.name} size={40} />
         <MentionTextarea
+          style={{ flex: 1 }}
           aria-label="Nova publicação"
-          placeholder="Compartilhe uma novidade com a organização… (@ para mencionar)"
+          placeholder="No que você está pensando? (@ para mencionar, link do YouTube vira vídeo)"
           autosize
           minRows={2}
           maxRows={12}
@@ -205,6 +298,10 @@ function Composer({ people, onPosted }: { people: ChatPerson[]; onPosted(post: F
           value={text}
           onChange={setText}
         />
+        </Group>
+        {youtubeIds(text).slice(0, 1).map((id) => (
+          <YouTube key={id} id={id} />
+        ))}
         {files.length > 0 && (
           <div className={classes.feedThumbs}>
             {files.map((f) => (
@@ -254,24 +351,30 @@ function PostCard({
   post,
   me,
   people,
+  writePeople,
   canModerate,
   onChange,
   onDelete,
+  onProfile,
 }: {
   post: FeedPost;
   me: string;
   people: ChatPerson[];
+  writePeople: ChatPerson[];
   canModerate: boolean;
   onChange(post: FeedPost): void;
   onDelete(id: string): void;
+  onProfile: OpenProfile;
 }) {
   const { token } = useSession();
   const chat = useChat();
   const [editing, setEditing] = useState<string | null>(null);
   const [allComments, setAllComments] = useState<FeedComment[] | null>(null);
   const [comment, setComment] = useState('');
+  const [replyTo, setReplyTo] = useState<FeedComment | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -284,21 +387,96 @@ function PostCard({
     }
   };
   const comments = allComments ?? post.comments;
+  const roots = comments.filter((c) => !c.parentId);
+  const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
   const react = (emoji: string) => void run(async () => onChange(await api.reactFeedPost(token, post.id, emoji)));
+  const liked = (post.reactions['👍'] ?? []).includes(me);
+  const total = Object.values(post.reactions).reduce((n, list) => n + list.length, 0);
+  const mentions = post.mentionAll ? [...post.mentions, FEED_ALL] : post.mentions;
+  const videos = youtubeIds(post.text).slice(0, 2);
+
+  const reply = (c: FeedComment) => {
+    setReplyTo(c);
+    // Responder a uma resposta cita quem escreveu.
+    const name = chat.people.get(c.author)?.name;
+    if (c.parentId && name && !comment.includes(`@${name}`)) setComment(`@${name} ${comment}`);
+    box.current?.focus();
+  };
+  const sendComment = () =>
+    void run(async () => {
+      const next = await api.addFeedComment(token, post.id, comment, mentionedEmails(comment, people).filter((e) => e !== FEED_ALL), replyTo?.id ?? null);
+      onChange(next);
+      if (allComments) setAllComments(await api.getFeedComments(token, post.id));
+      setComment('');
+      setReplyTo(null);
+    });
+  const like = (c: FeedComment) =>
+    void run(async () => {
+      onChange(await api.likeFeedComment(token, c.id));
+      setAllComments((list) => list?.map((x) => (x.id === c.id ? { ...x, likes: x.likes.includes(me) ? x.likes.filter((e) => e !== me) : [...x.likes, me] } : x)) ?? null);
+    });
+  const remove = (c: FeedComment) =>
+    void run(async () => {
+      onChange(await api.deleteFeedComment(token, c.id));
+      setAllComments((list) => list?.filter((x) => x.id !== c.id && x.parentId !== c.id) ?? null);
+    });
+
+  const commentView = (c: FeedComment, small: boolean) => (
+    <Group key={c.id} gap="xs" wrap="nowrap" align="flex-start">
+      <button type="button" className={classes.nameButton} onClick={() => onProfile(c.author)} aria-label={`Perfil de ${c.authorName}`}>
+        <PersonAvatar email={c.author} name={c.authorName} person={chat.people.get(c.author)} size={small ? 24 : 32} dot={false} />
+      </button>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className={classes.feedComment}>
+          <Group gap={6} wrap="nowrap" justify="space-between">
+            <button type="button" className={classes.nameButton} onClick={() => onProfile(c.author)}>
+              <Text size="xs" fw={700}>
+                {c.authorName}
+              </Text>
+            </button>
+            {(c.author === me || canModerate) && <CloseButton size="sm" aria-label="Apagar comentário" onClick={() => remove(c)} />}
+          </Group>
+          <Text size="sm" component="div">
+            {formatMessage(c.text, people, c.mentions, me)}
+          </Text>
+        </div>
+        <div className={classes.commentActions}>
+          <button type="button" className={`${classes.textButton} ${c.likes.includes(me) ? classes.textButtonActive : ''}`} onClick={() => like(c)}>
+            Curtir{c.likes.length ? ` · ${c.likes.length}` : ''}
+          </button>
+          <button type="button" className={classes.textButton} onClick={() => reply(c)}>
+            Responder
+          </button>
+          <Text span size="xs" c="dimmed">
+            {when(c.createdAt)}
+          </Text>
+        </div>
+      </div>
+    </Group>
+  );
 
   return (
     <Card withBorder radius="sm" padding="sm">
       <Stack gap="sm">
         <Group gap="sm" wrap="nowrap" align="flex-start">
-          <PersonAvatar email={post.author} name={post.authorName} person={chat.people.get(post.author)} size={40} />
+          <button type="button" className={classes.nameButton} onClick={() => onProfile(post.author)} aria-label={`Perfil de ${post.authorName}`}>
+            <PersonAvatar email={post.author} name={post.authorName} person={chat.people.get(post.author)} size={44} />
+          </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <Group gap={6}>
-              <Text fw={700} size="sm">
-                {post.authorName}
-              </Text>
+              <button type="button" className={classes.nameButton} onClick={() => onProfile(post.author)}>
+                <Text fw={700} size="sm">
+                  {post.authorName}
+                </Text>
+              </button>
               {post.pinned && (
                 <Badge size="xs" variant="light" leftSection={<IconPin size={10} />}>
                   Fixado
+                </Badge>
+              )}
+              {post.mentionAll && (
+                <Badge size="xs" variant="light" color="orange">
+                  Para todos
                 </Badge>
               )}
             </Group>
@@ -337,19 +515,32 @@ function PostCard({
 
         {editing !== null ? (
           <Stack gap="xs">
-            <MentionTextarea aria-label="Editar publicação" autosize minRows={2} maxLength={FEED_LIMITS.text} people={people} value={editing} onChange={setEditing} />
+            <MentionTextarea aria-label="Editar publicação" autosize minRows={2} maxLength={FEED_LIMITS.text} people={writePeople} value={editing} onChange={setEditing} />
             <Group gap="xs">
-              <Button size="sm" loading={busy} onClick={() => void run(async () => (onChange(await api.updateFeedPost(token, post.id, editing, mentionedEmails(editing, people))), setEditing(null)))}>
+              <Button
+                loading={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const m = splitMentions(editing, writePeople);
+                    onChange(await api.updateFeedPost(token, post.id, editing, m.mentions, m.mentionAll));
+                    setEditing(null);
+                  })
+                }
+              >
                 Salvar
               </Button>
-              <Button size="sm" variant="default" onClick={() => setEditing(null)}>
+              <Button variant="default" onClick={() => setEditing(null)}>
                 Cancelar
               </Button>
             </Group>
           </Stack>
         ) : (
-          post.text && <div className={classes.messageText}>{formatMessage(post.text, people, post.mentions, me)}</div>
+          post.text && <div className={classes.messageText}>{formatMessage(post.text, people, mentions, me)}</div>
         )}
+
+        {videos.map((id) => (
+          <YouTube key={id} id={id} />
+        ))}
 
         {post.media.length > 0 && (
           <div className={classes.mediaGrid}>
@@ -359,31 +550,45 @@ function PostCard({
           </div>
         )}
 
-        <Group gap={6}>
-          {Object.entries(post.reactions).map(([emoji, who]) => (
-            <Tooltip key={emoji} label={who.map(chat.nameOf).join(', ')}>
-              <button type="button" className={`${classes.reaction} ${who.includes(me) ? classes.reactionMine : ''}`} onClick={() => react(emoji)}>
-                {emoji} <span style={{ fontSize: 12 }}>{who.length}</span>
-              </button>
-            </Tooltip>
-          ))}
-          <Popover position="top-start" withinPortal>
+        {(total > 0 || post.commentCount > 0) && (
+          <div className={classes.feedStats}>
+            <Group gap={4}>
+              {Object.entries(post.reactions).map(([emoji, who]) => (
+                <Tooltip key={emoji} label={who.map(chat.nameOf).join(', ')}>
+                  <button type="button" className={`${classes.reaction} ${who.includes(me) ? classes.reactionMine : ''}`} onClick={() => react(emoji)}>
+                    {emoji} <span style={{ fontSize: 12 }}>{who.length}</span>
+                  </button>
+                </Tooltip>
+              ))}
+            </Group>
+            {post.commentCount > 0 && <span>{post.commentCount === 1 ? '1 comentário' : `${post.commentCount} comentários`}</span>}
+          </div>
+        )}
+
+        <div className={classes.feedActions}>
+          <Button variant="subtle" color={liked ? 'brand' : 'gray'} leftSection={<IconThumbUp size={18} />} onClick={() => react('👍')}>
+            Curtir
+          </Button>
+          <Popover position="top" withinPortal>
             <Popover.Target>
-              <ActionIcon variant="subtle" color="gray" className="touch-target" aria-label="Reagir">
-                <IconMoodPlus size={18} />
-              </ActionIcon>
+              <Button variant="subtle" color="gray" leftSection={<IconMoodPlus size={18} />}>
+                Reagir
+              </Button>
             </Popover.Target>
             <Popover.Dropdown p={4}>
               <Group gap={2} wrap="nowrap">
                 {FEED_REACTIONS.map((emoji) => (
-                  <ActionIcon key={emoji} variant="subtle" size="lg" onClick={() => react(emoji)} aria-label={`Reagir com ${emoji}`}>
-                    <span style={{ fontSize: 20 }}>{emoji}</span>
+                  <ActionIcon key={emoji} variant="subtle" size={44} onClick={() => react(emoji)} aria-label={`Reagir com ${emoji}`}>
+                    <span style={{ fontSize: 22 }}>{emoji}</span>
                   </ActionIcon>
                 ))}
               </Group>
             </Popover.Dropdown>
           </Popover>
-        </Group>
+          <Button variant="subtle" color="gray" leftSection={<IconMessageCircle size={18} />} onClick={() => box.current?.focus()}>
+            Comentar
+          </Button>
+        </div>
 
         {error && (
           <Text size="sm" c="red">
@@ -391,67 +596,45 @@ function PostCard({
           </Text>
         )}
 
-        <Stack gap={6} className={classes.feedComments}>
+        <Stack gap={8} className={classes.feedComments}>
           {post.commentCount > comments.length && (
             <Button variant="subtle" size="compact-sm" w="fit-content" onClick={() => void run(async () => setAllComments(await api.getFeedComments(token, post.id)))}>
               Ver os {post.commentCount} comentários
             </Button>
           )}
-          {comments.map((c) => (
-            <Group key={c.id} gap="xs" wrap="nowrap" align="flex-start">
-              <PersonAvatar email={c.author} name={c.authorName} person={chat.people.get(c.author)} size={28} dot={false} />
-              <div className={classes.feedComment}>
-                <Group gap={6} wrap="nowrap" justify="space-between">
-                  <Text size="xs" fw={700}>
-                    {c.authorName}{' '}
-                    <Text span size="xs" c="dimmed" fw={400}>
-                      {when(c.createdAt)}
-                    </Text>
-                  </Text>
-                  {(c.author === me || canModerate) && (
-                    <CloseButton
-                      size="sm"
-                      aria-label="Apagar comentário"
-                      onClick={() =>
-                        void run(async () => {
-                          const next = await api.deleteFeedComment(token, c.id);
-                          onChange(next);
-                          setAllComments((list) => list?.filter((x) => x.id !== c.id) ?? null);
-                        })
-                      }
-                    />
-                  )}
-                </Group>
-                <Text size="sm" component="div">
-                  {formatMessage(c.text, people, c.mentions, me)}
-                </Text>
-              </div>
-            </Group>
+          {roots.map((c) => (
+            <Stack key={c.id} gap={6}>
+              {commentView(c, false)}
+              {repliesOf(c.id).length > 0 && (
+                <Stack gap={6} className={classes.feedReplies}>
+                  {repliesOf(c.id).map((r) => commentView(r, true))}
+                </Stack>
+              )}
+            </Stack>
           ))}
+          {replyTo && (
+            <Group gap={6} justify="space-between" wrap="nowrap">
+              <Text size="xs" c="dimmed" truncate>
+                Respondendo a {replyTo.authorName}
+              </Text>
+              <CloseButton size="sm" aria-label="Não responder" onClick={() => setReplyTo(null)} />
+            </Group>
+          )}
           <Group gap="xs" wrap="nowrap" align="flex-end">
-            <Textarea
+            <MentionTextarea
+              ref={box}
               style={{ flex: 1 }}
-              aria-label="Comentar"
-              placeholder="Comentar…"
+              aria-label={replyTo ? `Responder a ${replyTo.authorName}` : 'Comentar'}
+              placeholder={replyTo ? 'Escreva a resposta…' : 'Escreva um comentário…'}
               autosize
               minRows={1}
               maxRows={6}
               maxLength={FEED_LIMITS.comment}
+              people={people.filter((p) => p.email !== FEED_ALL)}
               value={comment}
-              onChange={(e) => setComment(e.currentTarget.value)}
+              onChange={setComment}
             />
-            <Button
-              disabled={!comment.trim()}
-              loading={busy}
-              onClick={() =>
-                void run(async () => {
-                  const next = await api.addFeedComment(token, post.id, comment, mentionedEmails(comment, people));
-                  onChange(next);
-                  setAllComments(null);
-                  setComment('');
-                })
-              }
-            >
+            <Button disabled={!comment.trim()} loading={busy} onClick={sendComment}>
               Enviar
             </Button>
           </Group>

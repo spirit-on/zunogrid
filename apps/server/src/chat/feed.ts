@@ -12,6 +12,7 @@ import {
   type FeedPostInput,
 } from '@smarthub/shared';
 import { chatFeed, chatFeedComments, userNames, type ChatFeedRow } from '../db';
+import { activeMemberNames } from '../orgs/access';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
@@ -59,7 +60,22 @@ async function requirePost(session: AuthSession, postId: string): Promise<{ row:
 
 function toComment(row: { data: Record<string, string> }, names: Map<string, string>): FeedComment {
   const d = row.data;
-  return { id: d.id!, author: d.autor!, authorName: names.get(d.autor!) || d.autor!.split('@')[0]!, text: d.texto!, mentions: parse<string[]>(d.mencoes!, []), createdAt: d.criado_em! };
+  return {
+    id: d.id!,
+    author: d.autor!,
+    authorName: names.get(d.autor!) || d.autor!.split('@')[0]!,
+    text: d.texto!,
+    mentions: parse<string[]>(d.mencoes!, []),
+    parentId: d.resposta_a || null,
+    likes: parse<string[]>(d.curtidas!, []),
+    createdAt: d.criado_em!,
+  };
+}
+
+/** Prévia do post: os 3 últimos comentários de primeiro nível, com as respostas deles. */
+function previewComments(list: FeedComment[]): FeedComment[] {
+  const roots = new Set(list.filter((c) => !c.parentId).slice(-3).map((c) => c.id));
+  return list.filter((c) => roots.has(c.id) || (c.parentId && roots.has(c.parentId)));
 }
 
 async function toPosts(rows: ChatFeedRow[], who: ChatAccess): Promise<FeedPost[]> {
@@ -75,11 +91,12 @@ async function toPosts(rows: ChatFeedRow[], who: ChatAccess): Promise<FeedPost[]
       authorName: names.get(d.autor) || d.autor.split('@')[0]!,
       text: d.texto,
       mentions: parse<string[]>(d.mencoes, []),
+      mentionAll: d.todos === 'SIM',
       media: attachmentsOf(d.anexos).map(publicAttachment),
       reactions: parse<Record<string, string[]>>(d.reacoes, {}),
       pinned: d.fixado === 'SIM',
       commentCount: list.length,
-      comments: list.slice(-3),
+      comments: previewComments(list),
       createdAt: d.criado_em,
       editedAt: d.editado_em,
       canDelete: mine || who.appRole === 'ADMIN',
@@ -137,8 +154,16 @@ function feedUrl(who: ChatAccess) {
   return `${appUrl()}/#/o/${who.org.data.chave}/conversas/feed`;
 }
 
+/** `@todos`: só a partir de Editor; avisa todo mundo ativo da org (menos quem escreveu). */
+async function everyone(who: ChatAccess, orgId: string, mentionAll: boolean): Promise<string[]> {
+  if (!mentionAll) return [];
+  if (who.appRole === 'VIEWER') throw new PublicError('Leitor não pode mencionar @todos.');
+  return [...(await activeMemberNames(orgId)).keys()].filter((e) => e !== who.email);
+}
+
 export async function createFeedPost(session: AuthSession, orgId: string, input: FeedPostInput): Promise<FeedPost> {
   const who = await chatAccess(session, orgId);
+  const all = await everyone(who, orgId, input.mentionAll);
   if (input.media.length > FEED_LIMITS.media) throw new PublicError(`Até ${FEED_LIMITS.media} fotos ou vídeos por publicação.`);
   const text = cleanText(input.text, FEED_LIMITS.text, input.media.length === 0);
   const mentions = await cleanMentions(who, input.mentions);
@@ -152,6 +177,7 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
     texto: text,
     anexos: JSON.stringify(media),
     mencoes: JSON.stringify(mentions),
+    todos: input.mentionAll ? 'SIM' : '',
     reacoes: '{}',
     fixado: '',
     comentarios: '0',
@@ -163,6 +189,7 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
   await Promise.all([
     bump(orgId),
     pushPeople(orgId, mentions, { title: `${author} mencionou você no Feed`, body: chatPreview(text, media) || 'Nova publicação', url: feedUrl(who), tag: `feed.${id}` }),
+    pushPeople(orgId, all.filter((e) => !mentions.includes(e)), { title: `${author} publicou para todos no Feed`, body: chatPreview(text, media) || 'Nova publicação', url: feedUrl(who), tag: `feed.${id}` }),
   ]);
   return (await toPosts([(await chatFeed.byId(id))!], who))[0]!;
 }
@@ -173,10 +200,12 @@ async function requireAuthor(session: AuthSession, postId: string) {
   return ctx;
 }
 
-export async function updateFeedPost(session: AuthSession, postId: string, text: string, mentions: string[]): Promise<FeedPost> {
+export async function updateFeedPost(session: AuthSession, postId: string, text: string, mentions: string[], mentionAll: boolean): Promise<FeedPost> {
   const { row, who } = await requireAuthor(session, postId);
   const clean = cleanText(text, FEED_LIMITS.text, attachmentsOf(row.data.anexos).length === 0);
-  await chatFeed.update(row, { texto: clean, mencoes: JSON.stringify(await cleanMentions(who, mentions)), editado_em: now() });
+  // Editar não avisa de novo; só confere quem pode usar @todos.
+  if (mentionAll && row.data.todos !== 'SIM' && who.appRole === 'VIEWER') throw new PublicError('Leitor não pode mencionar @todos.');
+  await chatFeed.update(row, { texto: clean, mencoes: JSON.stringify(await cleanMentions(who, mentions)), todos: mentionAll ? 'SIM' : '', editado_em: now() });
   await bump(row.data.org_id);
   return (await toPosts([(await chatFeed.byId(postId))!], who))[0]!;
 }
@@ -224,20 +253,43 @@ async function recount(postId: string): Promise<void> {
   await chatFeed.update(row, { comentarios: String(await chatFeedComments.countWhere(row.data.org_id, { post_id: postId })) });
 }
 
-export async function addFeedComment(session: AuthSession, postId: string, text: string, mentions: string[]): Promise<FeedPost> {
+export async function addFeedComment(session: AuthSession, postId: string, text: string, mentions: string[], parentId: string | null): Promise<FeedPost> {
   const { row, who } = await requirePost(session, postId);
   const clean = cleanText(text, FEED_LIMITS.comment, true);
   const cited = await cleanMentions(who, mentions);
-  await chatFeedComments.insert({ id: uuid(), org_id: row.data.org_id, post_id: postId, autor: who.email, texto: clean, mencoes: JSON.stringify(cited), criado_em: now() });
+  // Resposta de resposta vira resposta do comentário de cima (um nível só).
+  let parent = parentId ? await chatFeedComments.byId(parentId) : null;
+  if (parentId && (!parent || parent.data.post_id !== postId)) throw new PublicError('Comentário não encontrado.');
+  const replied = parent?.data.autor ?? null;
+  if (parent?.data.resposta_a) parent = await chatFeedComments.byId(parent.data.resposta_a);
+  await chatFeedComments.insert({ id: uuid(), org_id: row.data.org_id, post_id: postId, resposta_a: parent?.data.id ?? '', autor: who.email, texto: clean, mencoes: JSON.stringify(cited), curtidas: '[]', criado_em: now() });
   await withScriptLock(() => recount(postId), `feed.${postId}`);
   const author = session.user.name || who.email.split('@')[0]!;
-  const notify = row.data.autor !== who.email && !cited.includes(row.data.autor) ? [row.data.autor] : [];
+  const skip = (e: string | null) => !e || e === who.email || cited.includes(e);
+  const toReplied = replied && !skip(replied) ? [replied] : [];
+  const toAuthor = !skip(row.data.autor) && row.data.autor !== replied ? [row.data.autor] : [];
+  const push = (emails: string[], title: string) => pushPeople(row.data.org_id, emails, { title, body: clean.slice(0, 120), url: feedUrl(who), tag: `feed.${postId}` });
   await Promise.all([
     bump(row.data.org_id),
-    pushPeople(row.data.org_id, cited, { title: `${author} mencionou você num comentário`, body: clean.slice(0, 120), url: feedUrl(who), tag: `feed.${postId}` }),
-    pushPeople(row.data.org_id, notify, { title: `${author} comentou a sua publicação`, body: clean.slice(0, 120), url: feedUrl(who), tag: `feed.${postId}` }),
+    push(cited, `${author} mencionou você num comentário`),
+    push(toReplied, `${author} respondeu o seu comentário`),
+    push(toAuthor, `${author} comentou a sua publicação`),
   ]);
   return (await toPosts([(await chatFeed.byId(postId))!], who))[0]!;
+}
+
+export async function likeFeedComment(session: AuthSession, commentId: string): Promise<FeedPost> {
+  const comment = await chatFeedComments.byId(commentId);
+  if (!comment) throw new PublicError('Comentário não encontrado.');
+  const { row, who } = await requirePost(session, comment.data.post_id);
+  await withScriptLock(async () => {
+    const fresh = await chatFeedComments.byId(commentId);
+    if (!fresh) return;
+    const likes = parse<string[]>(fresh.data.curtidas, []);
+    await chatFeedComments.update(fresh, { curtidas: JSON.stringify(likes.includes(who.email) ? likes.filter((e) => e !== who.email) : [...likes, who.email]) });
+  }, `feed.${row.data.id}`);
+  await bump(row.data.org_id);
+  return (await toPosts([(await chatFeed.byId(row.data.id))!], who))[0]!;
 }
 
 export async function deleteFeedComment(session: AuthSession, commentId: string): Promise<FeedPost> {
@@ -245,7 +297,9 @@ export async function deleteFeedComment(session: AuthSession, commentId: string)
   if (!comment) throw new PublicError('Comentário não encontrado.');
   const { row, who } = await requirePost(session, comment.data.post_id);
   if (comment.data.autor !== who.email && who.appRole !== 'ADMIN') throw new PublicError('Só quem comentou ou o Administrador do app pode apagar.');
-  await chatFeedComments.remove([comment]);
+  // Apagar um comentário leva as respostas junto.
+  const replies = comment.data.resposta_a ? [] : await chatFeedComments.listWhere(row.data.org_id, { resposta_a: comment.data.id });
+  await chatFeedComments.remove([comment, ...replies]);
   await withScriptLock(() => recount(row.data.id), `feed.${row.data.id}`);
   await bump(row.data.org_id);
   return (await toPosts([(await chatFeed.byId(row.data.id))!], who))[0]!;

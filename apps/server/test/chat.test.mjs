@@ -448,22 +448,22 @@ describe('conversas: feed', () => {
     const ticket = await env.gs.startFeedUpload(t(ANA), org.id, { name: 'foto.png', mimeType: 'image/png', size: 4 });
     upload(env, ticket, [1, 2, 3, 4]);
     await assert.rejects(() => env.gs.startFeedUpload(t(ANA), org.id, { name: 'planilha.xlsx', mimeType: 'application/vnd.ms-excel', size: 4 }), /Tipo de arquivo/);
-    const post = await env.gs.createFeedPost(t(ANA), org.id, { text: 'Bem-vindos @Bia', mentions: [BIA, 'fora@x.com'], media: [{ uploadId: ticket.uploadId, width: 10, height: 10 }] });
+    const post = await env.gs.createFeedPost(t(ANA), org.id, { text: 'Bem-vindos @Bia', mentions: [BIA, 'fora@x.com'], mentionAll: false, media: [{ uploadId: ticket.uploadId, width: 10, height: 10 }] });
     assert.equal(post.media.length, 1);
     assert.equal(post.media[0].kind, 'image');
     assert.deepEqual(post.mentions, [BIA], 'só menciona gente da org');
     assert.ok((await env.gs.getFeedMediaUrl(t(VIEWER), post.id, 0)).length > 0, 'todo membro vê as mídias');
-    await assert.rejects(() => env.gs.createFeedPost(t(ANA), org.id, { text: 'x', mentions: [], media: [{ uploadId: ticket.uploadId }] }), /Envio não encontrado/, 'envio usado uma vez');
+    await assert.rejects(() => env.gs.createFeedPost(t(ANA), org.id, { text: 'x', mentions: [], mentionAll: false, media: [{ uploadId: ticket.uploadId }] }), /Envio não encontrado/, 'envio usado uma vez');
 
     const liked = await env.gs.reactFeedPost(t(BIA), post.id, '👍');
     assert.deepEqual(liked.reactions['👍'], [BIA]);
     assert.deepEqual((await env.gs.reactFeedPost(t(BIA), post.id, '👍')).reactions, {}, 'de novo tira');
-    const commented = await env.gs.addFeedComment(t(VIEWER), post.id, 'Oi!', []);
+    const commented = await env.gs.addFeedComment(t(VIEWER), post.id, 'Oi!', [], null);
     assert.equal(commented.commentCount, 1);
     assert.equal(commented.comments[0].authorName, 'Leitor');
 
-    await assert.rejects(() => env.gs.updateFeedPost(t(BIA), post.id, 'mudei', []), /Só quem publicou/);
-    assert.equal((await env.gs.updateFeedPost(t(ANA), post.id, 'Bem-vindos!', [])).text, 'Bem-vindos!');
+    await assert.rejects(() => env.gs.updateFeedPost(t(BIA), post.id, 'mudei', [], false), /Só quem publicou/);
+    assert.equal((await env.gs.updateFeedPost(t(ANA), post.id, 'Bem-vindos!', [], false)).text, 'Bem-vindos!');
     await assert.rejects(() => env.gs.pinFeedPost(t(ANA), post.id, true), /Administrador/);
     assert.equal((await env.gs.pinFeedPost(t(ADMIN), post.id, true)).pinned, true);
 
@@ -476,5 +476,32 @@ describe('conversas: feed', () => {
     await env.gs.deleteFeedPost(t(ADMIN), post.id);
     assert.equal((await env.gs.getFeed(t(ANA), org.id, null)).pinned.length, 0);
     await assert.rejects(() => env.gs.getFeed(t(OUTSIDER), org.id, null), /não encontrada/);
+  });
+
+  test('@todos (a partir de Editor), respostas num nível só, curtir comentário; apagar leva as respostas', async () => {
+    const { env, org, t } = await setup();
+    await assert.rejects(() => env.gs.createFeedPost(t(VIEWER), org.id, { text: 'Oi @todos', mentions: [], mentionAll: true, media: [] }), /Leitor/);
+    const post = await env.gs.createFeedPost(t(ANA), org.id, { text: 'Reunião geral @todos', mentions: [], mentionAll: true, media: [] });
+    assert.equal(post.mentionAll, true);
+
+    const first = (await env.gs.addFeedComment(t(BIA), post.id, 'Vou!', [], null)).comments[0];
+    const reply = (await env.gs.addFeedComment(t(ANA), post.id, 'Boa', [], first.id)).comments.find((c) => c.text === 'Boa');
+    assert.equal(reply.parentId, first.id);
+    const deep = (await env.gs.addFeedComment(t(VIEWER), post.id, 'Eu também', [], reply.id)).comments.find((c) => c.text === 'Eu também');
+    assert.equal(deep.parentId, first.id, 'resposta de resposta fica no de cima');
+    await assert.rejects(() => env.gs.addFeedComment(t(ANA), post.id, 'x', [], 'nao-existe'), /Comentário não encontrado/);
+
+    const liked = await env.gs.likeFeedComment(t(ANA), first.id);
+    assert.deepEqual(liked.comments.find((c) => c.id === first.id).likes, [ANA]);
+    assert.deepEqual((await env.gs.likeFeedComment(t(ANA), first.id)).comments.find((c) => c.id === first.id).likes, [], 'de novo tira');
+
+    // Prévia: 3 últimos de primeiro nível com as respostas.
+    for (const text of ['a', 'b', 'c']) await env.gs.addFeedComment(t(BIA), post.id, text, [], null);
+    const preview = (await env.gs.getFeed(t(ANA), org.id, null)).posts[0];
+    assert.equal(preview.commentCount, 6);
+    assert.deepEqual(preview.comments.map((c) => c.text), ['a', 'b', 'c']);
+
+    const after = await env.gs.deleteFeedComment(t(BIA), first.id);
+    assert.equal(after.commentCount, 3, 'as respostas saem junto');
   });
 });
