@@ -311,7 +311,14 @@ O `viewport` é definido em `apps/web/index.html`.
   **não** dá `canUpdateOwnMetadata`, senão qualquer um trocaria o próprio nome ou se diria `host`. Mock: tokens assinados no navegador para um LiveKit local
   (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`;
   `VITE_LIVEKIT_URL` para outro); salas e espera no `localStorage` (teste o convidado no mesmo navegador com um
-  e-mail `membro.…` de fora da org). Ligar pelas Conversas fica para a parte 2.
+  e-mail `membro.…` de fora da org).
+  **Chamadas pelas Conversas** (`chat/call.ts`, `apps/chat/ChatCallPage`, rota `conversas/:id/chamada`): sala própria
+  da conversa no LiveKit (`chatCallRoomName` = `zg_chat_<id>`), **sem registro nas Reuniões** (não aparece na lista,
+  sem link de convidado nem sala de espera); só quem está na conversa entra (identidade = HMAC do e-mail por
+  `chat:<id>`; `host` = quem gerencia o canal). Exige o app Reuniões instalado e o LiveKit configurado: sem isso o
+  botão some (`getChatCall.available`) e `joinChatCall` recusa. Entrar com a sala vazia grava a mensagem "📞 iniciou
+  uma chamada" (coluna `chamada` em `chat_mensagens`, cartão com "Entrar"; push como mensagem; uma vez a cada 2 min).
+  O cabeçalho mostra quantos estão na chamada (`getChatCall`, a cada 30 s com a conversa aberta).
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o

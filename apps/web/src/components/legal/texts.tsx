@@ -128,7 +128,8 @@ export function PrivacyPolicy() {
               guardados.
             </>,
             <>
-              <b>Chamadas (Reuniões):</b> o áudio e o vídeo das reuniões passam por um servidor de chamadas próprio
+              <b>Chamadas (Reuniões e Conversas):</b> o áudio e o vídeo das reuniões e das chamadas feitas pelas
+              Conversas passam por um servidor de chamadas próprio
               da Spiriton (LiveKit), hospedado na Contabo, na Europa. Ele recebe o nome de quem está na
               chamada (sem e-mail) e repassa a mídia em tempo real, sem gravar.
             </>,

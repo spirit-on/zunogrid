@@ -38,9 +38,9 @@ function parse<T>(value: string, fallback: T): T {
 
 type MessageState = Pick<
   Record<string, string>,
-  'autor' | 'texto' | 'resposta_a' | 'anexos' | 'reacoes' | 'mencoes' | 'editada_em' | 'apagada' | 'criado_em'
+  'autor' | 'texto' | 'resposta_a' | 'anexos' | 'reacoes' | 'mencoes' | 'editada_em' | 'apagada' | 'criado_em' | 'chamada'
 >;
-const STATE_FIELDS = ['autor', 'texto', 'resposta_a', 'anexos', 'reacoes', 'mencoes', 'editada_em', 'apagada', 'criado_em'] as const;
+const STATE_FIELDS = ['autor', 'texto', 'resposta_a', 'anexos', 'reacoes', 'mencoes', 'editada_em', 'apagada', 'criado_em', 'chamada'] as const;
 
 function toMessage(seq: number, d: MessageState, names: Map<string, string>): ChatMessage {
   const deleted = d.apagada === 'SIM';
@@ -56,6 +56,7 @@ function toMessage(seq: number, d: MessageState, names: Map<string, string>): Ch
     editedAt: d.editada_em,
     deleted,
     createdAt: d.criado_em,
+    call: d.chamada === 'SIM',
   };
 }
 
@@ -134,6 +135,7 @@ async function appendEvent(
     mencoes: '[]',
     editada_em: '',
     apagada: '',
+    chamada: '',
     criado_em: now(),
     ...fields,
   });
@@ -175,6 +177,22 @@ export async function sendChatMessage(session: AuthSession, conversationId: stri
     notifyMessage(ctx, sent.row, { seq: sent.seq, author: email, text: sent.text, mentions: sent.mentions, attachments: sent.attachments }),
   ]);
   return sync;
+}
+
+/** Aviso "iniciou uma chamada" na conversa (push para quem está nela, como uma mensagem). */
+export async function postCallMessage(ctx: ConversationContext): Promise<void> {
+  const conversationId = ctx.row.data.id;
+  const email = ctx.who.email;
+  const preview = '📞 Chamada';
+  const sent = await withScriptLock(async () => {
+    const row = (await chatConversations.byId(conversationId))!;
+    const at = now();
+    const { seq, row: fresh } = await appendEvent(row, { autor: email, texto: '', chamada: 'SIM', criado_em: at }, true, { ultima_em: at, ultima_previa: preview, ultimo_autor: email });
+    const member = await chatMembers.byId(memberId(conversationId, email));
+    if (member) await chatMembers.update(member, { lida_seq: String(seq), lida_total: fresh.data.total });
+    return { row: fresh, seq };
+  }, conversationLock(conversationId));
+  await notifyMessage(ctx, sent.row, { seq: sent.seq, author: email, text: '📞 iniciou uma chamada', mentions: [], attachments: [] });
 }
 
 /** Muda uma mensagem (sob a trava) e grava o evento ATUALIZA com o estado novo. */

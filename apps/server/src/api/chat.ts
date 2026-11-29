@@ -5,6 +5,7 @@ import * as messages from '../chat/messages';
 import * as media from '../chat/media';
 import * as notify from '../chat/notify';
 import * as presence from '../chat/presence';
+import * as call from '../chat/call';
 import { chatInboxKey, chatPresenceKey } from '../chat/keys';
 import { PublicError } from '../lib/errors';
 import { expose } from './expose';
@@ -88,6 +89,8 @@ type ChatApi = Pick<
   | 'markChatRead'
   | 'startChatUpload'
   | 'getChatMediaUrl'
+  | 'getChatCall'
+  | 'joinChatCall'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -132,6 +135,8 @@ export const chatApi: ChatApi = {
     const data = requireObject(request);
     return media.startChatUpload(await requireSession(token), id(cid), { name: str(data.name, 300), mimeType: str(data.mimeType ?? '', 200), size: Number(data.size) });
   }),
+  getChatCall: expose('getChatCall', async (token, cid) => call.getChatCall(await requireSession(token), id(cid))),
+  joinChatCall: expose('joinChatCall', async (token, cid) => call.joinChatCall(await requireSession(token), id(cid))),
   getChatMediaUrl: expose('getChatMediaUrl', async (token, cid, seq, index) => media.getChatMediaUrl(await requireSession(token), id(cid), int(seq, 1), int(index, 0))),
   setChatPresence: expose('setChatPresence', async (token, org, state) => {
     if (!STATES.includes(state as ChatPresenceState)) throw new PublicError('Requisição inválida.');

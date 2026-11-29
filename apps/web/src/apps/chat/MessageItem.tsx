@@ -1,5 +1,5 @@
 import { ActionIcon, CopyButton, Group, Menu, Text, Textarea, Button, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconArrowBackUp, IconClock, IconCopy, IconDots, IconPaperclip, IconPencil, IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
+import { IconAlertCircle, IconArrowBackUp, IconClock, IconPhone, IconCopy, IconDots, IconPaperclip, IconPencil, IconPin, IconPinnedOff, IconTrash } from '@tabler/icons-react';
 import { memo, useState } from 'react';
 import type { ChatMessage } from '@smarthub/shared';
 import { PersonAvatar, QUICK_REACTIONS } from './bits';
@@ -15,6 +15,8 @@ export interface MessageActions {
   remove(seq: number): void;
   pin(seq: number, pinned: boolean): void;
   jumpTo(seq: number): void;
+  /** Abre a chamada da conversa (null = Reuniões não instalado: o cartão só informa). */
+  joinCall: (() => void) | null;
 }
 
 interface Props {
@@ -92,6 +94,18 @@ function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, pe
           <Text size="sm" c="dimmed" fs="italic">
             Mensagem apagada
           </Text>
+        ) : m.call ? (
+          <div className={classes.callCard}>
+            <IconPhone size={18} aria-hidden />
+            <Text size="sm" style={{ flex: 1 }}>
+              {mine ? 'Você iniciou uma chamada' : `${m.authorName} iniciou uma chamada`}
+            </Text>
+            {actions.joinCall && (
+              <Button size="compact-md" onClick={actions.joinCall}>
+                Entrar
+              </Button>
+            )}
+          </div>
         ) : editing ? (
           <div>
             <Textarea
@@ -205,7 +219,7 @@ function MessageItemBase({ m, conversationId, head, me, canDeleteAny, pinned, pe
               <Menu.Item leftSection={pinned ? <IconPinnedOff size={16} /> : <IconPin size={16} />} onClick={() => actions.pin(m.seq, !pinned)}>
                 {pinned ? 'Desafixar' : 'Fixar'}
               </Menu.Item>
-              {mine && (
+              {mine && !m.call && (
                 <Menu.Item
                   leftSection={<IconPencil size={16} />}
                   onClick={() => {

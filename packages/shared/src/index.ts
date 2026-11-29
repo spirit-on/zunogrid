@@ -41,6 +41,7 @@ import type {
   ChatPushSubscription,
   ChatSendInput,
   ChatSync,
+  ChatCallStatus,
   ChatUploadRequest,
   ChatUploadTicket,
 } from './chat';
@@ -657,6 +658,12 @@ export interface ServerApi {
   startChatUpload(token: string, conversationId: string, request: ChatUploadRequest): ChatUploadTicket;
   /** Link de leitura (6 h) do anexo `index` da mensagem `seq`. */
   getChatMediaUrl(token: string, conversationId: string, seq: number, index: number): string;
+  /**
+   * Chamada da conversa (sala própria no LiveKit, sem registro nas Reuniões). Só com o app Reuniões instalado e o
+   * LiveKit configurado; só quem está na conversa. Entrar com a sala vazia avisa a conversa ("iniciou uma chamada").
+   */
+  getChatCall(token: string, conversationId: string): ChatCallStatus;
+  joinChatCall(token: string, conversationId: string): MeetingJoin;
   setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
   setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;
   savePushSubscription(token: string, subscription: ChatPushSubscription): void;

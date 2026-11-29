@@ -52,7 +52,7 @@ function cleanName(value: unknown): string {
   return name;
 }
 
-function requireConfigured(): string {
+export function requireConfigured(): string {
   const url = platform().meet.url();
   if (!url) throw new PublicError(NOT_CONFIGURED);
   return url;
@@ -239,15 +239,18 @@ export async function deleteMeeting(session: AuthSession, id: string): Promise<v
   }, meetLiveKey(id));
 }
 
-async function tokenFor(
-  row: RoomRow,
+/**
+ * Garante a sala no LiveKit e assina o token de entrada (60 s, só para conectar). Usado pelas salas das Reuniões e
+ * pelas chamadas das Conversas (sala `zg_chat_<conversa>`). `host` vai assinado nos metadados (abaixa mãos alheias).
+ */
+export async function issueCallToken(
+  room: string,
   identity: string,
   name: string,
   guest: boolean,
   host: boolean,
 ): Promise<{ url: string; token: string; startedAt: string | null; serverNow: string }> {
   const url = requireConfigured();
-  const room = meetRoomName(row.data.id);
   let startedAt: number | null;
   try {
     ({ startedAt } = await platform().meet.ensureRoom(room, MEET_LIMITS.participants));
@@ -258,6 +261,8 @@ async function tokenFor(
   const token = await platform().meet.token({ room, identity, name, metadata: JSON.stringify({ guest, host }), ttlSeconds: MEET_LIMITS.tokenSeconds });
   return { url, token, startedAt: startedAt ? new Date(startedAt).toISOString() : null, serverNow: new Date().toISOString() };
 }
+
+const tokenFor = (row: RoomRow, identity: string, name: string, guest: boolean, host: boolean) => issueCallToken(meetRoomName(row.data.id), identity, name, guest, host);
 
 export async function joinMeeting(session: AuthSession, id: string): Promise<MeetingJoin> {
   const ctx = await requireRoom(session, id);

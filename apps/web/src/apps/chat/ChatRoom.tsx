@@ -9,13 +9,14 @@ import {
   IconCheck,
   IconDoorExit,
   IconPencil,
+  IconPhone,
   IconPin,
   IconSettings,
   IconUsers,
 } from '@tabler/icons-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { CHAT_LIMITS, type ChatConversation, type ChatMessage, type ChatNotify } from '@smarthub/shared';
+import { CHAT_LIMITS, type ChatCallStatus, type ChatConversation, type ChatMessage, type ChatNotify } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
@@ -115,6 +116,34 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
     };
   }, [markRead]);
 
+  // Chamada: só com o app Reuniões instalado (o servidor ainda confere o LiveKit e quem está na conversa).
+  const [call, setCall] = useState<ChatCallStatus>({ available: false, people: 0 });
+  const meetInstalled = org.apps.includes('reunioes');
+  const canCall = meetInstalled && !!c?.joined && !c.archived;
+  const callOn = canCall && call.available;
+  const lastCallSeq = useMemo(() => [...messages].reverse().find((m) => m.call)?.seq ?? 0, [messages]);
+  useEffect(() => {
+    if (!canCall) return;
+    let alive = true;
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      api.getChatCall(token, conversationId).then(
+        (status) => alive && setCall(status),
+        () => undefined,
+      );
+    };
+    check();
+    // Quem está na chamada muda sem passar pela conversa: confere de tempos em tempos com a conversa aberta.
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [canCall, token, conversationId, lastCallSeq]);
+  const openCall = useCallback(() => navigate(`/o/${org.key}/conversas/${conversationId}/chamada`), [navigate, org.key, conversationId]);
+
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setActionError(null);
     try {
@@ -132,9 +161,10 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
       remove: (seq) => setConfirmDelete(seq),
       pin: (seq, pinned) => void run(() => room.pin(seq, pinned)),
       jumpTo: (seq) => document.getElementById(`msg-${seq}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      joinCall: callOn ? openCall : null,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [run, room.react, room.edit, room.pin],
+    [run, room.react, room.edit, room.pin, callOn],
   );
 
   if (room.status === 'error') {
@@ -218,6 +248,18 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
               </Popover.Dropdown>
             </Popover>
           )}
+          {callOn &&
+            (call.people > 0 ? (
+              <Button size="sm" color="green" leftSection={<IconPhone size={16} />} onClick={openCall} aria-label={`Entrar na chamada (${call.people} ${call.people === 1 ? 'pessoa' : 'pessoas'})`}>
+                {call.people}
+              </Button>
+            ) : (
+              <Tooltip label="Iniciar chamada">
+                <ActionIcon variant="subtle" color="gray" size={40} onClick={openCall} aria-label="Iniciar chamada de voz e vídeo">
+                  <IconPhone size={20} />
+                </ActionIcon>
+              </Tooltip>
+            ))}
           <Tooltip label="Membros">
             <ActionIcon variant={showMembers ? 'light' : 'subtle'} color="gray" size={40} onClick={() => setMembersOpen(!showMembers)} aria-label="Membros">
               <IconUsers size={20} />
@@ -337,6 +379,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
                 editedAt: '',
                 deleted: false,
                 createdAt: o.at,
+                call: false,
               };
               const head = i === 0 && (!prev || prev.author !== me || prev.deleted || Date.parse(o.at) - Date.parse(prev.createdAt) > GROUP_MS || !!o.input.replyTo);
               return (

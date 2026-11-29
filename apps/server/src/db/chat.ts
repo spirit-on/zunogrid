@@ -67,6 +67,7 @@ export const chatMessages = orgRepository('chat_mensagens', [
   'editada_em',
   'apagada',
   'criado_em',
+  'chamada',
 ] as const);
 
 export const chatUploads = orgRepository('chat_envios', [

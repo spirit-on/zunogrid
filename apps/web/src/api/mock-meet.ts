@@ -21,7 +21,7 @@ import { watchMockPublic, writeMockPublic } from './mock-live';
  * --bind 0.0.0.0 --node-ip 127.0.0.1`, chaves `devkey`/`secret`; o --node-ip faz a mídia ir por localhost, que o WSL repassa ao Windows). Outro endereço: `VITE_LIVEKIT_URL`.
  */
 const KEY = 'smarthub.mock.meet';
-const LIVEKIT_URL = (import.meta.env.VITE_LIVEKIT_URL as string | undefined) ?? 'ws://localhost:7880';
+export const LIVEKIT_URL = (import.meta.env.VITE_LIVEKIT_URL as string | undefined) ?? 'ws://localhost:7880';
 const DEV_KEY = 'devkey';
 const DEV_SECRET = 'secret';
 
@@ -60,7 +60,7 @@ const b64url = (data: string | Uint8Array) => {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-async function signToken(claims: Record<string, unknown>): Promise<string> {
+export async function signToken(claims: Record<string, unknown>): Promise<string> {
   const head = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = b64url(JSON.stringify({ iss: DEV_KEY, ...claims }));
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(DEV_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);

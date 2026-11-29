@@ -126,7 +126,18 @@ export interface ChatMessage {
   editedAt: string;
   deleted: boolean;
   createdAt: string;
+  /** Aviso de chamada ("iniciou uma chamada"; o cartão tem o botão de entrar). */
+  call: boolean;
 }
+
+/** Chamada da conversa: `available` = Reuniões instalado e LiveKit configurado; `people` = quem está nela agora. */
+export interface ChatCallStatus {
+  available: boolean;
+  people: number;
+}
+
+/** Sala no LiveKit da chamada de uma conversa (as das Reuniões são `zg_<id>`). */
+export const chatCallRoomName = (conversationId: string) => `zg_chat_${conversationId}`;
 
 export interface ChatSync {
   /** Último evento incluído (a próxima busca vai com este `since`). */

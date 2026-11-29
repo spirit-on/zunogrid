@@ -113,6 +113,7 @@ export const router = createHashRouter([
                 children: [
                   { index: true, lazy: page(() => import('./apps/chat/ChatLayout'), 'ChatHomePage') },
                   { path: ':conversationId', lazy: page(() => import('./apps/chat/ChatRoom'), 'ChatRoomPage') },
+                  { path: ':conversationId/chamada', lazy: page(() => import('./apps/chat/ChatCallPage'), 'ChatCallPage') },
                 ],
               },
               {

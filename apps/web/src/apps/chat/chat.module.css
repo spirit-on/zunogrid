@@ -547,3 +547,15 @@
   padding: 24px;
   text-align: center;
 }
+
+/* Aviso de chamada na conversa ("iniciou uma chamada" + Entrar). */
+.callCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+}

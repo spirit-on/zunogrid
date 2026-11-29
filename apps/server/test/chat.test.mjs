@@ -359,3 +359,48 @@ describe('conversas: presença e avisos', () => {
     env.state.clockOffset = 0;
   });
 });
+
+describe('conversas: chamadas', () => {
+  test('sala própria no LiveKit, só quem está na conversa; avisa a conversa uma vez ao começar', async () => {
+    const { env, org, t, channel } = await setup();
+    const priv = await channel(ANA, { name: 'diretoria', private: true, members: [BIA] });
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), priv.id), { available: true, people: 0 });
+    const join = await env.gs.joinChatCall(t(ANA), priv.id);
+    assert.match(join.identity, /^m[0-9a-f]{20}$/);
+    assert.equal(join.meetingName, '#diretoria');
+    assert.equal(join.liveKey, null, 'sem sala de espera nem convidados');
+    const grant = env.state.meet.tokens.at(-1);
+    assert.equal(grant.room, `zg_chat_${priv.id}`);
+    assert.ok(!JSON.stringify(grant).includes('@'), 'nenhum e-mail vai para o LiveKit');
+    assert.deepEqual(JSON.parse(grant.metadata), { guest: false, host: true }, 'quem criou o canal conduz');
+    assert.ok(!(await env.gs.listMeetings(t(ANA), org.id)).meetings.length, 'não vira sala das Reuniões');
+
+    const sync = await env.gs.pullChat(t(BIA), priv.id, -1);
+    const calls = sync.messages.filter((m) => m.call);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].author, ANA);
+    assert.equal(sync.conversation.lastPreview, '📞 Chamada');
+
+    // Ninguém conectou ainda (sala vazia): entrar de novo logo depois não repete o aviso.
+    await env.gs.joinChatCall(t(BIA), priv.id);
+    assert.equal((await env.gs.pullChat(t(BIA), priv.id, -1)).messages.filter((m) => m.call).length, 1);
+    env.state.meet.rooms.get(`zg_chat_${priv.id}`).people.add(join.identity);
+    assert.deepEqual(await env.gs.getChatCall(t(BIA), priv.id), { available: true, people: 1 });
+
+    await assert.rejects(() => env.gs.joinChatCall(t(VIEWER), priv.id), NOT_FOUND);
+    const pub = await channel(ANA, { name: 'geral' });
+    await assert.rejects(() => env.gs.joinChatCall(t(VIEWER), pub.id), /Entre no canal/);
+  });
+
+  test('sem o app Reuniões ou sem LiveKit: indisponível', async () => {
+    const { env, org, t, channel } = await setup();
+    const pub = await channel(ANA, { name: 'geral' });
+    env.state.meet.configured = false;
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0 });
+    await assert.rejects(() => env.gs.joinChatCall(t(ANA), pub.id), /não estão configuradas/);
+    env.state.meet.configured = true;
+    await env.gs.setOrgApps(t(OWNER), org.id, org.apps.filter((a) => a !== 'reunioes'));
+    assert.deepEqual(await env.gs.getChatCall(t(ANA), pub.id), { available: false, people: 0 });
+    await assert.rejects(() => env.gs.joinChatCall(t(ANA), pub.id), /instale o app Reuniões/);
+  });
+});

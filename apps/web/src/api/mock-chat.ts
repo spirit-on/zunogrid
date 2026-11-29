@@ -1,5 +1,7 @@
 import {
   CHAT_LIMITS,
+  MEET_LIMITS,
+  chatCallRoomName,
   chatKindOf,
   chatPersonKey,
   chatPreview,
@@ -8,9 +10,11 @@ import {
   type ChatMessage,
   type ChatPresenceMark,
   type ChatSync,
+  type MeetingJoin,
   type ServerApi,
 } from '@smarthub/shared';
 import type { MockContext } from './mock-crm';
+import { LIVEKIT_URL, signToken } from './mock-meet';
 
 /**
  * App Conversas no servidor falso do `pnpm dev`. Tudo no `localStorage` (vale entre abas do mesmo navegador) e um
@@ -82,6 +86,8 @@ type ChatMock = Pick<
   | 'markChatRead'
   | 'startChatUpload'
   | 'getChatMediaUrl'
+  | 'getChatCall'
+  | 'joinChatCall'
   | 'setChatPresence'
   | 'setChatStatus'
   | 'savePushSubscription'
@@ -170,6 +176,35 @@ export function createChatMock(ctx: MockContext): ChatMock {
     const me = session.user.email.toLowerCase();
     if (c.private && !c.members.includes(me)) throw new Error('Conversa não encontrada.');
     return { state, c, me };
+  }
+
+  async function joinCall(token: string, id: string): Promise<MeetingJoin> {
+    const { state, c, me } = find(token, id);
+    const { session, org } = ctx.requireOrg(token, c.orgId);
+    if (!c.members.includes(me)) throw new Error('Entre no canal para participar.');
+    if (!org.apps.includes('reunioes')) throw new Error('Para fazer chamadas, instale o app Reuniões nesta organização.');
+    // Sem LiveKit para contar quem está na sala: avisa se a última chamada foi há mais de 2 min.
+    const last = [...c.messages].reverse().find((m) => m.call);
+    if (!last || Date.now() - Date.parse(last.createdAt) > 120_000) {
+      c.seq += 1;
+      c.total += 1;
+      const at = now();
+      c.messages.push({ seq: c.seq, rev: c.seq, author: me, authorName: ctx.nameFromEmail(me), text: '', replyTo: null, attachments: [], attachmentUrls: [], reactions: {}, mentions: [], editedAt: '', deleted: false, createdAt: at, call: true });
+      Object.assign(c, { lastAt: at, lastPreview: '📞 Chamada', lastAuthor: me });
+      save(state, [`chat.${c.id}`]);
+    }
+    const identity = `m${me.replace(/[^a-z0-9]/g, '').slice(0, 20)}`;
+    const nowS = Math.floor(Date.now() / 1000);
+    const jwt = await signToken({
+      sub: identity,
+      name: session.user.name,
+      metadata: JSON.stringify({ guest: false, host: c.createdBy === me }),
+      nbf: nowS - 10,
+      exp: nowS + MEET_LIMITS.tokenSeconds,
+      video: { room: chatCallRoomName(c.id), roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
+    });
+    const title = c.kind === 'CHANNEL' ? `#${c.name}` : c.members.filter((e) => e !== me).map(ctx.nameFromEmail).join(', ') || 'Chamada';
+    return { url: LIVEKIT_URL, token: jwt, identity, name: session.user.name, meetingId: c.id, meetingName: title, orgName: org.name, member: true, canManage: false, liveKey: null, startedAt: null, serverNow: now() };
   }
 
   const strip = (m: StoredMessage): ChatMessage => {
@@ -381,6 +416,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
         editedAt: '',
         deleted: false,
         createdAt: at,
+        call: false,
       });
       Object.assign(c, { lastAt: at, lastPreview: chatPreview(text, attachments), lastAuthor: me });
       c.reads[me] = { ...(c.reads[me] ?? { notify: 'ALL' }), seq: c.seq, total: c.total };
@@ -431,6 +467,14 @@ export function createChatMock(ctx: MockContext): ChatMock {
       const uploadId = crypto.randomUUID();
       uploads.set(uploadId, { name: request.name, mimeType: request.mimeType || 'application/octet-stream', size: request.size, url: null });
       return { uploadId, url: `mock-upload:${uploadId}`, contentType: request.mimeType || 'application/octet-stream' };
+    },
+    getChatCall(token, id) {
+      const { c } = find(token, id);
+      return { available: ctx.requireOrg(token, c.orgId).org.apps.includes('reunioes'), people: 0 };
+    },
+    // O mock assina o token no navegador (assíncrono); o wrapper do mock espera a Promise como nas outras.
+    joinChatCall(token, id) {
+      return joinCall(token, id) as unknown as MeetingJoin;
     },
     getChatMediaUrl(token, id, seq, index) {
       const { c } = find(token, id);
