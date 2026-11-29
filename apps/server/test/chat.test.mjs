@@ -216,7 +216,7 @@ describe('conversas: presença e avisos', () => {
 
   test('push: direta e menção, não o autor, não quem está em não perturbe, não quem está lendo; inscrição vencida sai', async () => {
     const { org, t, channel, send, env } = await setup();
-    const sub = (email) => ({ endpoint: `https://push.test/${email}`, keys: { p256dh: 'BPk', auth: 'au' } });
+    const sub = (email) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${email}`, keys: { p256dh: 'BPk', auth: 'au' } });
     for (const email of [ANA, BIA, ADMIN]) await env.gs.savePushSubscription(t(email), sub(email));
     const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA]);
     await send(ANA, direct.id, 'oi Bia');
@@ -247,6 +247,33 @@ describe('conversas: presença e avisos', () => {
     env.state.gonePush.add(sub(BIA).endpoint);
     await send(ANA, direct.id, 'sumiu');
     assert.equal(env.records('chat_push').filter((r) => r.email === BIA).length, 0, 'inscrição vencida apagada');
+    env.state.clockOffset = 0;
+  });
+
+  test('push só para serviços de push conhecidos (sem endereço interno)', async () => {
+    const { t, env } = await setup();
+    const keys = { p256dh: 'BPk', auth: 'au' };
+    for (const endpoint of ['https://10.0.0.1/x', 'https://169.254.169.254/latest', 'https://evil.example/push', 'https://fcm.googleapis.com.evil.example/x', 'http://fcm.googleapis.com/x']) {
+      await assert.rejects(() => env.gs.savePushSubscription(t(ANA), { endpoint, keys }), /inválida/, endpoint);
+    }
+    for (const endpoint of ['https://fcm.googleapis.com/fcm/send/a', 'https://updates.push.services.mozilla.com/wpush/v2/a', 'https://web.push.apple.com/a', 'https://wns2-by3p.notify.windows.com/w/?token=a']) {
+      await env.gs.savePushSubscription(t(ANA), { endpoint, keys });
+    }
+    assert.equal(env.records('chat_push').length, 4);
+  });
+
+  test('quem saiu da org não recebe push nem e-mail das conversas em que estava', async () => {
+    const { org, t, send, env } = await setup();
+    const { runChatTasks, runCall } = await import('../.test-build/server.mjs');
+    await env.gs.savePushSubscription(t(BIA), { endpoint: 'https://fcm.googleapis.com/fcm/send/bia', keys: { p256dh: 'BPk', auth: 'au' } });
+    const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA, ADMIN]);
+    await env.gs.removeOrgMember(t(OWNER), org.id, BIA);
+    await env.gs.removeOrgMember(t(OWNER), org.id, ADMIN);
+    await send(ANA, direct.id, 'segredo');
+    assert.equal(env.state.pushes.length, 0);
+    env.state.clockOffset = 16 * MIN;
+    await runCall(env.mem.platform, null, () => runChatTasks());
+    assert.equal(env.state.outbox.filter((m) => /Conversas/.test(m.subject)).length, 0);
     env.state.clockOffset = 0;
   });
 

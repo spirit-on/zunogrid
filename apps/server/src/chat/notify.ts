@@ -8,7 +8,11 @@ import {
   chatPushTable,
   chatStatus,
   deleteDocs,
+  findMember,
   findOrgById,
+  findUserByEmail,
+  isUserActive,
+  userRole,
   userNames,
   type ChatConversationRow,
 } from '../db';
@@ -38,9 +42,32 @@ export async function vapidKeys(): Promise<VapidKeys> {
   if (doc?.data.publico && doc.data.privado) return { publicKey: doc.data.publico, privateKey: doc.data.privado };
   const ecdh = createECDH('prime256v1');
   ecdh.generateKeys();
-  const keys = { publico: ecdh.getPublicKey().toString('base64url'), privado: ecdh.getPrivateKey().toString('base64url') };
+  const keys = { publico: ecdh.getPublicKey().toString('base64url'), privado: Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32).toString('base64url') };
   if (!(await store.create('_config', 'push', keys))) return vapidKeys();
   return { publicKey: keys.publico, privateKey: keys.privado };
+}
+
+/**
+ * Serviços de push conhecidos (Chrome/Android, Firefox, Safari, Edge). O servidor faz a chamada para o endpoint que o
+ * navegador informou: qualquer outro endereço seria um jeito de fazer a Function chamar endereços internos.
+ */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
+
+export function isPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  return url.protocol === 'https:' && !url.port && !url.username && PUSH_HOSTS.some((re) => re.test(url.hostname));
+}
+
+/** Ainda pode receber avisos desta org: cadastro ativo e (membro da org ou OWNER/ADMIN global). */
+async function stillInOrg(orgId: string, email: string): Promise<boolean> {
+  const [user, member] = await Promise.all([findUserByEmail(email), findMember(orgId, email)]);
+  if (!user || !isUserActive(user)) return false;
+  return !!member || userRole(user) !== 'MEMBER';
 }
 
 const pushId = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');
@@ -49,7 +76,7 @@ export async function savePushSubscription(session: AuthSession, sub: ChatPushSu
   const endpoint = String(sub?.endpoint ?? '');
   const p256dh = String(sub?.keys?.p256dh ?? '');
   const auth = String(sub?.keys?.auth ?? '');
-  if (!/^https:\/\/[^\s]+$/.test(endpoint) || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) {
+  if (!isPushEndpoint(endpoint) || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) {
     throw new PublicError('Inscrição de notificação inválida.');
   }
   const table = chatPushTable();
@@ -96,7 +123,7 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
   let keys: VapidKeys | null = null;
   for (const email of members) {
     const [member, status] = await Promise.all([chatMembers.byId(memberId(row.data.id, email)), chatStatus.byId(statusId(orgId, email))]);
-    if (!member) continue;
+    if (!member || !(await stillInOrg(orgId, email))) continue;
     const mode = notifyOf(row, member);
     if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) continue;
     if (status?.data.nao_perturbe === 'SIM') continue;
@@ -115,6 +142,7 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
     keys ??= await vapidKeys();
     const payload = JSON.stringify({ title, body: body(preview), tag: row.data.id, url });
     for (const sub of subs) {
+      if (!isPushEndpoint(sub.data.endpoint)) continue;
       try {
         const result = await platform().push.send({ endpoint: sub.data.endpoint, p256dh: sub.data.p256dh, auth: sub.data.auth }, payload, keys, appUrl());
         if (result === 'gone') await chatPushTable().deleteRows([sub]);
@@ -142,7 +170,7 @@ export async function runChatTasks(): Promise<void> {
     for (const n of list) {
       const row = await chatConversations.byId(n.data.conversa_id);
       const member = row && (await chatMembers.byId(memberId(row.data.id, email)));
-      if (!row || !member) continue;
+      if (!row || !member || !(await stillInOrg(row.data.org_id, email))) continue;
       const unread = (Number(row.data.total) || 0) - (Number(member.data.lida_total) || 0);
       if (unread <= 0) continue;
       const org = await findOrgById(row.data.org_id);
