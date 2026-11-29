@@ -17,3 +17,4 @@ export * from './quiz';
 export * from './live';
 export * from './credentials';
 export * from './login-locks';
+export * from './purge';

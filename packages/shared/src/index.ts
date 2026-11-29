@@ -357,7 +357,12 @@ export interface Organization {
   apps: AppId[];
   /** Papel efetivo do usuário logado em cada app (padrão + exceção; admin da org e OWNER/ADMIN global: ADMIN). */
   appRoles: Record<AppId, AppRole>;
+  /** Apps desinstalados com dados à espera de serem apagados: id → quando (ISO). Reinstalar antes devolve tudo. */
+  appRemovals: Partial<Record<AppId, string>>;
 }
+
+/** Dias entre desinstalar um app e apagar os dados dele (o prazo de arrependimento). */
+export const APP_REMOVAL_DAYS = 30;
 
 export interface Project {
   id: string;

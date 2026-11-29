@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { loggedIn } from './helpers.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
 
 const OWNER = 'dona@exemplo.com';
 
@@ -24,6 +24,10 @@ describe('trava', () => {
     const acme = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
     const beta = await env.gs.createOrganization(tokens[OWNER], { name: 'Beta', key: 'BETA', logo: null });
     assert.deepEqual(keys.splice(0), ['organizacoes', 'organizacoes']);
+
+    await withApps(env, tokens[OWNER], acme);
+    await withApps(env, tokens[OWNER], beta);
+    assert.deepEqual(keys.splice(0), [`apps.${acme.id}`, `apps.${beta.id}`], 'instalar/desinstalar: trava dos apps da org');
 
     await env.gs.updateOrganization(tokens[OWNER], acme.id, { name: 'Acme SA', key: 'ACME', logo: null });
     assert.deepEqual(keys.splice(0), ['organizacoes'], 'chave de org é única no Zunogrid todo, mesmo editando uma org');

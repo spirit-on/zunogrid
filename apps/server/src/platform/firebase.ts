@@ -37,9 +37,10 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     async all(collection) {
       return (await db.collection(collection).get()).docs.map(doc);
     },
-    async where(collection, filters) {
+    async where(collection, filters, limit) {
       let query: FirebaseFirestore.Query = db.collection(collection);
       for (const [field, value] of Object.entries(filters)) query = query.where(field, '==', value);
+      if (limit) query = query.limit(limit);
       return (await query.get()).docs.map(doc);
     },
     async count(collection, filters) {
@@ -108,6 +109,13 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
       const snap = await db.collection(LIVE).doc(key).get();
       return snap.exists ? (snap.data() ?? null) : null;
     },
+    async removeLive(keys) {
+      for (let i = 0; i < keys.length; i += 450) {
+        const batch = db.batch();
+        for (const key of keys.slice(i, i + 450)) batch.delete(db.collection(LIVE).doc(key));
+        await batch.commit();
+      }
+    },
   };
 
   // Auth e Storage carregam só quando usados (pesam na subida e a maioria das chamadas não precisa deles).
@@ -159,6 +167,10 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
     },
     async remove(path) {
       await (await bucketP()).file(path).delete({ ignoreNotFound: true });
+    },
+    async removePrefix(prefix) {
+      if (!prefix.endsWith('/') || prefix.split('/').filter(Boolean).length < 3) throw new Error(`Prefixo amplo demais: ${prefix}`);
+      await (await bucketP()).deleteFiles({ prefix, force: true });
     },
   };
 

@@ -105,10 +105,36 @@ export async function requireOrgManager(session: AuthSession, orgId: string): Pr
   return access;
 }
 
-/** Apps ligados (a org guarda só os desligados, então app novo nasce ligado). */
+const idList = (value: string) => new Set(value.split(',').map((id) => id.trim().toLowerCase()).filter(Boolean));
+
+/**
+ * Apps instalados, na ordem do catálogo. Modelo novo (`apps_modelo = 2`): a org guarda os instalados, então app novo
+ * nasce desinstalado. Modelo antigo (orgs de antes): guardava só os desligados.
+ */
 export function enabledApps(org: OrgRow): AppId[] {
-  const off = new Set(org.data.apps_desligados.split(',').map((id) => id.trim().toLowerCase()));
+  if (org.data.apps_modelo === '2') {
+    const on = idList(org.data.apps_instalados);
+    return APPS.filter((app) => on.has(app.id)).map((app) => app.id);
+  }
+  const off = idList(org.data.apps_desligados);
   return APPS.filter((app) => !off.has(app.id)).map((app) => app.id);
+}
+
+/** Remoções pendentes (app desinstalado → quando os dados serão apagados). Só ids do catálogo e datas válidas. */
+export function appRemovals(org: OrgRow): Partial<Record<AppId, string>> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(org.data.apps_remocao || '{}');
+  } catch {
+    return {};
+  }
+  const out: Partial<Record<AppId, string>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const app of APPS) {
+    const at = (raw as Record<string, unknown>)[app.id];
+    if (typeof at === 'string' && !Number.isNaN(Date.parse(at))) out[app.id] = at;
+  }
+  return out;
 }
 
 /** Exige acesso à organização e que o app esteja ligado nela. */

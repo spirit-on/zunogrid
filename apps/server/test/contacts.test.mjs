@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { loggedIn } from './helpers.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
 
 const OWNER = 'dona@exemplo.com';
 const ORG_ADMIN = 'gerente@exemplo.com';
@@ -18,7 +18,7 @@ async function setup() {
     { email: OUTSIDER, nome: 'De Fora', ativo: 'SIM' },
   ]);
   const { env, tokens } = ctx;
-  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
+  const org = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null }));
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'MEMBER' });
   return { ...ctx, org };
@@ -106,7 +106,7 @@ describe('contatos', () => {
     assert.equal(ana.jobTitle, 'Diretora');
     await assert.rejects(() => env.gs.createContact(tokens[MEMBER], org.id, person({ companyId: ana.id })), /Empresa não encontrada/, 'pessoa não é empresa');
 
-    const other = await env.gs.createOrganization(tokens[OWNER], { name: 'Outra', key: 'OUT', logo: null });
+    const other = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Outra', key: 'OUT', logo: null }));
     const foreign = await env.gs.createContact(tokens[OWNER], other.id, company({ name: 'De outra org' }));
     await assert.rejects(() => env.gs.createContact(tokens[MEMBER], org.id, person({ companyId: foreign.id })), /Empresa não encontrada/);
 

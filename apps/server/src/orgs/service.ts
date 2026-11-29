@@ -1,4 +1,5 @@
 import {
+  APP_REMOVAL_DAYS,
   APPS,
   isGlobalManager,
   type AppId,
@@ -46,6 +47,7 @@ import { withScriptLock } from '../lib/lock';
 import {
   accessFor,
   appRolesFor,
+  appRemovals,
   enabledApps,
   exceptionsToDb,
   memberAppExceptions,
@@ -73,23 +75,48 @@ function toOrganization({ org, role, canManage, appRoles }: OrgAccess): Organiza
     myRole: role,
     canManage,
     apps: enabledApps(org),
+    appRemovals: appRemovals(org),
     appRoles,
   };
 }
 
-/** Admin da org ou OWNER/ADMIN global. Guarda os desligados, para app novo nascer ligado. */
+/**
+ * Instala/desinstala (admin da org ou OWNER/ADMIN global). Grava sempre no modelo novo (instalados). Quem sai agora
+ * ganha prazo de remoção (APP_REMOVAL_DAYS); quem volta perde o prazo e reencontra os dados. App com prazo vencido está
+ * sendo apagado (orgs/purge.ts): só volta quando a limpeza terminar. App já desligado no modelo antigo não ganha prazo
+ * (na época, os dados ficavam).
+ */
 export async function setOrgApps(session: AuthSession, orgId: string, apps: AppId[]): Promise<Organization> {
-  const access = await requireOrgManager(session, orgId);
-  const on = new Set(apps);
-  await updateOrgRow(access.org, {
-    apps_desligados: APPS.filter((app) => !on.has(app.id))
-      .map((app) => app.id)
-      .join(','),
-    atualizado_em: now(),
-    atualizado_por: session.user.email,
-  });
-  return toOrganization(access);
+  await requireOrgManager(session, orgId);
+  return withScriptLock(async () => {
+    const access = await requireOrgManager(session, orgId);
+    const org = access.org;
+    const before = new Set(enabledApps(org));
+    const on = new Set(apps);
+    const removals = appRemovals(org);
+    const at = Date.now();
+    for (const app of APPS) {
+      if (on.has(app.id)) {
+        const due = removals[app.id];
+        if (due && Date.parse(due) <= at) throw new PublicError('Os dados deste app estão sendo apagados. Tente de novo em alguns minutos.');
+        delete removals[app.id];
+      } else if (before.has(app.id)) {
+        removals[app.id] = new Date(at + APP_REMOVAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      }
+    }
+    await updateOrgRow(org, {
+      apps_modelo: '2',
+      apps_instalados: APPS.filter((app) => on.has(app.id)).map((app) => app.id).join(','),
+      apps_remocao: JSON.stringify(removals),
+      atualizado_em: now(),
+      atualizado_por: session.user.email,
+    });
+    return toOrganization(access);
+  }, appsLock(orgId));
 }
+
+/** Trava dos apps da org: instalar/desinstalar e a limpeza (orgs/purge.ts) não se cruzam. */
+export const appsLock = (orgId: string) => `apps.${orgId}`;
 
 const isComplete = (row: OrgRow | ProjectRow) => !!(row.data.id && row.data.nome && row.data.chave);
 
@@ -130,6 +157,9 @@ export async function createOrganization(session: AuthSession, input: EntityInpu
       atualizado_em: at,
       atualizado_por: session.user.email,
       apps_desligados: '',
+      apps_modelo: '2', // org nova nasce sem apps: instala na loja o que for usar
+      apps_instalados: '',
+      apps_remocao: '',
     });
     return toOrganization((await accessFor(session, (await findOrgById(id))!))!);
   }, ORGS_LOCK);

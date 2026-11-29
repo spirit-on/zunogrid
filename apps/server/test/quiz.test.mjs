@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { composeQuizGame } from '../.test-build/server.mjs';
-import { loggedIn } from './helpers.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
 
 /** Partida como a tela monta (visão pública + a sua). */
 const G = (view) => ({ ...composeQuizGame(view.pub, view.me), view });
@@ -29,7 +29,7 @@ async function setup() {
     { email: OUTSIDER, nome: 'De Fora', ativo: 'SIM' },
   ]);
   const { env, tokens } = ctx;
-  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
+  const org = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null }));
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
   for (const email of [HOST, ANA, BIA]) await env.gs.setOrgMember(tokens[OWNER], org.id, { email, role: 'MEMBER' });
   const quiz = await env.gs.saveQuiz(tokens[ANA], org.id, null, { title: '  Geral ', questions: QUESTIONS });

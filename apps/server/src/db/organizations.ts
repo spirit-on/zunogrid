@@ -10,8 +10,13 @@ const ORG_COLUMNS = [
   'criado_por',
   'atualizado_em',
   'atualizado_por',
-  // Ids de apps desligados, separados por vírgula (vazio = todos ligados).
+  // Modelo antigo (sem `apps_modelo`): ids de apps desligados, separados por vírgula (vazio = todos ligados).
   'apps_desligados',
+  // '2' = modelo novo: a org guarda os instalados (`apps_instalados`) e app novo nasce desinstalado.
+  'apps_modelo',
+  'apps_instalados',
+  // Remoções pendentes: JSON { app: ISO de quando os dados serão apagados }.
+  'apps_remocao',
 ] as const;
 export type OrgColumn = (typeof ORG_COLUMNS)[number];
 export type OrgRow = TableRow<OrgColumn>;

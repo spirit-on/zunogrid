@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
 import { describe, test } from 'node:test';
-import { loggedIn, setUserField } from './helpers.mjs';
+import { loggedIn, setUserField, withApps } from './helpers.mjs';
 
 const OWNER = 'dona@exemplo.com';
 const ADMIN = 'admin@exemplo.com';
@@ -23,14 +23,21 @@ async function team() {
 }
 
 /** Cria a org ACME (pela dona) com o gerente como ADMIN e o membro como MEMBER. */
-async function acme() {
+async function acme({ bare = false } = {}) {
   const ctx = await team();
   const { env, tokens } = ctx;
-  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme Ltda', key: 'ACME', logo: null });
+  const created = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme Ltda', key: 'ACME', logo: null });
+  const org = bare ? created : await withApps(env, tokens[OWNER], created);
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'MEMBER' });
   return { ...ctx, org };
 }
+
+const CONTACT = {
+  kind: 'PERSON', name: 'Fulana', email: '', phone: '', companyId: null, jobTitle: '', document: '', stateRegistration: '',
+  municipalRegistration: '', website: '', zip: '', street: '', number: '', complement: '', district: '', city: '',
+  state: '', country: '', tags: [], notes: '', photo: null,
+};
 
 const entity = (name, key, logo = null) => ({ name, key, logo });
 
@@ -129,38 +136,77 @@ describe('organizações', () => {
 
 describe('apps da organização', () => {
   const ALL = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'assinar', 'roleta', 'retro', 'poker', 'quiz'];
+  const DAY = 24 * 60 * 60 * 1000;
+  const orgDoc = (env) => [...env.mem.collections.get('organizacoes').values()][0];
+  /** Org no modelo antigo (antes desta mudança): guardava só os desligados. */
+  const legacy = (env, off) => Object.assign(orgDoc(env), { apps_modelo: '', apps_instalados: '', apps_remocao: '', apps_desligados: off });
 
-  test('organização nasce com todos os apps ligados, na ordem do catálogo', async () => {
-    const { env, tokens, org } = await acme();
-    assert.deepEqual([...org.apps], ALL);
-    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ALL);
+  test('organização nasce sem nenhum app instalado', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
+    assert.deepEqual([...org.apps], []);
+    assert.deepEqual({ ...org.appRemovals }, {});
+    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], []);
+    await assert.rejects(() => env.gs.listContacts(tokens[MEMBER], org.id), /não está instalado/);
   });
 
-  test('admin da org liga e desliga apps; membro comum e quem é de fora não', async () => {
-    const { env, tokens, org } = await acme();
+  test('admin da org instala e desinstala; membro comum e quem é de fora não', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
     const updated = await env.gs.setOrgApps(tokens[ORG_ADMIN], org.id, ['crm', 'projetos', 'crm']);
-    assert.deepEqual([...updated.apps], ['projetos', 'crm']);
+    assert.deepEqual([...updated.apps], ['projetos', 'crm'], 'na ordem do catálogo, sem repetir');
+    assert.deepEqual({ ...updated.appRemovals }, {}, 'instalar não agenda remoção');
     assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ['projetos', 'crm']);
-    const stored = env.records('organizacoes')[0].apps_desligados;
-    assert.equal(stored, 'contatos,formularios,produtos,financeiro,rh,documentos,assinar,roleta,retro,poker,quiz', 'guarda os desligados');
-    await env.gs.setOrgApps(tokens[OWNER], org.id, ALL);
-    assert.equal(env.records('organizacoes')[0].apps_desligados, '');
     await assert.rejects(() => env.gs.setOrgApps(tokens[MEMBER], org.id, []), /não tem permissão/);
     await assert.rejects(() => env.gs.setOrgApps(tokens[OUTSIDER], org.id, []), /Organização não encontrada/);
   });
 
+  test('desinstalar agenda a remoção em 30 dias; reinstalar no prazo cancela e os dados continuam lá', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['contatos']);
+    await env.gs.createContact(tokens[MEMBER], org.id, CONTACT);
+    const before = Date.now();
+    const off = await env.gs.setOrgApps(tokens[ORG_ADMIN], org.id, []);
+    assert.deepEqual([...off.apps], []);
+    const at = Date.parse(off.appRemovals.contatos);
+    assert.ok(at >= before + 30 * DAY - 5000 && at <= Date.now() + 30 * DAY + 5000, off.appRemovals.contatos);
+    await assert.rejects(() => env.gs.listContacts(tokens[MEMBER], org.id), /não está instalado/, 'no prazo ninguém acessa');
+    env.state.clockOffset = 29 * DAY;
+    const back = await env.gs.setOrgApps(tokens[ORG_ADMIN], org.id, ['contatos']);
+    assert.deepEqual({ ...back.appRemovals }, {});
+    assert.equal((await env.gs.listContacts(tokens[MEMBER], org.id)).length, 1);
+  });
+
+  test('depois do prazo, reinstalar espera a limpeza terminar', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['contatos']);
+    await env.gs.setOrgApps(tokens[OWNER], org.id, []);
+    env.state.clockOffset = 31 * DAY;
+    await assert.rejects(() => env.gs.setOrgApps(tokens[OWNER], org.id, ['contatos']), /estão sendo apagados/);
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['crm']); // outro app instala normalmente
+  });
+
   test('valida a lista de apps', async () => {
-    const { env, tokens, org } = await acme();
+    const { env, tokens, org } = await acme({ bare: true });
     for (const apps of [null, 'crm', ['crm', 'inventado'], [1]]) {
       await assert.rejects(() => env.gs.setOrgApps(tokens[OWNER], org.id, apps), /Lista de apps inválida/, JSON.stringify(apps));
     }
   });
 
-  test('app desconhecido gravado à mão no banco é ignorado; app novo nasce ligado', async () => {
-    const { env, tokens } = await acme();
-    const [orgDoc] = env.mem.collections.get('organizacoes').values();
-    orgDoc.apps_desligados = ' CRM , app-que-nao-existe';
-    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], ALL.filter((a) => a !== 'crm'));
+  test('org do modelo antigo continua com os mesmos apps; a primeira gravação migra sem perder nenhum', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
+    legacy(env, ' CRM , app-que-nao-existe');
+    const expected = ALL.filter((a) => a !== 'crm');
+    assert.deepEqual([...(await env.gs.listOrganizations(tokens[MEMBER]))[0].apps], expected, 'app desconhecido é ignorado');
+    const migrated = await env.gs.setOrgApps(tokens[OWNER], org.id, [...expected, 'crm']);
+    assert.deepEqual([...migrated.apps], ALL);
+    assert.equal(orgDoc(env).apps_modelo, '2');
+    assert.deepEqual({ ...migrated.appRemovals }, {});
+  });
+
+  test('app que já estava desligado no modelo antigo não entra em remoção (os dados ficaram prometidos)', async () => {
+    const { env, tokens, org } = await acme({ bare: true });
+    legacy(env, 'crm');
+    const migrated = await env.gs.setOrgApps(tokens[OWNER], org.id, ['projetos']);
+    assert.deepEqual(Object.keys(migrated.appRemovals).sort(), ALL.filter((a) => a !== 'crm' && a !== 'projetos').sort(), 'só os que estavam instalados e saíram agora');
   });
 });
 

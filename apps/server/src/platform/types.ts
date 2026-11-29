@@ -15,7 +15,7 @@ export interface Store {
    * Igualdade em um ou mais campos (`{ org_id, oportunidade_id }`). Só igualdades: o Firestore resolve com os índices
    * simples automáticos, sem índice composto.
    */
-  where(collection: string, filters: Record<string, string>): Promise<StoredDoc[]>;
+  where(collection: string, filters: Record<string, string>, limit?: number): Promise<StoredDoc[]>;
   /** Quantos documentos batem (contagem no Firestore: 1 leitura a cada 1000, sem trazer os documentos). */
   count(collection: string, filters: Record<string, string>): Promise<number>;
   get(collection: string, id: string): Promise<StoredDoc | null>;
@@ -34,6 +34,8 @@ export interface Store {
   /** Canal "ao vivo" (doc `live/{key}`, lido pelo navegador): mescla campos (mapas se mesclam; null num mapa apaga). */
   mergeLive(key: string, data: Record<string, unknown>): Promise<void>;
   getLive(key: string): Promise<Record<string, unknown> | null>;
+  /** Apaga documentos do canal ao vivo (`live/{key}`), ao apagar os dados de um app. */
+  removeLive(keys: string[]): Promise<void>;
   /**
    * Visão pública de uma sessão ao vivo (doc `live_pub/{id}`, lido direto pelo navegador de quem tem o id; ver
    * shared/live.ts). Mapas se mesclam (campos ausentes ficam); null grava null (não apaga), então um mapa que precisa
@@ -80,6 +82,8 @@ export interface FileStore {
   save(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   read(path: string): Promise<Uint8Array>;
   remove(path: string): Promise<void>;
+  /** Apaga todos os arquivos que começam com `prefix` (limpeza dos dados de um app). */
+  removePrefix(prefix: string): Promise<void>;
 }
 
 export interface Platform {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { loggedIn } from './helpers.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
 
 const same = (actual, expected, message) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected, message);
 
@@ -19,7 +19,7 @@ async function setup(items = ['Login com e-mail', 'Exportar CSV', 'Tela de ajuda
     { email: OUTSIDER, nome: 'De Fora', ativo: 'SIM' },
   ]);
   const { env, tokens } = ctx;
-  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
+  const org = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null }));
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: FACILITATOR, role: 'MEMBER' });
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'MEMBER' });

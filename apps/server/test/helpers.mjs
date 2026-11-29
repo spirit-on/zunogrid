@@ -122,3 +122,11 @@ export function setUserField(env, email, field, value) {
   const doc = env.mem.collections.get('usuarios').get(email.toLowerCase());
   doc[field] = value;
 }
+
+/** Apps prontos do catálogo (org nova nasce sem nenhum instalado). */
+export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'roleta', 'retro', 'poker', 'quiz'];
+
+/** Instala os apps prontos na org (como o admin faria na loja) e devolve a org atualizada. */
+export async function withApps(env, token, org, apps = READY_APPS) {
+  return env.gs.setOrgApps(token, org.id, apps);
+}

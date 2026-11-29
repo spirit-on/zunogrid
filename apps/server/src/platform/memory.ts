@@ -35,9 +35,10 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async all(name) {
       return [...coll(name)].map(([id, data]) => copy(id, data));
     },
-    async where(name, filters) {
+    async where(name, filters, limit) {
       const entries = Object.entries(filters);
-      return [...coll(name)].filter(([, d]) => entries.every(([field, value]) => d[field] === value)).map(([id, data]) => copy(id, data));
+      const found = [...coll(name)].filter(([, d]) => entries.every(([field, value]) => d[field] === value)).map(([id, data]) => copy(id, data));
+      return limit ? found.slice(0, limit) : found;
     },
     async count(name, filters) {
       const entries = Object.entries(filters);
@@ -79,6 +80,9 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async getLive(key) {
       const d = live.get(key);
       return d ? structuredClone(d) : null;
+    },
+    async removeLive(keys) {
+      for (const key of keys) live.delete(key);
     },
     async mergePublic(id, data) {
       pub.set(id, mergeDoc(pub.get(id) ?? {}, data, false, true));
@@ -139,6 +143,10 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     },
     async remove(path) {
       blobs.delete(path);
+    },
+    async removePrefix(prefix) {
+      if (!prefix.endsWith('/') || prefix.split('/').filter(Boolean).length < 3) throw new Error(`Prefixo amplo demais: ${prefix}`);
+      for (const path of [...blobs.keys()]) if (path.startsWith(prefix)) blobs.delete(path);
     },
   };
 

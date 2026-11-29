@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { loggedIn } from './helpers.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
 
 const OWNER = 'dona@exemplo.com';
 const ORG_ADMIN = 'gerente@exemplo.com';
@@ -20,7 +20,7 @@ async function setup() {
     { email: OUTSIDER, nome: 'De Fora', ativo: 'SIM' },
   ]);
   const { env, tokens } = ctx;
-  const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null });
+  const org = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null }));
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ORG_ADMIN, role: 'ADMIN' });
   await env.gs.setOrgMember(tokens[OWNER], org.id, { email: MEMBER, role: 'MEMBER' });
   const board = await env.gs.getCrmBoard(tokens[MEMBER], org.id);
