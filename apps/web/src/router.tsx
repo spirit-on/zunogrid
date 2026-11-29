@@ -99,6 +99,14 @@ export const router = createHashRouter([
                 ],
               },
               {
+                path: 'documentos',
+                lazy: page(() => import('./apps/docs/DocsLayout'), 'DocsLayout'),
+                children: [
+                  { index: true, lazy: page(() => import('./apps/docs/DocsHomePage'), 'DocsHomePage') },
+                  { path: ':itemId', lazy: page(() => import('./apps/docs/DocPage'), 'DocPage') },
+                ],
+              },
+              {
                 path: 'roleta',
                 lazy: page(() => import('./apps/wheel/WheelLayout'), 'WheelLayout'),
                 children: [
