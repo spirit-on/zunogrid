@@ -233,7 +233,7 @@ describe('superfície', () => {
       'formularios_links',
       'formularios_respostas', 'kanban_comentarios', 'kanban_historico', 'kanban_itens',
       'marcadores_contato',
-      'membros_organizacao',
+      'membros_organizacao', 'okr_checkins', 'okr_ciclos', 'okr_krs', 'okr_objetivos',
       'organizacoes',
       'poker_itens',
       'poker_salas',

@@ -135,7 +135,7 @@ describe('organizações', () => {
 });
 
 describe('apps da organização', () => {
-  const ALL = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'assinar', 'roleta', 'retro', 'poker', 'quiz'];
+  const ALL = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'];
   const DAY = 24 * 60 * 60 * 1000;
   const orgDoc = (env) => [...env.mem.collections.get('organizacoes').values()][0];
   /** Org no modelo antigo (antes desta mudança): guardava só os desligados. */
@@ -369,7 +369,7 @@ describe('papéis por app', () => {
     await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ADMIN, role: 'VIEWER', apps: {} });
     const roles = await rolesOf(env, tokens[ADMIN], org.id);
     assert.ok(Object.values(roles).every((r) => r === 'ADMIN'));
-    assert.equal(Object.keys(roles).length, 15);
+    assert.equal(Object.keys(roles).length, 16);
   });
 
   test('vínculo antigo (papel vazio) é EDITOR', async () => {

@@ -1,0 +1,116 @@
+/* OKRs: celular primeiro; telas maiores entram por min-width. */
+
+.track {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-color-default-border);
+  overflow: visible;
+}
+
+.fill {
+  height: 100%;
+  border-radius: var(--mantine-radius-xs);
+  transition: width 200ms ease;
+}
+
+/* Marca do esperado até hoje; área de toque maior que o traço. */
+.expected {
+  position: absolute;
+  top: -5px;
+  width: 14px;
+  height: 20px;
+  margin-left: -7px;
+  cursor: help;
+}
+
+.expected::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: var(--mantine-color-text);
+  opacity: 0.55;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+}
+
+@media (min-width: 36em) {
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .toolbar > :first-child {
+    flex: 0 1 280px;
+  }
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-sm);
+}
+
+@media (min-width: 36em) {
+  .formGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.objective {
+  border-left-width: 4px;
+}
+
+.objective[data-level='COMPANY'] {
+  border-left-color: var(--mantine-color-brand-6);
+}
+
+.objective[data-level='TEAM'] {
+  border-left-color: var(--mantine-color-teal-6);
+}
+
+.objective[data-level='PERSONAL'] {
+  border-left-color: var(--mantine-color-orange-5);
+}
+
+.krLine {
+  min-height: 28px;
+}
+
+/* Roadmap: ciclos empilhados no celular; lado a lado (rolando) a partir de 62em. */
+.roadmap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+.roadmapColumn {
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.roadmapColumn[data-active] {
+  border-color: var(--mantine-color-brand-5);
+  box-shadow: 0 0 0 1px var(--mantine-color-brand-5);
+}
+
+@media (min-width: 62em) {
+  .roadmap {
+    flex-direction: row;
+    align-items: flex-start;
+    overflow-x: auto;
+    padding-bottom: var(--mantine-spacing-xs);
+  }
+  .roadmapColumn {
+    flex: 0 0 300px;
+  }
+}

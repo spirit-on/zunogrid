@@ -9,6 +9,7 @@ export * from './organizations';
 export * from './contacts';
 export * from './crm';
 export * from './kanban';
+export * from './okrs';
 export * from './forms';
 export * from './attachments';
 export * from './wheels';

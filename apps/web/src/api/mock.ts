@@ -32,6 +32,7 @@ import { createWheelsMock } from './mock-wheels';
 import { createChatMock } from './mock-chat';
 import { createMeetMock } from './mock-meet';
 import { createKanbanMock } from './mock-kanban';
+import { createOkrsMock } from './mock-okrs';
 import { createDocsMock } from './mock-docs';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
@@ -254,6 +255,7 @@ export const docsMock = createDocsMock(mockContext);
 export const chatMock = createChatMock(mockContext);
 const meetMock = createMeetMock(mockContext);
 const kanbanMock = createKanbanMock(mockContext);
+const okrsMock = createOkrsMock(mockContext);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
 const liveMock = createLiveMock(mockContext);
@@ -269,6 +271,7 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   ...chatMock,
   ...meetMock,
   ...kanbanMock,
+  ...okrsMock,
   ...liveMock.api,
   listDocItems: docsMock.listDocItems,
   createDocItem: docsMock.createDocItem,

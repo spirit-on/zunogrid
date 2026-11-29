@@ -130,7 +130,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, Assinar).
+- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, OKRs, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Kanban (id
   `projetos`) lista os projetos (`#/o/:orgKey/projetos`) e abre o quadro de cada um em `#/o/:orgKey/projetos/:projectKey`;
   criar e editar projetos é do Administrador do app.
@@ -172,6 +172,18 @@ O `viewport` é definido em `apps/web/index.html`.
   `…/itens/<CHAVE-n>` (campos à direita a partir de 62em) e `…/configuracoes`. Papéis: Leitor vê; Editor cria, edita,
   move, comenta e exclui o item que criou; Administrador configura e exclui qualquer item; coluna com itens e tipo em uso
   não saem da configuração (marcador sai dos itens). Desinstalar apaga itens, comentários, histórico, anexos e projetos.
+- **App OKRs** (`apps/web/src/apps/okrs`, `apps/server/src/okrs`, `packages/shared/src/okrs.ts`; design em
+  `docs/superpowers/specs/2026-11-29-okrs-design.md`; coleções `okr_ciclos`, `okr_objetivos`, `okr_krs`,
+  `okr_checkins`; id do app `okrs`): roadmap executivo. **Ciclos** (nome, início e fim; Administrador do app cria e
+  edita, exclui só vazio). **Objetivos** por ciclo, com nível `COMPANY | TEAM | PERSONAL` (time em texto), dono,
+  **alinhamento** (`pai_id`: objetivo de nível acima, de qualquer ciclo; sem ciclos na cadeia) e **iniciativas** (lista
+  de tarefas, JSON). **Resultados-chave** (até 10 por objetivo): medida `NUMBER | PERCENT | CURRENCY | MILESTONE`,
+  inicial → meta (meta abaixo do inicial = reduzir), atual, unidade, dono, confiança. **Check-in** (qualquer Editor):
+  valor, confiança (`ON_TRACK | AT_RISK | OFF_TRACK`) e nota; o KR guarda o último. Progresso (`krProgress`,
+  `objectiveProgress`, `cycleElapsed` no shared, iguais no front e no servidor): KR entre 0 e 1, objetivo = média, e a
+  barra mostra o "esperado" (fração do ciclo já passada). Editar/excluir objetivo e KR: quem criou, o dono do objetivo
+  ou o Administrador. Telas: `#/o/:org/okrs` (ciclo atual pela data, lembrado em `smarthub.okrs.cycle.<org>`; abas
+  Objetivos, em árvore pelo alinhamento, e Roadmap, os ciclos lado a lado a partir de 62em) e `#/o/:org/okrs/:id`.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo

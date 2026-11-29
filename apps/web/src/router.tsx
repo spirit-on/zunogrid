@@ -126,6 +126,8 @@ export const router = createHashRouter([
                   { path: ':conversationId/chamada', lazy: page(() => import('./apps/chat/ChatCallPage'), 'ChatCallPage') },
                 ],
               },
+              { path: 'okrs', lazy: page(() => import('./apps/okrs/OkrsPage'), 'OkrsPage') },
+              { path: 'okrs/:objectiveId', lazy: page(() => import('./apps/okrs/OkrObjectivePage'), 'OkrObjectivePage') },
               {
                 path: 'reunioes',
                 lazy: page(() => import('./apps/meet/MeetLayout'), 'MeetLayout'),

@@ -21,6 +21,7 @@ import { docsApi } from './api/docs';
 import { chatApi } from './api/chat';
 import { meetApi } from './api/meet';
 import { kanbanApi } from './api/kanban';
+import { okrsApi } from './api/okrs';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -35,6 +36,7 @@ export const handlers: ServerImpl = {
   ...chatApi,
   ...meetApi,
   ...kanbanApi,
+  ...okrsApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,
@@ -48,5 +50,5 @@ export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e te
 export { runChatTasks } from './chat/notify'; // functions.ts (avisos e limpeza do Conversas) e testes
 export { renderMeetLink } from './meet/link'; // functions.ts (prévia do link /r/<código>) e testes
 export { liveKitServer } from './platform/livekit'; // testes (assinatura do token)
-export { composeQuizGame } from '@smarthub/shared'; // testes
+export { composeQuizGame, cycleElapsed, krProgress, objectiveProgress } from '@smarthub/shared'; // testes
 export { identityOf } from './auth/token'; // functions.ts e testes

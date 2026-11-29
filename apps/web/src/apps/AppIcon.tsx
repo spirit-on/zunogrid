@@ -107,6 +107,16 @@ const ICONS: Record<AppId, ReactNode> = {
       <path d="M13 46a12 9 0 0 1 24 0z" fill="#fff" opacity="0.88" />
     </>
   ),
+  // Alvo com a seta no centro: a meta e o caminho até ela.
+  okrs: (
+    <>
+      <circle cx="30" cy="34" r="24" fill={C.roxo} />
+      <circle cx="30" cy="34" r="14" fill="#fff" opacity="0.9" />
+      <circle cx="30" cy="34" r="6" fill={C.dourado} />
+      <path d="M30 34L52 12" stroke={C.agua} strokeWidth="5" strokeLinecap="round" />
+      <path d="M46 8h10v10z" fill={C.agua} />
+    </>
+  ),
   // Caneta e rubrica.
   assinar: (
     <>

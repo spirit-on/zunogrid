@@ -48,6 +48,7 @@ import type {
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
+import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
 import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
 import type { RetroActionInput, RetroActionItem, RetroBoard, RetroInput, RetroPhase, RetroPoll, RetroSettings, RetroSummary } from './retro';
@@ -147,7 +148,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -295,6 +296,22 @@ export const APPS: readonly AppDefinition[] = [
     status: 'ready',
   },
   {
+    id: 'okrs',
+    name: 'OKRs',
+    description: 'Roadmap executivo: objetivos, resultados-chave e check-ins por ciclo.',
+    category: 'produtividade',
+    details:
+      'Defina os objetivos de cada ciclo (empresa, times e pessoas, alinhados entre si), os resultados-chave que dizem se cada objetivo foi atingido e acompanhe com check-ins de progresso e confiança. O roadmap mostra os ciclos lado a lado.',
+    features: [
+      'Ciclos (trimestre, semestre ou o que fizer sentido)',
+      'Objetivos da empresa, dos times e pessoais, alinhados',
+      'Resultados-chave com meta numérica, %, valor ou marco',
+      'Check-ins com confiança e histórico',
+      'Roadmap dos ciclos',
+    ],
+    status: 'ready',
+  },
+  {
     id: 'assinar',
     name: 'Assinar',
     description: 'Envio de documentos para assinatura.',
@@ -409,6 +426,7 @@ export interface Organization {
 /** O que é apagado ao desinstalar (vencido o prazo), para a confirmação da loja. */
 export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
+  okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
   formularios: 'os formulários, as respostas do link aberto e os arquivos enviados',
@@ -506,6 +524,7 @@ export * from './docs';
 export * from './chat';
 export * from './meet';
 export * from './kanban';
+export * from './okrs';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -687,6 +706,22 @@ export interface ServerApi {
   updateKanbanComment(token: string, commentId: string, text: string): KanbanItem;
   deleteKanbanComment(token: string, commentId: string): KanbanItem;
   saveKanbanConfig(token: string, projectId: string, config: KanbanConfig): KanbanConfig;
+  /*
+   * App OKRs. Leitor vê; Editor cria objetivos e KRs e faz check-in; editar/excluir objetivo e KR: quem criou, o dono
+   * do objetivo ou o Administrador do app; ciclos: Administrador.
+   */
+  getOkrs(token: string, orgId: string): OkrOverview;
+  getOkrObjective(token: string, objectiveId: string): OkrObjectiveDetail;
+  /** `cycle.id` vazio cria. */
+  saveOkrCycle(token: string, orgId: string, cycle: OkrCycle): OkrCycle;
+  deleteOkrCycle(token: string, cycleId: string): void;
+  createOkrObjective(token: string, orgId: string, input: OkrObjectiveInput): OkrObjective;
+  updateOkrObjective(token: string, objectiveId: string, input: OkrObjectiveInput): OkrObjective;
+  deleteOkrObjective(token: string, objectiveId: string): void;
+  /** `keyResultId` null cria. */
+  saveOkrKeyResult(token: string, objectiveId: string, keyResultId: string | null, input: OkrKeyResultInput): OkrObjective;
+  deleteOkrKeyResult(token: string, keyResultId: string): OkrObjective;
+  checkInOkr(token: string, keyResultId: string, input: OkrCheckInInput): OkrObjectiveDetail;
   joinChatCall(token: string, conversationId: string): MeetingJoin;
   setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
   setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;
