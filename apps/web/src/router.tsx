@@ -128,6 +128,7 @@ export const router = createHashRouter([
                 ],
               },
               { path: 'okrs', lazy: page(() => import('./apps/okrs/OkrsPage'), 'OkrsPage') },
+              { path: 'rh', lazy: page(() => import('./apps/hr/HrPage'), 'HrPage') },
               { path: 'okrs/:objectiveId', lazy: page(() => import('./apps/okrs/OkrObjectivePage'), 'OkrObjectivePage') },
               {
                 path: 'reunioes',

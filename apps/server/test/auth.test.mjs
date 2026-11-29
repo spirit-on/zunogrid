@@ -246,7 +246,7 @@ describe('superfície', () => {
       'retro_cartoes',
       'retros',
       'reunioes_espera',
-      'reunioes_salas',
+      'reunioes_salas', 'rh_ausencias', 'rh_pessoas',
       'roletas',
       'usuarios',
     ]);

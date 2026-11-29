@@ -82,6 +82,18 @@ export function PrivacyPolicy() {
               seu aparelho; a imagem que você escolher fica só no seu navegador.
             </>,
             <>
+              <b>Feed (Conversas):</b> as publicações, fotos, vídeos, reações e comentários, visíveis para todos os
+              membros da organização.
+            </>,
+            <>
+              <b>RH:</b> a ficha de cada pessoa que a organização cadastrar (nome, cargo, área, gestor, data de admissão,
+              aniversário só com dia e mês, telefone, local e tipo de contrato) e as ausências (tipo, datas e observação).
+              Todos os membros veem o diretório e as ausências aprovadas; o tipo de contrato fica só com o Administrador
+              do app, e o motivo de atestados e licenças só com a própria pessoa, o gestor dela e o Administrador do app
+              (os colegas veem apenas &quot;Ausente&quot;). Não guardamos documentos, salários nem dados de saúde além
+              do tipo de ausência.
+            </>,
+            <>
               <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para
               avisar de mensagens novas.
             </>,

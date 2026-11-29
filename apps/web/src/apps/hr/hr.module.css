@@ -1,0 +1,71 @@
+/* RH: celular primeiro; telas maiores entram por min-width. */
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+  align-items: center;
+}
+
+@media (min-width: 36em) {
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .toolbar > :first-child {
+    flex: 1 1 240px;
+  }
+}
+
+.personCard {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--mantine-color-body);
+  color: inherit;
+  font: inherit;
+}
+
+.personCard[data-inactive] {
+  opacity: 0.6;
+}
+
+/* Organograma: lista aninhada com linhas de ligação (funciona em qualquer largura, sem rolar para o lado). */
+.tree {
+  list-style: none;
+  margin: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--mantine-color-default-border);
+}
+
+.treeRoot {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.tree li {
+  position: relative;
+  padding: 4px 0;
+}
+
+.tree .tree li::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 22px;
+  width: 14px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+}

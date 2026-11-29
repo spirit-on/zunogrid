@@ -48,6 +48,7 @@ import type {
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
+import type { HrAbsence, HrAbsenceInput, HrOverview, HrPerson, HrPersonInput } from './hr';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
 import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
@@ -260,11 +261,18 @@ export const APPS: readonly AppDefinition[] = [
   {
     id: 'rh',
     name: 'RH',
-    description: 'Colaboradores, cargos e férias.',
+    description: 'Pessoas, organograma, aniversários e ausências com aprovação.',
     category: 'pessoas',
-    details: 'Quem trabalha na organização, em que cargo, e quando está fora.',
-    features: ['Ficha de colaboradores', 'Cargos e departamentos', 'Férias e ausências'],
-    status: 'soon',
+    details:
+      'O diretório de quem trabalha na organização (cargo, área, gestor, admissão, contato), o organograma montado pelos gestores, os aniversariantes e o tempo de casa, e as ausências (férias, folgas, atestados) com pedido e aprovação do gestor.',
+    features: [
+      'Diretório de pessoas com busca',
+      'Organograma pelo gestor de cada um',
+      'Aniversariantes e tempo de casa do mês',
+      'Pedido de férias e folgas com aprovação',
+      'Agenda de quem está fora (motivo sensível fica oculto)',
+    ],
+    status: 'ready',
   },
   {
     id: 'documentos',
@@ -428,6 +436,7 @@ export interface Organization {
 export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
   okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
+  rh: 'as fichas das pessoas e as ausências',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
   formularios: 'os formulários, as respostas do link aberto e os arquivos enviados',
@@ -527,6 +536,7 @@ export * from './meet';
 export * from './kanban';
 export * from './okrs';
 export * from './feed';
+export * from './hr';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -724,6 +734,17 @@ export interface ServerApi {
   saveOkrKeyResult(token: string, objectiveId: string, keyResultId: string | null, input: OkrKeyResultInput): OkrObjective;
   deleteOkrKeyResult(token: string, keyResultId: string): OkrObjective;
   checkInOkr(token: string, keyResultId: string, input: OkrCheckInInput): OkrObjectiveDetail;
+  /*
+   * App RH. Todo membro vê o diretório, o organograma e as ausências aprovadas (motivo sensível oculto) e pede as
+   * próprias ausências; o gestor (pela ficha) aprova as da equipe; o Administrador do app cadastra pessoas e aprova
+   * qualquer ausência.
+   */
+  getHr(token: string, orgId: string, year: number): HrOverview;
+  saveHrPerson(token: string, orgId: string, input: HrPersonInput): HrPerson;
+  deleteHrPerson(token: string, personId: string): void;
+  requestHrAbsence(token: string, orgId: string, input: HrAbsenceInput): HrAbsence;
+  decideHrAbsence(token: string, absenceId: string, approve: boolean, note: string): HrAbsence;
+  cancelHrAbsence(token: string, absenceId: string): HrAbsence;
   /** Chamadas acontecendo nas minhas conversas (id da conversa → status); só as que têm alguém. */
   listChatCalls(token: string, orgId: string): Record<string, ChatCallStatus>;
   /** Em conversa direta com a sala vazia, faz tocar para os outros (`video`: chamada de vídeo). */

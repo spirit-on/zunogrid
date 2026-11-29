@@ -184,6 +184,15 @@ O `viewport` é definido em `apps/web/index.html`.
   barra mostra o "esperado" (fração do ciclo já passada). Editar/excluir objetivo e KR: quem criou, o dono do objetivo
   ou o Administrador. Telas: `#/o/:org/okrs` (ciclo atual pela data, lembrado em `smarthub.okrs.cycle.<org>`; abas
   Objetivos, em árvore pelo alinhamento, e Roadmap, os ciclos lado a lado a partir de 62em) e `#/o/:org/okrs/:id`.
+- **App RH** (`apps/web/src/apps/hr`, `apps/server/src/hr`, `packages/shared/src/hr.ts`; coleções `rh_pessoas`,
+  `rh_ausencias`; id do app `rh`): **Pessoas** (diretório: cargo, área, gestor, admissão, aniversário **só MM-DD**,
+  telefone, local, contrato — contrato só para o Administrador do app; e-mail de login liga a ficha ao usuário: "eu" e
+  o gestor que aprova; desligados com data), **Organograma** pelo `gestor_id` (sem ciclo), aniversariantes e tempo de
+  casa do mês, e **Ausências** (Férias, Folga, Atestado, Licença, Outro): a pessoa pede as próprias (qualquer membro com
+  ficha, até Leitor), o **gestor dela** (pela ficha) ou o Administrador aprova/recusa; lançada pelo Administrador já
+  entra aprovada; quem pediu (ou o Administrador) cancela até terminar. Aprovadas aparecem para todos; pendentes e
+  recusadas só para a pessoa, quem pediu e quem decide; **motivo sensível** (atestado, licença) vira `AUSENTE` sem nota
+  para os outros. Busca por ano (`ano_inicio`/`ano_fim`, igualdade no Firestore). Textos legais citam o que o RH guarda.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo
