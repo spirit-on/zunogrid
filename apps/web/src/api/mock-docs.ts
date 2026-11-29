@@ -278,7 +278,9 @@ export function createDocsMock(ctx: MockContext): DocsMock {
     uploadImage(token, input) {
       const { session, item, email, org } = find(token, input.recordId);
       if (!canEdit(item, email, org)) throw new Error('Você não tem permissão para fazer isso.');
-      if (!isAllowedAttachment(input.name)) throw new Error(`Tipo de arquivo não aceito (.${attachmentExtension(input.name)}).`);
+      if (!isAllowedAttachment(input.name) || !/^image\/(png|jpeg|webp|gif)$/.test(input.mimeType)) {
+        throw new Error(`Só imagens: PNG, JPG, WebP ou GIF (.${attachmentExtension(input.name)}).`);
+      }
       if (input.data.length > ATTACHMENT_MAX_BASE64) throw new Error('O arquivo passa de 10 MB.');
       const image: StoredImage = { id: crypto.randomUUID(), itemId: item.id, name: input.name, mimeType: input.mimeType };
       images.set(image.id, input.data);

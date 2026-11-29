@@ -44,6 +44,8 @@ export function ZunoEditor({ provider, token, itemId, editable, me }: { provider
         let found = blobs.get(id);
         if (!found) {
           found = api.downloadAttachment(token, id).then((file) => {
+            // Só tipo de imagem: um `blob:` com HTML rodaria script na nossa origem se aberto numa aba.
+            if (!IMAGE.test(file.mimeType)) throw new Error('Arquivo não é uma imagem.');
             const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
             return URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
           });

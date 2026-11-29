@@ -8,7 +8,7 @@ const EDITOR = 'editor@exemplo.com';
 const OTHER = 'outra@exemplo.com';
 const VIEWER = 'leitor@exemplo.com';
 const OUTSIDER = 'fora@exemplo.com';
-const PNG = Buffer.from('\x89PNG\r\n').toString('base64');
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64');
 const NOT_FOUND = /Página não encontrada/;
 
 async function setup(apps) {
@@ -130,6 +130,22 @@ describe('documentos: árvore', () => {
     assert.equal(env.records('anexos').length, 0);
     assert.equal(env.state.files.size, 0, 'arquivo apagado do Storage');
     assert.deepEqual(env.records('docs_itens').map((r) => r.id), [keep.id]);
+  });
+
+  test('imagens das páginas: só PNG, JPG, WebP ou GIF de verdade', async () => {
+    const { env, t, page } = await setup();
+    const p = await page(EDITOR, { title: 'A' });
+    const up = (name, mimeType, data) => env.gs.uploadAttachment(t(EDITOR), { owner: 'documentos', recordId: p.id, name, mimeType, data });
+    const html = Buffer.from('<script>alert(1)</script>').toString('base64');
+    await assert.rejects(up('x.html', 'text/html', html), /Só imagens/);
+    await assert.rejects(up('x.png', 'text/html', PNG), /Só imagens/);
+    await assert.rejects(up('x.png', 'image/png', html), /Só imagens/);
+    await assert.rejects(up('x.svg', 'image/svg+xml', html), /Só imagens/);
+    await assert.rejects(up('x.pdf', 'application/pdf', Buffer.from('%PDF-1').toString('base64')), /Só imagens/);
+    const ok = await up('x.png', 'image/png', PNG);
+    assert.equal((await env.gs.downloadAttachment(t(OTHER), ok.id)).mimeType, 'image/png');
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]).toString('base64');
+    await up('x.jpg', 'image/jpeg', jpg);
   });
 
   test('editor exclui o que criou; admin do app exclui de outros; editor não exclui de outro', async () => {

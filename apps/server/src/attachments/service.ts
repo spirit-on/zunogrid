@@ -62,9 +62,33 @@ const OWNERS: Record<AttachmentOwner, (session: AuthSession, recordId: string) =
 
 const NOT_FOUND = 'Anexo não encontrado.';
 
+/** Tipo de imagem pelos primeiros bytes (null se não for PNG, JPEG, GIF ou WebP). */
+function imageTypeOf(base64: string): string | null {
+  const b = Buffer.from(base64.slice(0, 24), 'base64');
+  if (b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 4 && b.toString('latin1', 0, 4) === 'GIF8') return 'image/gif';
+  if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+const IMAGE_EXTENSIONS: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+/**
+ * Imagens das páginas do Documentos aparecem no navegador de quem abre a página: só imagem de verdade (extensão, tipo
+ * informado e primeiros bytes batendo), nunca HTML/SVG que rodaria script se aberto numa aba.
+ */
+function requireSafeImage(input: AttachmentUpload): void {
+  const expected = IMAGE_EXTENSIONS[attachmentExtension(input.name)];
+  if (!expected || input.mimeType !== expected || imageTypeOf(input.data) !== expected) {
+    throw new PublicError('Só imagens: PNG, JPG, WebP ou GIF.');
+  }
+}
+
 export async function uploadAttachment(session: AuthSession, input: AttachmentUpload): Promise<AttachmentInfo> {
   const owner = await OWNERS[input.owner](session, input.recordId);
   requireAppRole(owner, 'EDITOR');
+  if (input.owner === 'documentos') requireSafeImage(input);
   const row = await storeAttachment(owner.orgId, input, session.user.email);
   await owner.log(`Anexou ${input.name} (${formatBytes(Number(row.data.tamanho))}).`);
   return toAttachmentInfo(row, await userNames());

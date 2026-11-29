@@ -45,7 +45,7 @@ async function world() {
     await env.gs.createDocItem(tokens[ANA], org.id, { parentId: null, private: true, title: 'Rascunho' });
     await env.gs.pushDocUpdate(t, page.id, 'AQHWqPflDgAEAQF0BU9sw6EhAA==', 0);
     await env.gs.setDocCursor(t, page.id, '{}');
-    await env.gs.uploadAttachment(t, { owner: 'documentos', recordId: page.id, name: 'foto.png', mimeType: 'image/png', data: PDF });
+    await env.gs.uploadAttachment(t, { owner: 'documentos', recordId: page.id, name: 'foto.png', mimeType: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64') });
     return { org, deal: d, retro, game, liveId: opened.liveId, room, page };
   };
   const acme = await fill('Acme', 'ACME');
