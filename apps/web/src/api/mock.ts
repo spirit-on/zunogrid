@@ -29,6 +29,7 @@ import {
 } from '@smarthub/shared';
 import { createCrmMock, type MockContext } from './mock-crm';
 import { createWheelsMock } from './mock-wheels';
+import { createDocsMock } from './mock-docs';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
 import { mockCheckPassword, mockLockOf, mockUnlock } from './mock-login';
@@ -246,6 +247,7 @@ const mockContext: MockContext = {
 };
 const crmMock = createCrmMock(mockContext);
 const wheelsMock = createWheelsMock(mockContext);
+export const docsMock = createDocsMock(mockContext);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
 const liveMock = createLiveMock(mockContext);
@@ -259,6 +261,18 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   ...pokerMock,
   ...quizMock,
   ...liveMock.api,
+  listDocItems: docsMock.listDocItems,
+  createDocItem: docsMock.createDocItem,
+  updateDocItem: docsMock.updateDocItem,
+  moveDocItem: docsMock.moveDocItem,
+  deleteDocItem: docsMock.deleteDocItem,
+  openDocPage: docsMock.openDocPage,
+  pushDocUpdate: docsMock.pushDocUpdate,
+  pullDocUpdates: docsMock.pullDocUpdates,
+  setDocCursor: docsMock.setDocCursor,
+  // Imagens das páginas (dono documentos) ficam no mock do Documentos; o resto, no do CRM.
+  uploadAttachment: (token, input) => (input.owner === 'documentos' ? docsMock.uploadImage(token, input) : crmMock.uploadAttachment(token, input)),
+  downloadAttachment: (token, id) => (docsMock.ownsAttachment(id) ? docsMock.downloadImage(token, id) : crmMock.downloadAttachment(token, id)),
   listContacts(token, orgId) {
     requireContactsApp(token, orgId);
     return load<StoredContact[]>(KEYS.contacts, [])

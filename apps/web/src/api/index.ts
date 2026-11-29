@@ -11,9 +11,10 @@ import {
   type PasswordLoginInput,
   type ServerApi,
   type ServerFunctionName,
+  type DocCursor,
 } from '@smarthub/shared';
 import { callFunction, firebaseAuth, watchLive } from './firebase';
-import { mockServer } from './mock';
+import { docsMock, mockServer } from './mock';
 import { watchMockPublic } from './mock-live';
 
 type AsyncApi = {
@@ -175,6 +176,28 @@ export function watchPublic(liveId: string, onData: (data: Record<string, unknow
   return watchLive(liveId, onData, onError, 'live_pub');
 }
 
+/**
+ * Canal de uma página do Documentos (live/docs.<id>): versão (último `seq`) e cursores de quem está nela (marcas com
+ * mais de 25 s ficam de fora). No mock, as abas do mesmo navegador conversam por BroadcastChannel.
+ */
+export function watchDocChannel(itemId: string, onData: (data: { version: string; cursors: DocCursor[] }) => void, onError: () => void): () => void {
+  if (useMocks) return docsMock.watch(itemId, onData);
+  return watchLive(
+    `docs.${itemId}`,
+    (data) => {
+      const at = Date.now();
+      const marks = (data?.cursores ?? {}) as Record<string, { n?: string; c?: string; t?: number }>;
+      onData({
+        version: typeof data?.versao === 'string' ? data.versao : '0',
+        cursors: Object.entries(marks)
+          .filter(([, m]) => m && typeof m.c === 'string' && typeof m.t === 'number' && at - m.t < 25_000)
+          .map(([key, m]) => ({ key, name: m.n ?? '', cursor: m.c! })),
+      });
+    },
+    onError,
+  );
+}
+
 /** Auth do lado do navegador (não passa pelo servidor). */
 export const auth = { loginWithPassword, localUserEmail, restoreSession, logout };
 
@@ -223,6 +246,15 @@ export const api: AsyncApi = {
   saveCrmStages: (token, organizationId, stages) => call('saveCrmStages', token, organizationId, stages),
   updateCrmTag: (token, tagId, input) => call('updateCrmTag', token, tagId, input),
   deleteCrmTag: (token, tagId) => call('deleteCrmTag', token, tagId),
+  listDocItems: (token, orgId) => call('listDocItems', token, orgId),
+  createDocItem: (token, orgId, input) => call('createDocItem', token, orgId, input),
+  updateDocItem: (token, itemId, patch) => call('updateDocItem', token, itemId, patch),
+  moveDocItem: (token, itemId, parentId, beforeId, isPrivate) => call('moveDocItem', token, itemId, parentId, beforeId, isPrivate),
+  deleteDocItem: (token, itemId) => call('deleteDocItem', token, itemId),
+  openDocPage: (token, itemId) => call('openDocPage', token, itemId),
+  pushDocUpdate: (token, itemId, data, since) => call('pushDocUpdate', token, itemId, data, since),
+  pullDocUpdates: (token, itemId, since) => call('pullDocUpdates', token, itemId, since),
+  setDocCursor: (token, itemId, cursor) => call('setDocCursor', token, itemId, cursor),
   uploadAttachment: (token, input) => call('uploadAttachment', token, input),
   downloadAttachment: (token, attachmentId) => call('downloadAttachment', token, attachmentId),
   deleteAttachment: (token, attachmentId) => call('deleteAttachment', token, attachmentId),
