@@ -24,6 +24,7 @@ import { kanbanApi } from './api/kanban';
 import { okrsApi } from './api/okrs';
 import { hrApi } from './api/hr';
 import { profileApi } from './api/profile';
+import { performanceApi } from './api/performance';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -41,6 +42,7 @@ export const handlers: ServerImpl = {
   ...okrsApi,
   ...hrApi,
   ...profileApi,
+  ...performanceApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,

@@ -50,6 +50,7 @@ import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
 import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOverview, HrPerson, HrPersonDetail, HrPersonInput, HrSelfInput } from './hr';
 import type { ProfileInput, UserProfile } from './profile';
+import type { PerfCycleDetail, PerfCycleInput, PerfCycleStatus, PerfEvaluation, PerfFeedback, PerfFeedbackInput, PerfGoal, PerfHome, PerfPersonView, PerfRequest, PerfReview, PerfCycle } from './performance';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
 import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
@@ -151,7 +152,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'desempenho', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -275,6 +276,22 @@ export const APPS: readonly AppDefinition[] = [
       'Aniversariantes e tempo de casa do mês',
       'Pedido de férias e folgas com aprovação',
       'Agenda de quem está fora (motivo sensível fica oculto)',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'desempenho',
+    name: 'Desempenho',
+    description: 'Avaliação 180°, metas de cada pessoa, feedbacks e Client input.',
+    category: 'pessoas',
+    details:
+      'Ciclos de avaliação em que cada pessoa define as próprias metas, se autoavalia e é avaliada pelo gestor (180°) nos pilares da organização, numa escala de 4 conceitos (Supera, Atende, Abaixo do esperado, Insatisfatório). No dia a dia, feedbacks de elogio e de melhoria, pedidos de feedback para colegas e o Client input (o que o cliente disse da pessoa), tudo na ficha do RH. Precisa do app RH.',
+    features: [
+      'Ciclos com metas, autoavaliação e avaliação do gestor',
+      'Escala de 4 conceitos nos pilares e nas metas',
+      'Resultado liberado ao encerrar o ciclo',
+      'Feedback contínuo e pedidos de feedback',
+      'Client input na ficha da pessoa',
     ],
     status: 'ready',
   },
@@ -440,6 +457,7 @@ export interface Organization {
 export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
   okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
+  desempenho: 'os ciclos, as avaliações, os feedbacks e os pedidos de feedback',
   rh: 'as fichas das pessoas (com currículos), a estrutura (departamentos, filiais e skills) e as ausências',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
@@ -455,6 +473,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
 
 /** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
 export const APP_DEPENDENTS: Partial<Record<AppId, string>> = {
+  rh: 'O Desempenho para de funcionar (as pessoas e os gestores vêm do RH).',
   contatos: 'O CRM deixa de mostrar e escolher o contato das oportunidades.',
   formularios: 'O CRM deixa de enviar formulários pelas oportunidades.',
 };
@@ -542,6 +561,7 @@ export * from './okrs';
 export * from './feed';
 export * from './hr';
 export * from './profile';
+export * from './performance';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -769,6 +789,26 @@ export interface ServerApi {
   requestHrAbsence(token: string, orgId: string, input: HrAbsenceInput): HrAbsence;
   decideHrAbsence(token: string, absenceId: string, approve: boolean, note: string): HrAbsence;
   cancelHrAbsence(token: string, absenceId: string): HrAbsence;
+  /*
+   * App Desempenho (pessoas do RH). Administrador do app: ciclos e status. A pessoa: metas e autoavaliação; o gestor
+   * (pela ficha): avaliação da equipe. Feedback: qualquer membro dá e pede; Client input a partir de Editor.
+   */
+  getPerformance(token: string, orgId: string): PerfHome;
+  savePerfCycle(token: string, orgId: string, input: PerfCycleInput): PerfCycle;
+  /** Sair do rascunho cria a avaliação de cada pessoa ativa do RH (quem entrar depois ganha na próxima mudança). */
+  setPerfCycleStatus(token: string, cycleId: string, status: PerfCycleStatus): PerfCycleDetail;
+  deletePerfCycle(token: string, cycleId: string): void;
+  getPerfCycle(token: string, cycleId: string): PerfCycleDetail;
+  getPerfReview(token: string, reviewId: string): PerfReview;
+  savePerfGoals(token: string, reviewId: string, goals: PerfGoal[]): PerfReview;
+  /** `as`: SELF (a pessoa) ou MANAGER (o gestor). `submit` envia (não muda mais). */
+  savePerfEvaluation(token: string, reviewId: string, as: 'SELF' | 'MANAGER', evaluation: PerfEvaluation, submit: boolean): PerfReview;
+  getPerfPerson(token: string, personId: string): PerfPersonView;
+  givePerfFeedback(token: string, orgId: string, input: PerfFeedbackInput): PerfFeedback;
+  deletePerfFeedback(token: string, feedbackId: string): void;
+  requestPerfFeedback(token: string, orgId: string, askedPersonIds: string[], question: string): PerfRequest;
+  /** Quem foi convidado dispensa o pedido; quem pediu apaga. */
+  dismissPerfRequest(token: string, requestId: string): void;
   /** Chamadas acontecendo nas minhas conversas (id da conversa → status); só as que têm alguém. */
   listChatCalls(token: string, orgId: string): Record<string, ChatCallStatus>;
   /** Em conversa direta com a sala vazia, faz tocar para os outros (`video`: chamada de vídeo). */

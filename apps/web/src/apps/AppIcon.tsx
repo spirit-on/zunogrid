@@ -78,6 +78,15 @@ const ICONS: Record<AppId, ReactNode> = {
       <path d="M8 58a17 15.5 0 0 1 34 0z" fill={C.roxo} opacity="0.95" />
     </>
   ),
+  // Barras subindo com uma estrela no topo: o desempenho reconhecido.
+  desempenho: (
+    <>
+      <rect x="8" y="36" width="13" height="20" rx="5" fill={C.agua} opacity="0.9" />
+      <rect x="25" y="26" width="13" height="30" rx="5" fill={C.roxo} opacity="0.95" />
+      <rect x="42" y="16" width="13" height="40" rx="5" fill={C.coral} opacity="0.9" />
+      <path d="M48.5 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill={C.dourado} />
+    </>
+  ),
   // Folhas empilhadas.
   documentos: (
     <>

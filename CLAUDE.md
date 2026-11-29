@@ -130,7 +130,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, OKRs, Assinar).
+- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Desempenho, Documentos, Conversas, Reuniões, OKRs, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Kanban (id
   `projetos`) lista os projetos (`#/o/:orgKey/projetos`) e abre o quadro de cada um em `#/o/:orgKey/projetos/:projectKey`;
   criar e editar projetos é do Administrador do app.
@@ -204,6 +204,23 @@ O `viewport` é definido em `apps/web/index.html`.
   entra aprovada; quem pediu (ou o Administrador) cancela até terminar. Aprovadas aparecem para todos; pendentes e
   recusadas só para a pessoa, quem pediu e quem decide; **motivo sensível** (atestado, licença) vira `AUSENTE` sem nota
   para os outros. Busca por ano (`ano_inicio`/`ano_fim`, igualdade no Firestore). Textos legais citam o que o RH guarda.
+- **App Desempenho** (`apps/web/src/apps/performance`, `apps/server/src/performance`, `packages/shared/src/performance.ts`;
+  coleções `desempenho_ciclos`, `desempenho_avaliacoes`, `desempenho_feedbacks`, `desempenho_pedidos`; id do app
+  `desempenho`; **precisa do RH**: as pessoas e os gestores vêm das fichas, e sem o RH a tela avisa e o servidor
+  recusa). **Ciclos 180°** (Administrador do app cria e muda a etapa: DRAFT → GOALS → REVIEW → CLOSED; sair do rascunho
+  cria a avaliação de cada pessoa ativa, id `<ciclo>_<pessoa>`, e avisa por push; não volta a rascunho; pilares não
+  mudam a partir da avaliação). Escala de 4 conceitos (`PERF_RATINGS`: Supera, Atende, Abaixo do esperado,
+  Insatisfatório) nos **pilares** do ciclo e nas **metas** que a própria pessoa define na etapa de metas (até 6; o
+  gestor ajusta). Autoavaliação (a pessoa) e avaliação do gestor (o gestor direto pela ficha; sem gestor, o
+  Administrador), com rascunho e "Enviar" (não muda mais; exige todos os conceitos e o geral). **Sigilo** (no
+  servidor, `toReview`): a autoavaliação aparece para os outros só depois de enviada; a do gestor aparece para a
+  pessoa só com o ciclo encerrado; quem vê a avaliação: a pessoa, os gestores acima dela e o Administrador.
+  **Feedback** (qualquer membro, até Leitor; não para si): elogio, ponto de melhoria (sempre privado) e **Client
+  input** (a partir de Editor; nome e empresa do cliente); privado = a pessoa, quem escreveu, os gestores acima e o
+  Administrador; público = todos, na ficha. **Pedidos de feedback** (até 10 pessoas com login; quem foi convidado
+  responde uma vez ou dispensa). Telas: `desempenho` (o que falta fazer, pedidos para mim), `desempenho/ciclos`,
+  `…/ciclos/:id` (etapas, andamento, distribuição dos conceitos), `…/avaliacoes/:id`, `…/feedbacks`; e a aba
+  Desempenho na ficha do RH (`getPerfPerson`).
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo

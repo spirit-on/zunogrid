@@ -11,6 +11,7 @@ export * from './crm';
 export * from './kanban';
 export * from './okrs';
 export * from './hr';
+export * from './performance';
 export * from './profiles';
 export * from './forms';
 export * from './attachments';

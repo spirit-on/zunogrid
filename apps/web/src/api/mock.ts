@@ -35,6 +35,7 @@ import { createKanbanMock } from './mock-kanban';
 import { createOkrsMock } from './mock-okrs';
 import { createHrMock } from './mock-hr';
 import { createProfileMock } from './mock-profile';
+import { createPerformanceMock } from './mock-performance';
 import { createDocsMock } from './mock-docs';
 import { createRetroMock } from './mock-retro';
 import { createPokerMock } from './mock-poker';
@@ -260,6 +261,7 @@ const kanbanMock = createKanbanMock(mockContext);
 const okrsMock = createOkrsMock(mockContext);
 const hrMock = createHrMock(mockContext);
 const profileMock = createProfileMock(mockContext);
+const performanceMock = createPerformanceMock(mockContext);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
 const liveMock = createLiveMock(mockContext);
@@ -278,6 +280,7 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
   ...okrsMock,
   ...hrMock,
   ...profileMock,
+  ...performanceMock,
   ...liveMock.api,
   listDocItems: docsMock.listDocItems,
   createDocItem: docsMock.createDocItem,

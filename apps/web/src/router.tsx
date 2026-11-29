@@ -130,6 +130,17 @@ export const router = createHashRouter([
               },
               { path: 'okrs', lazy: page(() => import('./apps/okrs/OkrsPage'), 'OkrsPage') },
               {
+                path: 'desempenho',
+                lazy: page(() => import('./apps/performance/PerfLayout'), 'PerfLayout'),
+                children: [
+                  { index: true, lazy: page(() => import('./apps/performance/PerfHomePage'), 'PerfHomePage') },
+                  { path: 'ciclos', lazy: page(() => import('./apps/performance/PerfCyclesPage'), 'PerfCyclesPage') },
+                  { path: 'ciclos/:cycleId', lazy: page(() => import('./apps/performance/PerfCyclePage'), 'PerfCyclePage') },
+                  { path: 'avaliacoes/:reviewId', lazy: page(() => import('./apps/performance/PerfReviewPage'), 'PerfReviewPage') },
+                  { path: 'feedbacks', lazy: page(() => import('./apps/performance/PerfFeedbacksPage'), 'PerfFeedbacksPage') },
+                ],
+              },
+              {
                 path: 'rh',
                 lazy: page(() => import('./apps/hr/HrLayout'), 'HrLayout'),
                 children: [

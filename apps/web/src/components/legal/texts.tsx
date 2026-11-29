@@ -104,6 +104,13 @@ export function PrivacyPolicy() {
               identidade, salários nem dados de saúde além do tipo de ausência.
             </>,
             <>
+              <b>Desempenho:</b> os ciclos de avaliação, as metas que cada pessoa define, a autoavaliação e a avaliação
+              do gestor (conceitos e comentários), os feedbacks (elogios, pontos de melhoria e o que clientes disseram
+              da pessoa, com o nome do cliente) e os pedidos de feedback. A avaliação do gestor só aparece para a pessoa
+              quando o ciclo encerra; feedbacks privados e avaliações ficam só com a pessoa, quem escreveu, os gestores
+              acima dela e o Administrador do app.
+            </>,
+            <>
               <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para
               avisar de mensagens novas.
             </>,
