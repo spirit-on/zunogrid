@@ -47,7 +47,7 @@ export function PrivacyPolicy() {
       <Section title="1. Quem trata os dados">
         <P>
           A Spiriton é a <b>controladora</b> dos dados das contas de acesso (quem usa o Zunogrid). Os dados que cada
-          organização cliente registra na plataforma (contatos, oportunidades, anexos e respostas de formulários)
+          organização cliente registra na plataforma (contatos, oportunidades, anexos, documentos e respostas de formulários)
           pertencem a ela: a organização é a <b>controladora</b> desses dados e a Spiriton atua como{' '}
           <b>operadora</b>, tratando-os apenas para prestar o serviço.
         </P>
@@ -63,6 +63,11 @@ export function PrivacyPolicy() {
             <>
               <b>Uso da plataforma:</b> o que você e sua organização registram, como contatos (nome, e-mail, telefone,
               CPF/CNPJ, endereço, redes sociais), oportunidades, tarefas, notas, anexos e formulários.
+            </>,
+            <>
+              <b>Documentos:</b> o texto e as imagens das páginas, com o histórico de edições necessário para várias
+              pessoas escreverem ao mesmo tempo, e, enquanto a página está aberta, o nome e a posição do cursor de quem
+              está nela (visíveis para quem abre a mesma página). Páginas privadas só são mostradas a quem as criou.
             </>,
             <>
               <b>Formulários públicos:</b> as respostas e os arquivos enviados por quem preenche um formulário

@@ -218,6 +218,26 @@ O `viewport` é definido em `apps/web/index.html`.
   (registro = id do formulário), no máximo 60 por hora por formulário (contador em `_temporarios`), cada um usável em uma
   resposta só; saem com a resposta ou o formulário (ninguém exclui solto). Arquivo enviado e nunca usado numa
   resposta fica no Storage (órfão).
+- **App Documentos** (`apps/web/src/apps/docs`, `apps/server/src/docs`, `packages/shared/src/docs.ts`; coleções
+  `docs_itens`, `docs_conteudo`, `docs_atualizacoes`; id do app `documentos`): o "Drive" da org; a fase 1 é o
+  **Zuno Docs** (páginas no estilo Notion, editor por blocos **BlockNote** 0.57, versão exata). Árvore de páginas
+  com subpáginas (`docs_itens`, `tipo` DOC; Show/Sheet/pastas entram depois como outros tipos) em duas seções:
+  **Organização** e **Privado** (`privado = SIM`: só quem criou vê, nem Administrador do app nem OWNER global;
+  "não é sua" = "não existe"). Subpágina fica na seção do pai; levar ao Privado exige ter criado a subárvore toda;
+  Editor exclui só se a subárvore for toda sua (Administrador do app exclui qualquer uma da org). Ordem entre irmãos
+  em `ordem` (texto com zeros, renumerado ao mover). Mudanças na árvore sob a trava `docs.arvore.<org>`.
+  **Edição simultânea por Yjs sem WebSocket** (`docs/sync.ts`, `apps/docs/docSync.ts`): o front junta as mudanças a
+  cada ~400 ms e manda `pushDocUpdate` (uma chamada por vez, com novas tentativas); o servidor confere o formato
+  (`Y.decodeUpdate`), dá o `seq` sob a trava `docs.<item>`, grava em `docs_atualizacoes` e troca a versão do canal
+  `live/docs.<item>` (versão = último `seq`); a tela escuta o canal (`watchDocChannel`) e chama `pullDocUpdates`.
+  Passando de 100 soltas (ou do tamanho), junta tudo em `docs_conteudo.estado` (`Y.mergeUpdates`); quem ficou para
+  trás recebe o estado inteiro. Limites em `DOCS_LIMITS` (estado até 900 mil caracteres em base64: página maior é
+  recusada com aviso para dividir em subpáginas). Cursores: o awareness local vai por `setDocCursor` (no máximo
+  1×/s) para `cursores` do mesmo canal (nome e posição, sem texto; somem em 25 s) e o front os põe como estados
+  remotos do awareness. Título e ícone ficam fora do Yjs (`updateDocItem`, último a gravar vence). Imagens são
+  anexos com dono `documentos` (`zuno-file:<id>` no bloco, `resolveFileUrl` baixa pela Function); só blocos de
+  imagem (arquivo/áudio/vídeo fora do esquema). Bloco **Sumário** (`tocBlock.tsx`, no menu `/`). Mock: tudo no
+  `localStorage` e as abas do mesmo navegador conversam por `BroadcastChannel` (abra a mesma página em duas abas).
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o
@@ -386,7 +406,8 @@ O `viewport` é definido em `apps/web/index.html`.
   cada 1000). Leituras independentes vão juntas (`Promise.all`). O Firestore do servidor usa REST (`preferRest`:
   subida mais rápida) e Auth/Storage do Admin SDK carregam só quando usados.
   Coleções internas: `_travas`, `_temporarios` (contadores com prazo, `lib/cache.ts`), `_config`. As regras
-  (`firebase/firestore.rules`) negam tudo ao navegador, menos ler `live/*`.
+  (`firebase/firestore.rules`) negam tudo ao navegador, menos ler um `live/*` pelo id (`allow get`: listar revelaria
+  os canais de páginas privadas).
 - **Trava** (`lib/lock.ts`, `withScriptLock(fn, chave)`): aluguel num documento de `_travas`, por transação. Use uma
   chave por recurso quando der (`retro.<id>`, `poker.<id>`, `quiz.<id>`). Sem chave, é a trava **da organização da
   chamada** (`org.<id>`, marcada por `setLockScope` ao conferir o acesso em `orgs/access` e no formulário público);
