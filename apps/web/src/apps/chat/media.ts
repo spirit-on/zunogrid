@@ -70,6 +70,38 @@ export interface PendingFile {
 }
 
 /** Prepara (reduz foto, lê duração) e envia um arquivo; devolve o anexo para a mensagem. */
+const WAVE_COLUMNS = 48;
+
+/**
+ * Forma de onda do áudio (48 colunas, nível 0–f), calculada no navegador antes de enviar. Sem suporte ou arquivo
+ * grande demais para decodificar: sem onda (o player mostra uma barra lisa).
+ */
+export async function audioWaveform(file: Blob): Promise<string | undefined> {
+  if (file.size > 20 * 1024 * 1024) return undefined;
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return undefined;
+  const ctx = new Ctx();
+  try {
+    const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+    const data = audio.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / WAVE_COLUMNS));
+    const peaks: number[] = [];
+    for (let col = 0; col < WAVE_COLUMNS; col++) {
+      let sum = 0;
+      const start = col * step;
+      const end = Math.min(data.length, start + step);
+      for (let i = start; i < end; i++) sum += data[i]! * data[i]!;
+      peaks.push(Math.sqrt(sum / Math.max(1, end - start)));
+    }
+    const max = Math.max(...peaks) || 1;
+    return peaks.map((p) => Math.min(15, Math.round((p / max) * 15)).toString(16)).join('');
+  } catch {
+    return undefined;
+  } finally {
+    void ctx.close().catch(() => undefined);
+  }
+}
+
 export async function uploadOne(
   token: string,
   conversationId: string,
@@ -81,13 +113,14 @@ export async function uploadOne(
   const type = original.type || 'application/octet-stream';
   const kind = chatKindOf(type);
   let file = original;
-  let meta: { width?: number; height?: number; duration?: number } = { ...extra };
+  let meta: { width?: number; height?: number; duration?: number; waveform?: string } = { ...extra };
   if (kind === 'image') {
     const shrunk = await shrinkImage(original);
     file = shrunk.file;
     meta = { width: shrunk.width, height: shrunk.height };
   } else if (kind === 'video' || kind === 'audio') {
     meta = { ...(await mediaMeta(original, kind)), ...extra };
+    if (kind === 'audio') meta.waveform = await audioWaveform(original);
   }
   const ticket = await api.startChatUpload(token, conversationId, { name: file.name, mimeType: file.type || type, size: file.size });
   await uploadChatFile(ticket, file, onProgress);

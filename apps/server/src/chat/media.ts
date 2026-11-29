@@ -2,6 +2,7 @@ import {
   ATTACHMENT_EXTENSIONS,
   CHAT_LIMITS,
   CHAT_MEDIA_EXTENSIONS,
+  CHAT_WAVEFORM,
   attachmentExtension,
   chatKindOf,
   type AuthSession,
@@ -110,6 +111,7 @@ export async function consumeUploads(row: ChatConversationRow, who: ChatAccess, 
       const duration = seconds(item.duration);
       if (duration) attachment.duration = duration;
     }
+    if (kind === 'audio' && typeof item.waveform === 'string' && CHAT_WAVEFORM.test(item.waveform)) attachment.waveform = item.waveform;
     out.push(attachment);
   }
   for (const item of items) {

@@ -1,10 +1,10 @@
 import { ActionIcon, Loader, Modal, Text } from '@mantine/core';
-import { IconDownload, IconFile, IconFileTypePdf, IconMicrophone, IconPhotoOff } from '@tabler/icons-react';
+import { IconDownload, IconFile, IconFileTypePdf, IconPhotoOff } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { formatBytes, type ChatAttachment } from '@smarthub/shared';
 import { errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
-import { formatDuration } from './format';
+import { AudioPlayer } from './AudioPlayer';
 import { mediaUrl } from './media';
 import classes from './chat.module.css';
 
@@ -28,7 +28,7 @@ function useMediaUrl(conversationId: string, seq: number, index: number, enabled
 
 /** Uma mídia da mensagem: foto (toque abre grande), vídeo e áudio tocam ali, documento baixa. */
 export function MediaView({ conversationId, seq, index, attachment }: { conversationId: string; seq: number; index: number; attachment: ChatAttachment }) {
-  const { url, error } = useMediaUrl(conversationId, seq, index, attachment.kind !== 'file');
+  const { url, error } = useMediaUrl(conversationId, seq, index, attachment.kind === 'image' || attachment.kind === 'video');
   const [zoom, setZoom] = useState(false);
   const { token } = useSession();
   const [downloading, setDownloading] = useState(false);
@@ -97,14 +97,11 @@ export function MediaView({ conversationId, seq, index, attachment }: { conversa
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <IconMicrophone size={16} color="var(--mantine-color-dimmed)" />
-      {url ? <audio src={url} controls preload="metadata" className={classes.audio} /> : <Loader size="xs" />}
-      {attachment.duration ? (
-        <Text size="xs" c="dimmed">
-          {formatDuration(attachment.duration)}
-        </Text>
-      ) : null}
-    </div>
+    <AudioPlayer
+      load={() => mediaUrl(token, conversationId, seq, index)}
+      duration={attachment.duration}
+      waveform={attachment.waveform}
+      label={attachment.name.startsWith('voz-') ? 'mensagem de voz' : attachment.name}
+    />
   );
 }

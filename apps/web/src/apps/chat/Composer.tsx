@@ -1,5 +1,5 @@
-import { ActionIcon, CloseButton, Group, Paper, Popover, Progress, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconMicrophone, IconMoodSmile, IconPaperclip, IconPlayerStopFilled, IconSend2, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, CloseButton, Group, Loader, Paper, Popover, Progress, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core';
+import { IconMicrophone, IconMoodSmile, IconPaperclip, IconSend2, IconTrash } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { CHAT_LIMITS, type ChatMessage, type ChatSendAttachment, type ChatSendInput } from '@smarthub/shared';
 import { errorMessage } from '../../api';
@@ -29,6 +29,9 @@ interface Props {
   onSend(input: ChatSendInput): Promise<void>;
 }
 
+/** Gravação de voz: no máximo 15 min (para e envia). */
+const VOICE_MAX_S = 15 * 60;
+
 const draftKey = (id: string) => `smarthub.chat.draft.${id}`;
 const readDraft = (id: string) => {
   try {
@@ -49,6 +52,8 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   const [recording, setRecording] = useState<Recording | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  /** Áudio gravado subindo/enviando (fração do envio). */
+  const [voiceSending, setVoiceSending] = useState<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -150,14 +155,37 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
     }
   };
 
+  // Parar = enviar (como nos apps de mensagem). Se o envio falhar depois de subir, o áudio fica anexado para tentar de novo.
   const stopVoice = async (keep: boolean) => {
     const current = recording;
     setRecording(null);
     if (!current) return;
     if (!keep) return current.cancel();
     const result = await current.stop();
-    if (result && result.duration >= 0.5) upload([result.file], { duration: result.duration });
+    if (!result || result.duration < 0.5) return;
+    setVoiceSending(0);
+    setError(null);
+    let attachment: ChatSendAttachment | null = null;
+    try {
+      attachment = await uploadOne(token, conversationId, result.file, setVoiceSending, { duration: result.duration });
+      await onSend({ text: '', replyTo: replyTo?.seq ?? null, attachments: [attachment], mentions: [] });
+      onCancelReply();
+    } catch (err) {
+      setError(`O áudio não foi enviado: ${errorMessage(err)}`);
+      if (attachment) {
+        const ready = attachment;
+        setPending((prev) => [...prev, { id: crypto.randomUUID(), name: result.file.name, progress: 1, error: null, result: ready }]);
+      }
+    } finally {
+      setVoiceSending(null);
+    }
   };
+
+  // Gravação longa demais: para e envia sozinha.
+  useEffect(() => {
+    if (recording && elapsed >= VOICE_MAX_S) void stopVoice(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, elapsed]);
 
   return (
     <div className={classes.composer}>
@@ -195,21 +223,36 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
           ))}
         </div>
       )}
-      {recording ? (
-        <div className={classes.composerBox} style={{ alignItems: 'center', padding: '6px 8px' }}>
-          <Tooltip label="Descartar">
-            <ActionIcon variant="subtle" color="red" size={40} onClick={() => void stopVoice(false)} aria-label="Descartar gravação">
-              <IconTrash size={20} />
-            </ActionIcon>
-          </Tooltip>
-          <Text size="sm" style={{ flex: 1 }} c="red">
-            ● Gravando {formatDuration(elapsed)}
-          </Text>
-          <Tooltip label="Parar e anexar">
-            <ActionIcon variant="filled" size={40} onClick={() => void stopVoice(true)} aria-label="Parar e anexar a gravação">
-              <IconPlayerStopFilled size={18} />
-            </ActionIcon>
-          </Tooltip>
+      {recording || voiceSending !== null ? (
+        <div className={classes.composerBox} style={{ alignItems: 'center', padding: '4px 4px 4px 8px' }}>
+          {voiceSending !== null ? (
+            <>
+              <Loader size={16} />
+              <Text size="sm" style={{ flex: 1 }} c="dimmed">
+                Enviando áudio… {Math.round(voiceSending * 100)}%
+              </Text>
+            </>
+          ) : (
+            <>
+              <Tooltip label="Descartar">
+                <ActionIcon variant="subtle" color="red" size={40} onClick={() => void stopVoice(false)} aria-label="Descartar gravação">
+                  <IconTrash size={20} />
+                </ActionIcon>
+              </Tooltip>
+              <span className={classes.recDot} aria-hidden />
+              <Text size="sm" style={{ flex: 1, fontVariantNumeric: 'tabular-nums' }} aria-live="off">
+                {formatDuration(elapsed)}
+                <Text span size="xs" c="dimmed" visibleFrom="xs">
+                  {'  '}gravando
+                </Text>
+              </Text>
+              <Tooltip label="Enviar áudio">
+                <ActionIcon variant="filled" size={40} onClick={() => void stopVoice(true)} aria-label="Parar e enviar o áudio">
+                  <IconSend2 size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </>
+          )}
         </div>
       ) : (
         <Popover opened={mentionOptions.length > 0} position="top-start" width={260} shadow="md" trapFocus={false} returnFocus={false}>

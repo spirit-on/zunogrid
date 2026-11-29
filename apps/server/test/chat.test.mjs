@@ -206,6 +206,22 @@ describe('conversas: mídias', () => {
     await assert.rejects(() => env.gs.getChatMediaUrl(t(BIA), c.id, 1, 0), NOT_FOUND);
     await assert.rejects(() => env.gs.startChatUpload(t(ANA), c.id, { name: 'x.exe', mimeType: 'application/octet-stream', size: 3 }), /Tipo de arquivo não aceito/);
   });
+
+  test('mensagem de voz guarda duração e forma de onda (só no formato certo)', async () => {
+    const { t, channel, send, env } = await setup();
+    const c = await channel(ANA);
+    const voice = async (waveform) => {
+      const ticket = await env.gs.startChatUpload(t(ANA), c.id, { name: 'voz.webm', mimeType: 'audio/webm', size: 3 });
+      upload(env, ticket, [1, 2, 3]);
+      return (await send(ANA, c.id, '', { attachments: [{ uploadId: ticket.uploadId, duration: 6.4, waveform }] })).messages.at(-1).attachments[0];
+    };
+    const ok = await voice('0123456789abcdef');
+    assert.equal(ok.kind, 'audio');
+    assert.equal(ok.duration, 6.4);
+    assert.equal(ok.waveform, '0123456789abcdef');
+    assert.equal((await voice('<script>')).waveform, undefined);
+    assert.equal((await voice('f'.repeat(65))).waveform, undefined);
+  });
 });
 
 describe('conversas: presença e avisos', () => {

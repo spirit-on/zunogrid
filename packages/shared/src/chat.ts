@@ -51,7 +51,11 @@ export interface ChatAttachment {
   height?: number;
   /** Áudio/vídeo, em segundos. */
   duration?: number;
+  /** Áudio: forma de onda calculada por quem enviou (um nível 0–f por coluna, até 64). */
+  waveform?: string;
 }
+
+export const CHAT_WAVEFORM = /^[0-9a-f]{1,64}$/;
 
 export interface ChatConversation {
   id: string;
@@ -138,6 +142,7 @@ export interface ChatSendAttachment {
   width?: number;
   height?: number;
   duration?: number;
+  waveform?: string;
 }
 
 export interface ChatSendInput {

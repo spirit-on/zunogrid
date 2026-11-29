@@ -27,6 +27,12 @@
   display: none;
 }
 
+@media (min-width: 36em) {
+  .wave {
+    gap: 2px;
+  }
+}
+
 @media (min-width: 62em) {
   .side {
     width: 320px;
@@ -326,9 +332,97 @@
   background: #000;
 }
 
-.audio {
-  width: min(100%, 320px);
-  height: 44px;
+/* Player de áudio */
+.player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 340px);
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default);
+}
+
+.wave {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  height: 32px;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: var(--mantine-radius-xs);
+}
+
+.wave:focus-visible {
+  outline: 2px solid var(--mantine-color-brand-5);
+  outline-offset: 2px;
+}
+
+.bar,
+.barPlayed {
+  flex: 1 1 0;
+  min-width: 1px;
+  max-width: 4px;
+  border-radius: 1px;
+  background: var(--mantine-color-gray-4);
+  transition: background-color 120ms;
+}
+
+.barPlayed {
+  background: var(--mantine-color-brand-6);
+}
+
+:global([data-mantine-color-scheme='dark']) .bar {
+  background: var(--mantine-color-dark-3);
+}
+
+:global([data-mantine-color-scheme='dark']) .barPlayed {
+  background: var(--mantine-color-brand-4);
+}
+
+.playerSide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  min-width: 34px;
+}
+
+.speed {
+  padding: 0 5px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-color-default-hover);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Gravando */
+.recDot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mantine-color-red-6);
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recDot {
+    animation: none;
+  }
 }
 
 .fileCard {
