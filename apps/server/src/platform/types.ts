@@ -124,8 +124,11 @@ export interface MeetServer {
   /** Endereço `wss://` para o navegador (null = não configurado). */
   url(): string | null;
   token(grant: MeetGrant): Promise<string>;
-  /** Cria a sala se não existir (limite de pessoas; some 5 min depois de vazia). */
-  ensureRoom(room: string, maxParticipants: number): Promise<void>;
+  /**
+   * Cria a sala se não existir (limite de pessoas; some 5 min depois de vazia). Devolve quando a sala começou (ms; a
+   * mesma enquanto ela existir) ou null se o LiveKit não informar.
+   */
+  ensureRoom(room: string, maxParticipants: number): Promise<{ startedAt: number | null }>;
   /** Pessoas agora em cada sala (as que não existem ficam de fora). */
   countParticipants(rooms: string[]): Promise<Record<string, number>>;
   /** Tira alguém da sala (já fora: nada acontece). */

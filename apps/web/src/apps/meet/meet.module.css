@@ -453,3 +453,94 @@
 .strip > .tile {
   height: 100%;
 }
+
+/* Cronômetro da chamada (selo no topo, para todos). */
+.timerPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 600;
+}
+
+.timerPill[data-state='paused'] {
+  opacity: 0.75;
+}
+
+.timerPill[data-state='urgent'] {
+  background: var(--mantine-color-orange-7);
+}
+
+.timerPill[data-state='done'] {
+  background: var(--mantine-color-red-7);
+  animation: timer-blink 1s steps(2, start) 6;
+}
+
+.timerClock {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+.timerPaused {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.timerBig {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.timerBig[data-done] {
+  font-size: 32px;
+  color: var(--mantine-color-red-6);
+}
+
+.timerPresets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+@keyframes timer-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timerPill[data-state='done'] {
+    animation: none;
+  }
+}
+
+/* Tempo decorrido da chamada (fixo, sempre à mostra; o cronômetro é outra coisa). */
+.elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.liveDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-red-6);
+}

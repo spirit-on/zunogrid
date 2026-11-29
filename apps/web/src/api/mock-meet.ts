@@ -157,7 +157,7 @@ export function createMeetMock(ctx: MockContext): MeetMock {
       exp: now + MEET_LIMITS.tokenSeconds,
       video: { room: meetRoomName(room.id), roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
     });
-    return { url: LIVEKIT_URL, token: jwt, identity, name, meetingId: room.id, meetingName: room.name, orgName, member: !guest, canManage: false, liveKey: null, ...extra };
+    return { url: LIVEKIT_URL, token: jwt, identity, name, meetingId: room.id, meetingName: room.name, orgName, member: !guest, canManage: false, liveKey: null, startedAt: null, serverNow: new Date().toISOString(), ...extra };
   }
 
   function guestOf(arg: string) {

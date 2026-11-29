@@ -64,7 +64,12 @@ export function liveKitServer(config: () => LiveKitConfig): MeetServer {
       });
     },
     async ensureRoom(room, maxParticipants) {
-      await rpc('CreateRoom', { name: room, max_participants: maxParticipants, empty_timeout: 300, departure_timeout: 20 });
+      // Sala já existente: o LiveKit devolve a mesma (com a hora em que começou), sem mudar nada.
+      const result = await rpc('CreateRoom', { name: room, max_participants: maxParticipants, empty_timeout: 300, departure_timeout: 20 });
+      const ms = Number(result.creation_time_ms ?? result.creationTimeMs ?? 0);
+      const seconds = Number(result.creation_time ?? result.creationTime ?? 0);
+      const startedAt = ms > 0 ? ms : seconds > 0 ? seconds * 1000 : null;
+      return { startedAt: startedAt && Number.isFinite(startedAt) ? startedAt : null };
     },
     async countParticipants(rooms) {
       if (!rooms.length) return {};

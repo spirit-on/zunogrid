@@ -70,6 +70,8 @@ describe('reuniões: salas e entrada de membros', () => {
     assert.equal(env.state.meet.rooms.get(`zg_${m.id}`).max, 16);
     const again = await env.gs.joinMeeting(t(VIEWER), m.id);
     assert.equal(again.identity, join.identity, 'mesma identidade na mesma sala');
+    assert.ok(join.startedAt && join.startedAt === again.startedAt, 'tempo decorrido: o início é o da sala, igual para todos');
+    assert.ok(Math.abs(Date.parse(again.serverNow) - Date.now()) < 5000, 'manda a hora do servidor (corrige o relógio do aparelho)');
     env.state.meet.rooms.get(`zg_${m.id}`).people.add(join.identity);
     assert.deepEqual((await env.gs.listMeetings(t(ANA), org.id)).live, { [m.id]: 1 });
     assert.equal(env.state.live.get(`meet.${m.id}`).org, org.id, 'canal da espera com a org (regra do Firestore)');
@@ -224,5 +226,23 @@ describe('reuniões: token do LiveKit', () => {
     assert.equal(claims.video.room, 'zg_x');
     assert.equal(claims.video.roomJoin, true);
     assert.ok(!claims.video.canUpdateOwnMetadata && !claims.video.roomAdmin, 'sem trocar metadados nem administrar a sala');
+  });
+
+  test('LiveKit: o início da sala vem da resposta do CreateRoom (ms, segundos ou ausente)', async () => {
+    const server = liveKitServer(() => ({ url: 'wss://lk.test', apiKey: 'key1', apiSecret: 'segredo' }));
+    const real = globalThis.fetch;
+    const answer = (body) => {
+      globalThis.fetch = async () => new Response(JSON.stringify(body), { status: 200 });
+    };
+    try {
+      answer({ name: 'zg_x', creation_time: '1764400000', creation_time_ms: '1764400000123' });
+      assert.deepEqual(await server.ensureRoom('zg_x', 16), { startedAt: 1764400000123 });
+      answer({ name: 'zg_x', creation_time: '1764400000' });
+      assert.deepEqual(await server.ensureRoom('zg_x', 16), { startedAt: 1764400000000 });
+      answer({ name: 'zg_x' });
+      assert.deepEqual(await server.ensureRoom('zg_x', 16), { startedAt: null });
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });

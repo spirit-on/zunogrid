@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MEET_CHAT_MAX, MEET_REACTIONS, MEET_TOPIC, type MeetSignal, type MeetingJoin, type MeetingParticipantMeta } from '@smarthub/shared';
 import { HORN, HORN_COOLDOWN_MS, playSound, preloadSounds } from './sounds';
+import { fromWire, toWire, type CallTimer } from './timer';
 import { applyBackground, type BackgroundChoice } from './background';
 
 export interface CallPerson {
@@ -29,6 +30,8 @@ export interface CallPerson {
   micOn: boolean;
   camera: TrackPublication | null;
   screen: TrackPublication | null;
+  /** Quando entrou na sala (ms, pelo servidor do LiveKit). */
+  joinedAt: number | null;
 }
 
 export interface LocalMedia {
@@ -83,6 +86,7 @@ function personOf(p: Participant, local: boolean, hands: Map<string, number>): C
     micOn: p.isMicrophoneEnabled,
     camera: camera && camera.track && !camera.isMuted ? camera : null,
     screen: screen && screen.track && !screen.isMuted ? screen : null,
+    joinedAt: p.joinedAt?.getTime() ?? null,
   };
 }
 
@@ -106,6 +110,9 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
   const horns = useRef(new Map<string, number>());
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
+  /** Cronômetro compartilhado (o ref serve para reenviar a quem entra). */
+  const [timer, setTimerState] = useState<CallTimer | null>(null);
+  const timerRef = useRef<CallTimer | null>(null);
   /** Última pessoa (de fora) que falou: vai para a tela grande no modo "quem fala". */
   const [lastSpeaker, setLastSpeaker] = useState<string | null>(null);
 
@@ -149,6 +156,12 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
           hands.current.set(from.identity, signal.at);
         } else hands.current.delete(from.identity);
         refresh();
+      } else if (signal.t === 'timer' && !metaOf(from).guest) {
+        // Convidado não mexe no cronômetro (o `guest` vem assinado pelo servidor no token).
+        const next = signal.timer === null ? null : fromWire(signal.timer);
+        if (signal.timer !== null && !next) return;
+        timerRef.current = next;
+        setTimerState(next);
       } else if (signal.t === 'lower' && signal.who === room.localParticipant.identity && metaOf(from).host) {
         hands.current.delete(room.localParticipant.identity);
         void sendTo(room, { t: 'hand', at: null });
@@ -210,6 +223,8 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
       // Quem chega não viu minha mão levantar: conto só para essa pessoa.
       const mine = hands.current.get(room.localParticipant.identity);
       if (mine) void sendTo(room, { t: 'hand', at: mine }, [p.identity]);
+      // O cronômetro também (todo membro que o tem manda; chegar repetido não muda nada).
+      if (timerRef.current && !metaOf(room.localParticipant).guest) void sendTo(room, { t: 'timer', timer: toWire(timerRef.current) }, [p.identity]);
     });
     room.on(RoomEvent.ParticipantDisconnected, (p: Participant) => {
       hands.current.delete(p.identity);
@@ -371,6 +386,18 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
     [sendTo],
   );
 
+  /** Liga, pausa, zera ou tira o cronômetro de todos (só membros: a tela dos outros ignora convidados). */
+  const setTimer = useCallback(
+    async (next: CallTimer | null) => {
+      const room = roomRef.current;
+      if (!room) return;
+      timerRef.current = next;
+      setTimerState(next);
+      await sendTo(room, { t: 'timer', timer: next ? toWire(next) : null });
+    },
+    [sendTo],
+  );
+
   const leave = useCallback(async () => {
     await roomRef.current?.disconnect(true);
     setEnded('left');
@@ -403,6 +430,8 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
     react,
     toggleHand,
     lowerHand,
+    timer,
+    setTimer,
     leave,
     startAudio,
   };

@@ -127,6 +127,8 @@ function tones(ac: AudioContext, out: AudioNode, notes: number[], step: number, 
 
 const TONES: Record<string, [number[], number, OscillatorType, number]> = {
   hand: [[784, 988], 0.12, 'sine', 0.18],
+  /** Fim do temporizador da chamada. */
+  timer: [[988, 988, 988, 1319], 0.22, 'sine', 0.3],
   chat: [[880], 0.08, 'sine', 0.1],
 };
 

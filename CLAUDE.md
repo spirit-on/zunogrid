@@ -301,7 +301,12 @@ O `viewport` é definido em `apps/web/index.html`.
   mp3 do Pixabay em `public/meet-sounds/` (origem em `CREDITOS.txt`), baixados ao entrar na chamada e cortados no
   código; ❤️, 👍 e 😮 não têm som; o alerta é alto e limitado a um por pessoa a cada 8 s; quem reage pode mandar sem
   som para todos (`silent` no sinal, `smarthub.meet.react-silent`) e cada um desliga os sons para si em
-  `smarthub.meet.sounds`) e mão levantada (fila por ordem; reenviada a quem entra). "Abaixar a mão" de outra pessoa
+  `smarthub.meet.sounds`) e mão levantada (fila por ordem; reenviada a quem entra). **Tempo decorrido** fixo no topo (`CallElapsed`), desde que a sala começou no LiveKit
+  (`ensureRoom` devolve o `creation_time`; `MeetingJoin.startedAt` e `serverNow` corrigem o relógio do aparelho;
+  sem início, a entrada mais antiga entre os presentes). **Cronômetro para todos** (`CallTimer.tsx`, `timer.ts`, sinal `timer`): contar o
+  tempo ou temporizador regressivo (aviso sonoro e selo piscando ao zerar), no topo da tela de todos; pausar, continuar,
+  recomeçar e tirar. Só membros controlam (a tela ignora `timer` vindo de convidado; `guest` é assinado no token);
+  viaja o tempo já corrido, não um horário (relógios dos aparelhos podem divergir), e é reenviado a quem entra. "Abaixar a mão" de outra pessoa
   só vale vindo de quem tem `host` nos metadados, que o servidor assina no token (quem gerencia a sala); o token
   **não** dá `canUpdateOwnMetadata`, senão qualquer um trocaria o próprio nome ou se diria `host`. Mock: tokens assinados no navegador para um LiveKit local
   (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`;

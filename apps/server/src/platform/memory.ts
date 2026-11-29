@@ -174,7 +174,7 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
   /** LiveKit de mentira: salas (nome → identidades dentro), tokens emitidos e quem foi removido. */
   const meetState = {
     configured: true,
-    rooms: new Map<string, { max: number; people: Set<string> }>(),
+    rooms: new Map<string, { max: number; people: Set<string>; startedAt: number }>(),
     tokens: [] as MeetGrant[],
     removed: [] as { room: string; identity: string }[],
   };
@@ -185,7 +185,8 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
       return `mem-token:${JSON.stringify(grant)}`;
     },
     async ensureRoom(room, maxParticipants) {
-      if (!meetState.rooms.has(room)) meetState.rooms.set(room, { max: maxParticipants, people: new Set() });
+      if (!meetState.rooms.has(room)) meetState.rooms.set(room, { max: maxParticipants, people: new Set(), startedAt: Date.now() });
+      return { startedAt: meetState.rooms.get(room)!.startedAt };
     },
     async countParticipants(rooms) {
       const out: Record<string, number> = {};

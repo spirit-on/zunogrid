@@ -239,17 +239,24 @@ export async function deleteMeeting(session: AuthSession, id: string): Promise<v
   }, meetLiveKey(id));
 }
 
-async function tokenFor(row: RoomRow, identity: string, name: string, guest: boolean, host: boolean): Promise<{ url: string; token: string }> {
+async function tokenFor(
+  row: RoomRow,
+  identity: string,
+  name: string,
+  guest: boolean,
+  host: boolean,
+): Promise<{ url: string; token: string; startedAt: string | null; serverNow: string }> {
   const url = requireConfigured();
   const room = meetRoomName(row.data.id);
+  let startedAt: number | null;
   try {
-    await platform().meet.ensureRoom(room, MEET_LIMITS.participants);
+    ({ startedAt } = await platform().meet.ensureRoom(room, MEET_LIMITS.participants));
   } catch (error) {
     console.error('[reunioes] LiveKit fora do ar', error);
     throw new PublicError('O servidor de chamadas não respondeu. Tente de novo em instantes.');
   }
   const token = await platform().meet.token({ room, identity, name, metadata: JSON.stringify({ guest, host }), ttlSeconds: MEET_LIMITS.tokenSeconds });
-  return { url, token };
+  return { url, token, startedAt: startedAt ? new Date(startedAt).toISOString() : null, serverNow: new Date().toISOString() };
 }
 
 export async function joinMeeting(session: AuthSession, id: string): Promise<MeetingJoin> {
@@ -257,7 +264,7 @@ export async function joinMeeting(session: AuthSession, id: string): Promise<Mee
   requireConfigured();
   const name = session.user.name || ctx.email.split('@')[0]!;
   const identity = await memberKey(ctx.email, id);
-  const { url, token } = await tokenFor(ctx.row, identity, name, false, canManageRoom(ctx));
+  const { url, token, startedAt, serverNow } = await tokenFor(ctx.row, identity, name, false, canManageRoom(ctx));
   // "Usada em" ordena as avulsas; regravar no máximo a cada 5 min.
   if (Date.now() - Date.parse(ctx.row.data.usada_em || '0') > 5 * 60_000) await meetRooms.update(ctx.row, { usada_em: new Date().toISOString() });
   return {
@@ -271,6 +278,8 @@ export async function joinMeeting(session: AuthSession, id: string): Promise<Mee
     member: true,
     canManage: canManageRoom(ctx),
     liveKey: meetLiveKey(id),
+    startedAt,
+    serverNow,
   };
 }
 
@@ -421,8 +430,8 @@ export async function getGuestMeetingToken(token: unknown): Promise<MeetingJoin>
   if (status === 'RECUSADO') throw new PublicError('Sua entrada não foi aceita.');
   if (status === 'REMOVIDO') throw new PublicError('Você foi removido desta reunião.');
   const identity = guestKey(waiting.data.id);
-  const { url, token: jwt } = await tokenFor(row, identity, name, true, false);
-  return { url, token: jwt, identity, name, meetingId: row.data.id, meetingName: row.data.nome, orgName: org.data.nome, member: false, canManage: false, liveKey: null };
+  const { url, token: jwt, startedAt, serverNow } = await tokenFor(row, identity, name, true, false);
+  return { url, token: jwt, identity, name, meetingId: row.data.id, meetingName: row.data.nome, orgName: org.data.nome, member: false, canManage: false, liveKey: null, startedAt, serverNow };
 }
 
 export async function leaveMeetingQueue(token: unknown): Promise<void> {

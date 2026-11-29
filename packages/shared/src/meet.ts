@@ -81,6 +81,10 @@ export interface MeetingJoin {
   canManage: boolean;
   /** Canal da sala de espera (só membros). */
   liveKey: string | null;
+  /** Quando a chamada começou (a sala no LiveKit; ISO), para o tempo decorrido; null = não informado. */
+  startedAt: string | null;
+  /** Hora do servidor ao responder (ISO): a tela corrige o relógio do aparelho com ela. */
+  serverNow: string;
 }
 
 /** Página pública do link. */
@@ -125,6 +129,25 @@ export type MeetSignal =
   /** Minha mão (at = quando levantei; null = abaixei). Reenviada a quem entra. */
   | { t: 'hand'; at: number | null }
   /** Só vale vindo de quem tem `host`: pede para quem é `who` abaixar a mão. */
-  | { t: 'lower'; who: string };
+  | { t: 'lower'; who: string }
+  /** Cronômetro da chamada (null = tirar). Só vale vindo de quem não é convidado; reenviado a quem entra. */
+  | { t: 'timer'; timer: MeetTimer | null };
+
+/**
+ * Cronômetro compartilhado da chamada. `up` conta o tempo; `down` é regressivo a partir de `durationMs`. Viaja o tempo
+ * já corrido (`elapsedMs`) no instante do envio, não um horário: cada tela conta pelo próprio relógio, sem depender de
+ * os relógios dos aparelhos baterem.
+ */
+export interface MeetTimer {
+  mode: 'up' | 'down';
+  durationMs: number;
+  elapsedMs: number;
+  running: boolean;
+  /** Nome de quem mexeu por último. */
+  by: string;
+}
+
+/** Até 4 h (o temporizador e o que o cronômetro aceita receber). */
+export const MEET_TIMER_MAX_MS = 4 * 60 * 60 * 1000;
 
 export const meetRoomName = (meetingId: string) => `zg_${meetingId}`;

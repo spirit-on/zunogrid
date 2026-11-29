@@ -2,6 +2,7 @@ import { ActionIcon, Badge, Button, Card, Drawer, Group, Indicator, Loader, Menu
 import {
   IconCameraRotate,
   IconCheck,
+  IconClock,
   IconDots,
   IconEyeOff,
   IconHandStop,
@@ -29,6 +30,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { MEET_CHAT_MAX, MEET_LIMITS, MEET_REACTIONS, type MeetingJoin, type MeetingWaiting } from '@smarthub/shared';
 import { errorMessage, watchMeet } from '../../api';
 import { BackgroundPicker } from './BackgroundPicker';
+import { CallElapsed, TimerModal, TimerPill } from './CallTimer';
 import { saveChoice } from './background';
 import { HORN, reactSilent, setReactSilent, setSoundsOn, soundsOn } from './sounds';
 import { useCall, type CallEnd, type CallPerson, type ChatLine, type LocalMedia } from './useCall';
@@ -216,6 +218,7 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
   const [silent, setSilent] = useState(reactSilent);
   const [pinned, setPinned] = useState<Spot | null>(null);
   const [reactOpen, setReactOpen] = useState(false);
+  const [timerOpen, setTimerOpen] = useState(false);
   const [seenChat, setSeenChat] = useState(0);
 
   useEffect(() => {
@@ -286,10 +289,13 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
   const featuredPerson = featured && call.people.find((p) => p.identity === featured.identity);
   const strip = featured ? shown.filter((p) => featured.screen || p.identity !== featured.identity) : [];
   const cols = columns(shown.length);
+  const joinTimes = call.people.map((p) => p.joinedAt).filter((t): t is number => t !== null);
+  const earliestJoin = joinTimes.length ? Math.min(...joinTimes) : null;
 
   return (
     <div className={classes.call} role="dialog" aria-label={`Chamada: ${join.meetingName}`}>
       <div className={classes.top}>
+        <CallElapsed join={join} earliestJoin={earliestJoin} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <Text fw={600} truncate>
             {join.meetingName}
@@ -300,6 +306,7 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
             {hiddenCount > 0 ? ` · ${hiddenCount} sem câmera fora da tela` : ''}
           </Text>
         </div>
+        {call.timer && <TimerPill timer={call.timer} onOpen={join.member ? () => setTimerOpen(true) : undefined} />}
         {hands.length > 0 && (
           <Button size="sm" variant="white" color="dark" onClick={() => setPanel('people')} leftSection={<span aria-hidden>✋</span>}>
             {hands.length}
@@ -508,6 +515,11 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
               </Menu.Item>
             )}
             <Menu.Divider />
+            {join.member && (
+              <Menu.Item leftSection={<IconClock size={16} />} onClick={() => setTimerOpen(true)}>
+                Cronômetro para todos
+              </Menu.Item>
+            )}
             <Menu.Item
               leftSection={sounds ? <IconVolume size={16} /> : <IconVolumeOff size={16} />}
               onClick={() => {
@@ -540,6 +552,8 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
           </ActionIcon>
         </Tooltip>
       </div>
+
+      {join.member && <TimerModal key={timerOpen ? 'open' : 'closed'} opened={timerOpen} onClose={() => setTimerOpen(false)} timer={call.timer} myName={join.name} onChange={call.setTimer} />}
 
       <Drawer opened={panel === 'chat'} onClose={() => setPanel(null)} position="right" title="Chat da chamada" zIndex={300} size="md">
         <ChatPanel lines={call.chat} onSend={call.sendChat} />
