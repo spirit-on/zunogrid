@@ -4,7 +4,7 @@ import { docContents, docUpdates, userNames, type DocContentRow, type DocItemRow
 import { PublicError } from '../lib/errors';
 import { withScriptLock } from '../lib/lock';
 import { platform } from '../platform/context';
-import { canEditItem, docLiveKey, requireDocItem, toDocItem, type Access } from './service';
+import { canEditItem, channelFields, docLiveKey, requireDocItem, toDocItem, type Access } from './service';
 import { requireAppRole } from '../orgs/access';
 
 /**
@@ -65,8 +65,8 @@ function merge(state: string, updates: string[]): string | null {
   }
 }
 
-async function bumpChannel(itemId: string, orgId: string, seq: number): Promise<void> {
-  await platform().store.mergeLive(docLiveKey(itemId), { org: orgId, versao: String(seq) });
+async function bumpChannel(row: DocItemRow, seq: number): Promise<void> {
+  await platform().store.mergeLive(docLiveKey(row.data.id), { ...channelFields(row), versao: String(seq) });
 }
 
 export async function pushDocUpdate(session: AuthSession, itemId: string, data: string, since: number): Promise<DocSync> {
@@ -88,7 +88,7 @@ export async function pushDocUpdate(session: AuthSession, itemId: string, data: 
         if (merged.length > DOCS_LIMITS.state) throw new PublicError(DOC_TOO_BIG_MESSAGE);
         await saveContent(content, orgId, itemId, { estado: merged, seq: String(seq), ultimo: String(seq) });
         await docUpdates.remove(loose);
-        await bumpChannel(itemId, orgId, seq);
+        await bumpChannel(row, seq);
         return;
       }
       if (size > DOCS_LIMITS.state) throw new PublicError(DOC_TOO_BIG_MESSAGE);
@@ -103,7 +103,7 @@ export async function pushDocUpdate(session: AuthSession, itemId: string, data: 
       criado_em: new Date().toISOString(),
     });
     await saveContent(content, orgId, itemId, { ultimo: String(seq) });
-    await bumpChannel(itemId, orgId, seq);
+    await bumpChannel(row, seq);
   }, pageLock(itemId));
   return syncSince(itemId, orgId, since);
 }
@@ -141,5 +141,5 @@ async function writeCursor(row: DocItemRow, who: Access, name: string, cursor: s
   if (cursor !== null && mine && mine.c === cursor && mine.n === name && at - mine.t < CURSOR_MIN_GAP_MS && !stale.length) return;
   const cursores: Record<string, CursorMark | null> = { [me]: cursor === null ? null : { n: name, c: cursor, t: at } };
   for (const k of stale) cursores[k] = null; // null = apagar o campo
-  await platform().store.mergeLive(key, { org: row.data.org_id, cursores });
+  await platform().store.mergeLive(key, { ...channelFields(row), cursores });
 }

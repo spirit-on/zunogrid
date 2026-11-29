@@ -4,6 +4,7 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
+import { platform } from '../platform/context';
 import { trashFile } from '../storage/files';
 
 /**
@@ -18,6 +19,12 @@ export type Access = AppAccess & { email: string };
 
 export const docsLock = (orgId: string) => `docs.arvore.${orgId}`;
 export const docLiveKey = (itemId: string) => `docs.${itemId}`;
+
+/**
+ * Campos fixos do canal `live/docs.<id>`: a org e, se a página for privada, o dono (e-mail). A regra do Firestore só
+ * deixa o dono ler o canal de uma privada (quem viu a página antes de ela ir para o Privado sabe o id).
+ */
+export const channelFields = (row: DocItemRow) => ({ org: row.data.org_id, dono: row.data.privado === 'SIM' ? row.data.criado_por.toLowerCase() : '' });
 
 export async function docsAccess(session: AuthSession, orgId: string): Promise<Access> {
   return { ...(await requireOrgApp(session, orgId, 'documentos')), email: session.user.email.toLowerCase() };
@@ -202,7 +209,11 @@ export async function moveDocItem(
       if (Object.keys(patch).length) await docItems.update(sibling, patch);
     }
     if (wasPrivate !== toPrivate) {
-      for (const r of branch) await docItems.update(r, { privado: toPrivate ? 'SIM' : '' });
+      for (const r of branch) {
+        await docItems.update(r, { privado: toPrivate ? 'SIM' : '' });
+        const moved = (await docItems.byId(r.data.id))!;
+        await platform().store.mergeLive(docLiveKey(r.data.id), channelFields(moved));
+      }
     }
   }, docsLock(orgId));
   return tree(orgId, who);

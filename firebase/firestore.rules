@@ -24,7 +24,9 @@ service cloud.firestore {
     match /live/{key} {
       // Documento que ainda não existe não tem nada para mostrar (a tela começa a escutar antes da 1ª consulta).
       // Só por id (get): listar revelaria os canais da org, inclusive de páginas privadas do Documentos.
-      allow get: if signedIn() && active() && (resource == null || canSee(resource.data.org));
+      // Canal de página privada do Documentos (`dono` preenchido): só o dono lê.
+      allow get: if signedIn() && active() && (resource == null || (canSee(resource.data.org)
+        && resource.data.get('dono', '') in ['', request.auth.token.email.lower()]));
       allow write: if false;
     }
 

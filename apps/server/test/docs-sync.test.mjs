@@ -117,6 +117,21 @@ describe('documentos: edição simultânea', () => {
     assert.ok((sync.state?.length ?? 0) <= 900_000);
   });
 
+  test('canal de página privada guarda o dono (a regra só deixa ele ler); volta à org e o dono sai', async () => {
+    const { env, org, t, page } = await setup();
+    await env.gs.setDocCursor(t(ANA), page.id, '{}');
+    assert.equal(env.state.live.get(`docs.${page.id}`).dono, '');
+    await env.gs.moveDocItem(t(ANA), page.id, null, null, true);
+    assert.equal(env.state.live.get(`docs.${page.id}`).dono, ANA);
+    await env.gs.pushDocUpdate(t(ANA), page.id, typing(new Y.Doc(), 'x'), 0);
+    assert.equal(env.state.live.get(`docs.${page.id}`).dono, ANA);
+    const fresh = await env.gs.createDocItem(t(ANA), org.id, { parentId: null, private: true, title: 'P' });
+    await env.gs.pushDocUpdate(t(ANA), fresh.id, typing(new Y.Doc(), 'y'), 0);
+    assert.equal(env.state.live.get(`docs.${fresh.id}`).dono, ANA);
+    await env.gs.moveDocItem(t(ANA), page.id, null, null, false);
+    assert.equal(env.state.live.get(`docs.${page.id}`).dono, '');
+  });
+
   test('cursor aparece no canal e some depois de 25 s', async () => {
     const { env, t, page } = await setup();
     await env.gs.setDocCursor(t(ANA), page.id, '{"a":1}');
