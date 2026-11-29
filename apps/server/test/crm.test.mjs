@@ -178,6 +178,17 @@ describe('crm', () => {
     assert.equal((await env.gs.getDeal(tokens[MEMBER], d.id)).tagIds.length, 1);
   });
 
+  test('sem o app Contatos, o CRM não lista nem grava contato (as oportunidades continuam)', async () => {
+    const { env, tokens, org, stage } = await setup();
+    const c = await env.gs.createContact(tokens[MEMBER], org.id, { kind: 'PERSON', name: 'Fulana', email: '', phone: '', companyId: null, jobTitle: '', document: '', stateRegistration: '', municipalRegistration: '', website: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', country: '', tags: [], notes: '', photo: null });
+    const d = await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id, { contactId: c.id }));
+    await env.gs.setOrgApps(tokens[OWNER], org.id, ['projetos', 'crm']);
+    const board = await env.gs.getCrmBoard(tokens[MEMBER], org.id);
+    assert.equal(board.deals.find((x) => x.id === d.id).contactId, null, 'sem Contatos, o quadro não mostra o contato');
+    await assert.rejects(() => env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id, { contactId: c.id })), /app Contatos não está instalado/);
+    await env.gs.createDeal(tokens[MEMBER], org.id, deal(stage('Leads').id)); // sem contato, normal
+  });
+
   test('app CRM desinstalado: servidor recusa', async () => {
     const { env, tokens, org } = await setup();
     await env.gs.setOrgApps(tokens[OWNER], org.id, ['projetos', 'contatos']);

@@ -35,6 +35,7 @@ import {
   crmTags,
   crmTasks,
   findContactById,
+  findOrgById,
   listContactRows,
   listOrgMembers,
   type CrmDealRow,
@@ -49,7 +50,7 @@ import { listDealForms, removeDealForms } from '../forms/service';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
+import { enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 const APP = 'crm';
 const NOT_FOUND = 'Oportunidade não encontrada.';
@@ -186,9 +187,15 @@ interface Lookups {
   tasks: Map<string, CrmTaskRow[]>;
 }
 
+/** O contato da oportunidade vem do app Contatos: sem ele instalado, o CRM não lista nem grava contato. */
+async function contactsInstalled(orgId: string): Promise<boolean> {
+  const org = await findOrgById(orgId);
+  return !!org && enabledApps(org).includes('contatos');
+}
+
 async function lookups(orgId: string): Promise<Lookups> {
   // Leituras independentes vão juntas (cada ida ao Firestore custa dezenas de ms).
-  const [taskRows, stageRows, contactRows] = await Promise.all([crmTasks.list(orgId), ensureStages(orgId), listContactRows(orgId)]);
+  const [taskRows, stageRows, contactRows] = await Promise.all([crmTasks.list(orgId), ensureStages(orgId), contactsInstalled(orgId).then((on) => (on ? listContactRows(orgId) : []))]);
   const tasks = new Map<string, CrmTaskRow[]>();
   for (const row of taskRows) {
     const list = tasks.get(row.data.oportunidade_id);
@@ -381,6 +388,7 @@ async function resolveTags(orgId: string, names: string[]): Promise<string[]> {
 
 async function checkContact(orgId: string, id: string | null, what: string): Promise<string> {
   if (!id) return '';
+  if (!(await contactsInstalled(orgId))) throw new PublicError('O app Contatos não está instalado nesta organização.');
   const contact = await findContactById(id);
   if (!contact || contact.data.org_id !== orgId) throw new PublicError(`${what} não encontrado. Escolha outro.`);
   return id;
@@ -400,11 +408,14 @@ async function stageOf(orgId: string, stageId: string): Promise<CrmStage> {
   return stage;
 }
 
-async function dataColumns(orgId: string, session: AuthSession, input: DealInput, currentOwners: string[] = []) {
+async function dataColumns(orgId: string, session: AuthSession, input: DealInput, currentOwners: string[] = [], current?: { contato_id: string; indicado_por: string }) {
+  // Sem o app Contatos, a tela não mostra os campos de contato: o que já estava gravado fica como estava (volta a
+  // aparecer se o app for reinstalado no prazo).
+  const keep = current && !(await contactsInstalled(orgId));
   return {
     titulo: input.title,
     prioridade: String(input.priority),
-    contato_id: await checkContact(orgId, input.contactId, 'Contato'),
+    contato_id: keep ? current.contato_id : await checkContact(orgId, input.contactId, 'Contato'),
     receita_centavos: input.expectedRevenue === null ? '' : String(input.expectedRevenue),
     probabilidade: input.probability === null ? '' : String(input.probability),
     responsaveis: await checkOwners(orgId, session, input.owners, currentOwners),
@@ -414,7 +425,7 @@ async function dataColumns(orgId: string, session: AuthSession, input: DealInput
     campanha: input.campaign,
     meio: input.medium,
     origem: input.source,
-    indicado_por: await checkContact(orgId, input.referredById, 'Contato que indicou'),
+    indicado_por: keep ? current.indicado_por : await checkContact(orgId, input.referredById, 'Contato que indicou'),
   };
 }
 
@@ -453,7 +464,7 @@ export async function updateDeal(session: AuthSession, id: string, input: DealIn
     const row = await crmDeals.byId(id);
     if (!row) throw new PublicError(NOT_FOUND);
     await crmDeals.update(row, {
-      ...(await dataColumns(orgId, session, input, splitList(row.data.responsaveis))),
+      ...(await dataColumns(orgId, session, input, splitList(row.data.responsaveis), row.data)),
       atualizado_em: now(),
       atualizado_por: session.user.email,
     });

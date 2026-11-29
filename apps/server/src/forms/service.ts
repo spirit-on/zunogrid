@@ -45,7 +45,7 @@ import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { setLockScope } from '../platform/context';
 import { appUrl, emailHtml, sendEmail } from '../mail';
-import { requireAppRole, requireOrgAccess, requireOrgApp, type AppAccess } from '../orgs/access';
+import { requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 
 /** Dono dos anexos enviados pelo link aberto (registro = id do formulário). */
 export const FORMS_OWNER = 'formularios';
@@ -103,15 +103,9 @@ const formRows = async (orgId: string) => (await forms.list(orgId)).sort((a, b) 
 const APP = 'formularios' as const;
 type FormsAccess = AppAccess & { email: string };
 
-/**
- * Acesso ao app Formulários com o e-mail de quem está usando (para "quem criou"). `installed: false` só para listar os
- * modelos (o CRM usa, mesmo sem o app instalado).
- */
-async function orgAccess(session: AuthSession, orgId: string, installed = true): Promise<FormsAccess> {
-  const email = session.user.email.toLowerCase();
-  if (installed) return { ...await requireOrgApp(session, orgId, APP), email };
-  const access = await requireOrgAccess(session, orgId);
-  return { ...access, appRole: access.appRoles[APP], email };
+/** Acesso ao app Formulários (instalado) com o e-mail de quem está usando (para "quem criou"). O CRM também passa por aqui. */
+async function orgAccess(session: AuthSession, orgId: string): Promise<FormsAccess> {
+  return { ...(await requireOrgApp(session, orgId, APP)), email: session.user.email.toLowerCase() };
 }
 
 /** Acha o formulário e confere o acesso ("não é seu" = "não existe"). */
@@ -132,7 +126,7 @@ async function formFor(session: AuthSession, row: FormRow): Promise<FormTemplate
 }
 
 export async function listFormTemplates(session: AuthSession, orgId: string): Promise<FormTemplate[]> {
-  const access = await orgAccess(session, orgId, false);
+  const access = await orgAccess(session, orgId);
   let rows = await formRows(orgId);
   if (!rows.length) {
     // Primeira vez: formulários padrão. Uma org que apagou todos ganha de novo (melhor que uma tela vazia).
@@ -293,6 +287,7 @@ export async function removeDealForms(orgId: string, dealId: string): Promise<vo
 export async function createDealFormLink(session: AuthSession, dealId: string, templateId: string, days: number): Promise<Deal> {
   const { row: deal } = await requireDeal(session, dealId, 'EDITOR');
   const orgId = deal.data.org_id;
+  await orgAccess(session, orgId); // o modelo vem do app Formulários: precisa estar instalado
   const template = await forms.byId(templateId);
   if (!template || template.data.org_id !== orgId) throw new PublicError(NOT_FOUND_FORM);
   await withScriptLock(async () => {

@@ -299,11 +299,13 @@ describe('formulários: papéis', () => {
     await assert.rejects(() => env.gs.deleteFormTemplate(tokens[MEMBER], mine.id), /não tem permissão/);
   });
 
-  test('formulários exigem o app instalado, menos listFormTemplates', async () => {
-    const { env, tokens, org } = await setup();
+  test('formulários exigem o app instalado, inclusive para o CRM gerar link', async () => {
+    const { env, tokens, org, deal } = await setup();
+    const [template] = await env.gs.listFormTemplates(tokens[MEMBER], org.id);
     await env.gs.setOrgApps(tokens[OWNER], org.id, ['crm']);
     await assert.rejects(() => env.gs.saveFormTemplate(tokens[MEMBER], org.id, null, input('Xis')), /não está instalado/);
-    assert.ok((await env.gs.listFormTemplates(tokens[MEMBER], org.id)).length > 0);
+    await assert.rejects(() => env.gs.listFormTemplates(tokens[MEMBER], org.id), /O app Formulários não está instalado/);
+    await assert.rejects(() => env.gs.createDealFormLink(tokens[MEMBER], deal.id, template.id, 10), /O app Formulários não está instalado/);
   });
 
   test('anexos: Leitor do CRM baixa e não envia; Editor exclui o que enviou; Administrador do app exclui o alheio', async () => {
