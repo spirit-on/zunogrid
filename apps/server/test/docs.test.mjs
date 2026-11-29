@@ -142,6 +142,16 @@ describe('documentos: árvore', () => {
     await env.gs.deleteDocItem(t(APP_ADMIN), hers.id);
   });
 
+  test('editor não exclui página de outro pendurada sob a sua; admin do app exclui a subárvore', async () => {
+    const { env, t, page } = await setup();
+    const mine = await page(EDITOR, { title: 'Minha' });
+    const hers = await page(OTHER, { title: 'Dela' });
+    await env.gs.moveDocItem(t(EDITOR), hers.id, mine.id, null, false);
+    await assert.rejects(env.gs.deleteDocItem(t(EDITOR), mine.id), /subpáginas de outras pessoas/);
+    assert.equal(env.records('docs_itens').length, 2);
+    assert.deepEqual((await env.gs.deleteDocItem(t(APP_ADMIN), mine.id)).sort(), [mine.id, hers.id].sort());
+  });
+
   test('app não instalado recusa', async () => {
     const { env, org, t } = await setup(['projetos']);
     await assert.rejects(env.gs.listDocItems(t(OWNER), org.id), /não está instalado|não encontrad/);

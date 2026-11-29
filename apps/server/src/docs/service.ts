@@ -230,6 +230,10 @@ export async function deleteDocItem(session: AuthSession, itemId: string): Promi
   return withScriptLock(async () => {
     // A subárvore inteira, inclusive o que a pessoa não veria (na mesma seção, então nada de privado alheio).
     const rows = subtree(await docItems.list(orgId), itemId);
+    // Senão bastaria pendurar a página de alguém sob uma sua e excluir a de cima.
+    if (who.appRole !== 'ADMIN' && !rows.every((r) => isMine(r, who))) {
+      throw new PublicError('Esta página tem subpáginas de outras pessoas. Mova-as antes, ou peça ao Administrador do app.');
+    }
     await removeDocRows(orgId, rows);
     return rows.map((r) => r.data.id);
   }, docsLock(orgId));
