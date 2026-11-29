@@ -125,3 +125,12 @@ describe('desempenho: feedback', () => {
     assert.equal(env.mem.collections.get('desempenho_feedbacks')?.size ?? 0, 0);
   });
 });
+
+describe('desempenho: loja', () => {
+  test('instalar o Desempenho leva o RH junto', async () => {
+    const { env, tokens } = await (await import('./helpers.mjs')).loggedIn([{ email: OWNER, nome: 'Dona', papel: 'OWNER' }]);
+    const org = await env.gs.createOrganization(tokens[OWNER], { name: 'Beta', key: 'BETA', logo: null });
+    const after = await env.gs.setOrgApps(tokens[OWNER], org.id, ['desempenho']);
+    assert.deepEqual([...after.apps].sort(), ['desempenho', 'rh']);
+  });
+});

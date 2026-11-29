@@ -11,6 +11,7 @@ import {
   ActionIcon,
   NavLink,
   Select,
+  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
@@ -18,10 +19,10 @@ import {
   Title,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconCheck, IconClockHour4, IconDotsVertical, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconClockHour4, IconDotsVertical, IconInfoCircle, IconLayoutGrid, IconList, IconPackage, IconSearch, IconTrash } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { APP_CATEGORIES, APP_DATA_SUMMARY, APP_DEPENDENTS, APP_REMOVAL_DAYS, APPS, type AppCategory, type AppDefinition, type AppId } from '@smarthub/shared';
+import { APP_BUNDLES, APP_CATEGORIES, APP_DATA_SUMMARY, APP_DEPENDENTS, APP_REMOVAL_DAYS, APP_REQUIRES, APPS, type AppBundle, type AppCategory, type AppDefinition, type AppId } from '@smarthub/shared';
 import { api, errorMessage } from '../api';
 import { useSession } from '../auth/useAuth';
 import { EntityAvatar } from '../components/EntityAvatar';
@@ -35,6 +36,9 @@ import classes from './apps.module.css';
 
 type StatusFilter = 'all' | 'installed' | 'available';
 const STATUS_LABELS: Record<StatusFilter, string> = { all: 'Tudo', installed: 'Instalados', available: 'Não instalados' };
+
+const VIEW_KEY = 'smarthub.store.view';
+const appById = (id: AppId) => APPS.find((a) => a.id === id)!;
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const formatDate = (iso: string) => dateFormat.format(new Date(iso));
@@ -61,6 +65,12 @@ export function AppStorePage() {
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<AppDefinition | null>(null);
   const [uninstalling, setUninstalling] = useState<AppDefinition | null>(null);
+  const [bundle, setBundle] = useState<AppBundle | null>(null);
+  const [view, setViewState] = useState<'cards' | 'list'>(() => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards'));
+  const setView = (v: 'cards' | 'list') => {
+    localStorage.setItem(VIEW_KEY, v);
+    setViewState(v);
+  };
 
   const installed = (id: AppId) => org.apps.includes(id);
   /** Desinstalado com dados à espera de serem apagados (reinstalar no prazo devolve tudo). */
@@ -81,19 +91,26 @@ export function AppStorePage() {
   const categoryCount = (id: AppCategory) => APPS.filter((a) => a.category === id && byStatus(a, status)).length;
   const statusCount = (s: StatusFilter) => APPS.filter((a) => byStatus(a, s)).length;
 
-  const setInstalled = async (app: AppDefinition, on: boolean) => {
-    setBusy(app.id);
+  /** Liga/desliga apps; ligar leva junto o que o app precisa (`APP_REQUIRES`, o servidor faz o mesmo). */
+  const change = async (ids: AppId[], on: boolean) => {
+    setBusy(ids[0]!);
     setError(null);
     try {
-      const next = APPS.filter((a) => (a.id === app.id ? on : installed(a.id))).map((a) => a.id);
+      const target = new Set(ids);
+      if (on) for (const id of ids) for (const need of APP_REQUIRES[id] ?? []) target.add(need);
+      const next = APPS.filter((a) => (target.has(a.id) ? on : installed(a.id))).map((a) => a.id);
       upsert(await api.setOrgApps(token, org.id, next));
       setUninstalling(null);
+      setBundle(null);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(null);
     }
   };
+  const setInstalled = (app: AppDefinition, on: boolean) => change([app.id], on);
+  const missingOf = (b: AppBundle) => b.apps.filter((id) => !installed(id) && appById(id).status === 'ready');
+  const showBundles = org.canManage && status !== 'installed' && category === 'all' && !query.trim();
 
   const actions = (app: AppDefinition, inModal = false) => {
     const isOn = installed(app.id);
@@ -202,6 +219,59 @@ export function AppStorePage() {
           </Alert>
         )}
 
+        {showBundles && (
+          <Stack gap="xs">
+            <Group gap={6}>
+              <IconPackage size={18} />
+              <Text fw={600}>Pacotes</Text>
+              <Text size="sm" c="dimmed">
+                instale vários apps de uma vez
+              </Text>
+            </Group>
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 5 }} spacing="sm">
+              {APP_BUNDLES.map((b) => {
+                const missing = missingOf(b);
+                return (
+                  <Card key={b.id} withBorder radius="sm" p="sm" className={classes.bundleCard}>
+                    <Text fw={600}>{b.name}</Text>
+                    <Text size="xs" c="dimmed" lineClamp={2}>
+                      {b.description}
+                    </Text>
+                    <Group gap={4} my={6}>
+                      {b.apps.map((id) => (
+                        <Box key={id} className={classes.bundleIcon} data-on={installed(id) || undefined} title={appById(id).name}>
+                          <AppIcon app={id} size={24} />
+                        </Box>
+                      ))}
+                    </Group>
+                    {missing.length === 0 ? (
+                      <Badge variant="light" color="teal" leftSection={<IconCheck size={12} />} style={{ alignSelf: 'flex-start' }}>
+                        Tudo instalado
+                      </Badge>
+                    ) : (
+                      <Button variant="light" size="sm" onClick={() => setBundle(b)} loading={!!busy && bundle?.id === b.id}>
+                        {missing.length === b.apps.length ? `Instalar pacote (${missing.length})` : `Instalar o que falta (${missing.length})`}
+                      </Button>
+                    )}
+                  </Card>
+                );
+              })}
+            </SimpleGrid>
+          </Stack>
+        )}
+
+        <Group justify="flex-end" mb={-8}>
+          <SegmentedControl
+            size="xs"
+            value={view}
+            onChange={(v) => setView(v as 'cards' | 'list')}
+            data={[
+              { value: 'cards', label: <IconLayoutGrid size={16} aria-label="Cartões" /> },
+              { value: 'list', label: <IconList size={16} aria-label="Lista" /> },
+            ]}
+          />
+        </Group>
+
         <div className={classes.storeLayout}>
           <Box component="nav" aria-label="Filtros" visibleFrom="md" className={classes.storeNav}>
             <Text className={classes.navTitle}>Aplicativos</Text>
@@ -217,6 +287,44 @@ export function AppStorePage() {
               <Text c="dimmed" size="sm" ta="center" py="xl">
                 Nenhum aplicativo encontrado.
               </Text>
+            ) : view === 'list' ? (
+              <Card withBorder radius="sm" p={0}>
+                {visible.map((app) => (
+                  <div key={app.id} className={classes.storeRow}>
+                    <Box className={classes.bundleIcon} data-on>
+                      <AppIcon app={app.id} size={28} />
+                    </Box>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Group gap={6} wrap="nowrap">
+                        <Text fw={600} size="sm" truncate>
+                          {app.name}
+                        </Text>
+                        {app.status === 'soon' && <SoonBadge />}
+                        {installed(app.id) && <IconCheck size={14} color="var(--mantine-color-teal-6)" aria-label="Instalado" />}
+                      </Group>
+                      <Text size="xs" c="dimmed" truncate>
+                        {removalOf(app.id) ? `Dados apagados em ${formatDate(removalOf(app.id)!)}` : app.description}
+                      </Text>
+                    </div>
+                    <Group gap={4} wrap="nowrap">
+                      {installed(app.id) ? (
+                        <Button size="sm" variant="light" component={Link} to={`/o/${org.key}/${app.id}`}>
+                          Abrir
+                        </Button>
+                      ) : (
+                        org.canManage && (
+                          <Button size="sm" onClick={() => setInstalled(app, true)} loading={busy === app.id}>
+                            {removalOf(app.id) ? 'Reinstalar' : 'Instalar'}
+                          </Button>
+                        )
+                      )}
+                      <ActionIcon variant="subtle" color="gray" size={40} onClick={() => setDetails(app)} aria-label={`Saiba mais sobre ${app.name}`}>
+                        <IconInfoCircle size={20} />
+                      </ActionIcon>
+                    </Group>
+                  </div>
+                ))}
+              </Card>
             ) : (
               <SimpleGrid cols={{ base: 1, sm: 2, lg: 3, xl: 4 }} spacing="md">
                 {visible.map((app) => (
@@ -326,6 +434,43 @@ export function AppStorePage() {
               </Text>
             )}
             {actions(details, true)}
+          </Stack>
+        )}
+      </Modal>
+
+      {/* Confirmação do pacote */}
+      <Modal opened={!!bundle} onClose={() => setBundle(null)} title={`Instalar ${bundle?.name ?? ''}?`} centered radius="sm" closeButtonProps={{ className: 'touch-target', 'aria-label': 'Fechar' }}>
+        {bundle && (
+          <Stack gap="md">
+            <Text size="sm">Estes apps passam a aparecer para todos os membros de {org.name}:</Text>
+            <Stack gap={6}>
+              {missingOf(bundle).map((id) => (
+                <Group key={id} gap="sm" wrap="nowrap">
+                  <AppIcon app={id} size={28} />
+                  <div style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={600}>
+                      {appById(id).name}
+                    </Text>
+                    <Text size="xs" c="dimmed" truncate>
+                      {appById(id).description}
+                    </Text>
+                  </div>
+                </Group>
+              ))}
+            </Stack>
+            {bundle.apps.some((id) => appById(id).status === 'soon') && (
+              <Text size="xs" c="dimmed">
+                Os apps &quot;em breve&quot; do pacote ficam de fora até ficarem prontos.
+              </Text>
+            )}
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" onClick={() => setBundle(null)} disabled={!!busy}>
+                Cancelar
+              </Button>
+              <Button loading={!!busy} onClick={() => void change(missingOf(bundle), true)}>
+                Instalar {missingOf(bundle).length} {missingOf(bundle).length === 1 ? 'app' : 'apps'}
+              </Button>
+            </Group>
           </Stack>
         )}
       </Modal>

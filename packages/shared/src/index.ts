@@ -472,6 +472,29 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
 };
 
 /** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
+/** Apps que precisam de outro para funcionar: a loja instala junto (e o servidor recusa sem). */
+export const APP_REQUIRES: Partial<Record<AppId, AppId[]>> = {
+  desempenho: ['rh'],
+};
+
+/**
+ * Pacotes da loja: instalam vários apps de uma vez (só os prontos; os "em breve" entram quando ficarem prontos). Um
+ * app pode estar em mais de um pacote.
+ */
+export interface AppBundle {
+  id: string;
+  name: string;
+  description: string;
+  apps: AppId[];
+}
+export const APP_BUNDLES: readonly AppBundle[] = [
+  { id: 'pessoas', name: 'Gestão de Pessoas', description: 'Cadastro de pessoas, organograma, avaliação de desempenho, feedbacks e metas.', apps: ['rh', 'desempenho', 'okrs'] },
+  { id: 'comunicacao', name: 'Comunicação', description: 'Chat, feed, chamadas e documentos do time.', apps: ['conversas', 'reunioes', 'documentos'] },
+  { id: 'comercial', name: 'Comercial', description: 'Contatos, funil de vendas e formulários.', apps: ['contatos', 'crm', 'formularios'] },
+  { id: 'projetos', name: 'Projetos e Agilidade', description: 'Kanban, metas, retrospectivas e estimativas.', apps: ['projetos', 'okrs', 'retro', 'poker'] },
+  { id: 'dinamicas', name: 'Dinâmicas de time', description: 'Sorteios, quizzes, retrospectivas e planning poker.', apps: ['roleta', 'quiz', 'retro', 'poker'] },
+];
+
 export const APP_DEPENDENTS: Partial<Record<AppId, string>> = {
   rh: 'O Desempenho para de funcionar (as pessoas e os gestores vêm do RH).',
   contatos: 'O CRM deixa de mostrar e escolher o contato das oportunidades.',

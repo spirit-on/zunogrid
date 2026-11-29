@@ -92,3 +92,40 @@
   top: 10px;
   right: 10px;
 }
+
+.bundleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bundleCard > :last-child {
+  margin-top: auto;
+}
+
+.bundleIcon {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
+  opacity: 0.45;
+}
+
+.bundleIcon[data-on] {
+  opacity: 1;
+}
+
+/* Loja em lista: uma linha por app. */
+.storeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  min-height: 56px;
+  padding: 8px var(--mantine-spacing-sm);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.storeRow:last-child {
+  border-bottom: 0;
+}

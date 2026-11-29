@@ -500,6 +500,13 @@ O `viewport` é definido em `apps/web/index.html`.
   `:appId`, envolva a página em `<AppGate app="<id>">` e use `useOrg()` para a org atual. **Declare o que apagar**
   quando o app for desinstalado: passos em `PURGE` (`apps/server/src/orgs/purge.ts`, filhos antes dos pais; todo
   filtro prende `org_id` ou um `*_id`) e o resumo em `APP_DATA_SUMMARY`.
+- **Pacotes e dependências** (`APP_BUNDLES`, `APP_REQUIRES` no shared): a loja mostra os pacotes (Gestão de Pessoas,
+  Comunicação, Comercial, Projetos e Agilidade, Dinâmicas de time) para quem gerencia a org, e "Instalar pacote"
+  liga de uma vez os apps prontos que faltam. Instalar um app leva junto o que ele precisa (Desempenho → RH), no
+  front e no servidor (`setOrgApps`, só para o app que chega agora). A loja também tem visão em lista
+  (`smarthub.store.view`). O lançador da org tem busca (Enter abre o primeiro), favoritos
+  (`smarthub.apps.fav.<org>`), "usados por último" (`smarthub.apps.recent.<org>`) e agrupa por categoria com mais
+  de 8 apps.
 - **Ícones dos apps** (`apps/AppIcon.tsx`): desenho próprio, 64×64, 2–3 formas chapadas sobrepostas, paleta da
   Spiriton. Não copie ícones de outros produtos (nem do Odoo).
 - Cards ou ícones: toda grade (orgs, apps, projetos) tem o seletor de visão (`entities/view.tsx`); a escolha fica

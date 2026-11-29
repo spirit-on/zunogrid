@@ -1,5 +1,6 @@
 import {
   APP_REMOVAL_DAYS,
+  APP_REQUIRES,
   APPS,
   isGlobalManager,
   type AppId,
@@ -93,6 +94,8 @@ export async function setOrgApps(session: AuthSession, orgId: string, apps: AppI
     const org = access.org;
     const before = new Set(enabledApps(org));
     const on = new Set(apps);
+    // App que chega agora leva junto o que ele precisa (ex.: Desempenho → RH).
+    for (const id of [...on]) if (!before.has(id)) for (const need of APP_REQUIRES[id] ?? []) on.add(need);
     const removals = appRemovals(org);
     const at = Date.now();
     for (const app of APPS) {
