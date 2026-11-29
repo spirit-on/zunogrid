@@ -41,7 +41,12 @@ async function world() {
     const game = await env.gs.startQuizGame(t, quiz.id);
     const opened = await env.gs.openQuizGame(t, game.id);
     const room = await env.gs.createPokerRoom(t, org.id, { title: 'Sala', deck: 'fibonacci', cards: [] }, ['História']);
-    return { org, deal: d, retro, game, liveId: opened.liveId, room };
+    const page = await env.gs.createDocItem(t, org.id, { parentId: null, private: false, title: 'Guia' });
+    await env.gs.createDocItem(tokens[ANA], org.id, { parentId: null, private: true, title: 'Rascunho' });
+    await env.gs.pushDocUpdate(t, page.id, 'AQHWqPflDgAEAQF0BU9sw6EhAA==', 0);
+    await env.gs.setDocCursor(t, page.id, '{}');
+    await env.gs.uploadAttachment(t, { owner: 'documentos', recordId: page.id, name: 'foto.png', mimeType: 'image/png', data: PDF });
+    return { org, deal: d, retro, game, liveId: opened.liveId, room, page };
   };
   const acme = await fill('Acme', 'ACME');
   const beta = await fill('Beta', 'BETA');
@@ -49,7 +54,7 @@ async function world() {
 }
 
 const byOrg = (env, collection, orgId) => env.records(collection).filter((r) => r.org_id === orgId);
-const REMOVED = ['contatos', 'crm', 'formularios', 'retro', 'quiz', 'poker'];
+const REMOVED = ['contatos', 'crm', 'formularios', 'documentos', 'retro', 'quiz', 'poker'];
 const COLLECTIONS = {
   contatos: ['contatos', 'marcadores_contato'],
   crm: ['crm_etapas', 'crm_oportunidades', 'crm_historico', 'crm_tarefas', 'crm_marcadores', 'formularios_links'],
@@ -57,6 +62,7 @@ const COLLECTIONS = {
   retro: ['retros', 'retro_cartoes', 'retro_acoes'],
   quiz: ['quizzes', 'quiz_partidas', 'quiz_jogadores', 'quiz_respostas'],
   poker: ['poker_salas', 'poker_itens'],
+  documentos: ['docs_itens', 'docs_conteudo', 'docs_atualizacoes'],
 };
 
 /** Roda rodadas pequenas até terminar (conta quantas foram). */
@@ -73,9 +79,11 @@ describe('limpeza dos apps desinstalados', () => {
     const { env, tokens, acme, beta } = await world();
     const t = tokens[OWNER];
     const betaCounts = Object.fromEntries(Object.values(COLLECTIONS).flat().map((c) => [c, byOrg(env, c, beta.org.id).length]));
-    assert.ok(byOrg(env, 'crm_oportunidades', acme.org.id).length === 1 && byOrg(env, 'anexos', acme.org.id).length === 1);
+    assert.ok(byOrg(env, 'crm_oportunidades', acme.org.id).length === 1 && byOrg(env, 'anexos', acme.org.id).length === 2);
     assert.ok([...env.state.files.keys()].some((p) => p.startsWith(`anexos/${acme.org.id}/crm/`)));
     assert.ok(env.state.live.has(`retro.${acme.retro.id}`), 'canal ao vivo da retro existe');
+    assert.equal(byOrg(env, 'docs_itens', acme.org.id).length, 2);
+    assert.equal(byOrg(env, 'docs_atualizacoes', acme.org.id).length, 1);
 
     await env.gs.setOrgApps(t, acme.org.id, ['projetos', 'roleta']);
     env.state.clockOffset = 29 * DAY;
@@ -90,6 +98,9 @@ describe('limpeza dos apps desinstalados', () => {
     assert.equal(byOrg(env, 'anexos', acme.org.id).length, 0);
     assert.ok(![...env.state.files.keys()].some((p) => p.startsWith(`anexos/${acme.org.id}/crm/`)), 'arquivos do CRM apagados');
     assert.ok(!env.state.live.has(`retro.${acme.retro.id}`) && !env.state.live.has(`poker.${acme.room.id}`), 'canais ao vivo apagados');
+    assert.ok(!env.state.live.has(`docs.${acme.page.id}`), 'canal da página apagado');
+    assert.ok(![...env.state.files.keys()].some((p) => p.startsWith(`anexos/${acme.org.id}/documentos/`)), 'imagens das páginas apagadas');
+    assert.ok(env.state.live.has(`docs.${beta.page.id}`), 'canal da Beta intacto');
     if (acme.liveId) assert.deepEqual(env.state.pub.get(acme.liveId), { gone: true }, 'visão pública do quiz vira gone');
 
     for (const [c, n] of Object.entries(betaCounts)) assert.equal(byOrg(env, c, beta.org.id).length, n, `${c} da Beta intacto`);

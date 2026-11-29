@@ -89,6 +89,13 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
     ),
     attachmentFiles('formularios'),
   ],
+  documentos: [
+    attachmentRows('documentos'),
+    plain('docs_atualizacoes'),
+    plain('docs_conteudo'),
+    parent('docs_itens', async (_orgId, item) => removeLiveDocs([`docs.${item.docId}`])),
+    attachmentFiles('documentos'),
+  ],
   roleta: [plain('roletas')],
   retro: [
     parent('retros', async (orgId, retro) => {
