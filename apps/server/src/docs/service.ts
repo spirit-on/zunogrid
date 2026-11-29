@@ -22,7 +22,8 @@ export const docLiveKey = (itemId: string) => `docs.${itemId}`;
 
 /**
  * Campos fixos do canal `live/docs.<id>`: a org e, se a página for privada, o dono (e-mail). A regra do Firestore só
- * deixa o dono ler o canal de uma privada (quem viu a página antes de ela ir para o Privado sabe o id).
+ * deixa o dono ler o canal de uma privada (quem viu a página antes de ela ir para o Privado sabe o id). Gravados só ao
+ * criar e ao mover, sob a trava da árvore; edições e cursores não mexem no `dono`.
  */
 export const channelFields = (row: DocItemRow) => ({ org: row.data.org_id, dono: row.data.privado === 'SIM' ? row.data.criado_por.toLowerCase() : '' });
 
@@ -154,7 +155,10 @@ export async function createDocItem(session: AuthSession, orgId: string, input: 
       editado_por: who.email,
       editado_em: at,
     });
-    return toDocItem((await docItems.byId(id))!, who, await userNames());
+    const created = (await docItems.byId(id))!;
+    // O canal já nasce com o dono (página privada): a regra do Firestore só deixa ele ler.
+    await platform().store.mergeLive(docLiveKey(id), channelFields(created));
+    return toDocItem(created, who, await userNames());
   }, docsLock(orgId));
 }
 

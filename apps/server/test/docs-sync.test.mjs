@@ -120,14 +120,18 @@ describe('documentos: edição simultânea', () => {
   test('canal de página privada guarda o dono (a regra só deixa ele ler); volta à org e o dono sai', async () => {
     const { env, org, t, page } = await setup();
     await env.gs.setDocCursor(t(ANA), page.id, '{}');
-    assert.equal(env.state.live.get(`docs.${page.id}`).dono, '');
+    assert.ok(!env.state.live.get(`docs.${page.id}`).dono);
     await env.gs.moveDocItem(t(ANA), page.id, null, null, true);
     assert.equal(env.state.live.get(`docs.${page.id}`).dono, ANA);
     await env.gs.pushDocUpdate(t(ANA), page.id, typing(new Y.Doc(), 'x'), 0);
     assert.equal(env.state.live.get(`docs.${page.id}`).dono, ANA);
     const fresh = await env.gs.createDocItem(t(ANA), org.id, { parentId: null, private: true, title: 'P' });
+    assert.equal(env.state.live.get(`docs.${fresh.id}`)?.dono, ANA, 'canal nasce com o dono');
+    // Edições e cursores não regravam o dono (só criar e mover, sob a trava da árvore): sem corrida com mover.
+    env.state.live.get(`docs.${fresh.id}`).dono = 'marca';
     await env.gs.pushDocUpdate(t(ANA), fresh.id, typing(new Y.Doc(), 'y'), 0);
-    assert.equal(env.state.live.get(`docs.${fresh.id}`).dono, ANA);
+    await env.gs.setDocCursor(t(ANA), fresh.id, '{}');
+    assert.equal(env.state.live.get(`docs.${fresh.id}`).dono, 'marca');
     await env.gs.moveDocItem(t(ANA), page.id, null, null, false);
     assert.equal(env.state.live.get(`docs.${page.id}`).dono, '');
   });

@@ -4,7 +4,7 @@ import { docContents, docUpdates, userNames, type DocContentRow, type DocItemRow
 import { PublicError } from '../lib/errors';
 import { withScriptLock } from '../lib/lock';
 import { platform } from '../platform/context';
-import { canEditItem, channelFields, docLiveKey, requireDocItem, toDocItem, type Access } from './service';
+import { canEditItem, docLiveKey, requireDocItem, toDocItem, type Access } from './service';
 import { requireAppRole } from '../orgs/access';
 
 /**
@@ -66,7 +66,8 @@ function merge(state: string, updates: string[]): string | null {
 }
 
 async function bumpChannel(row: DocItemRow, seq: number): Promise<void> {
-  await platform().store.mergeLive(docLiveKey(row.data.id), { ...channelFields(row), versao: String(seq) });
+  // Sem `dono`: ele só é gravado ao criar e ao mover (sob a trava da árvore), para uma edição não regravar o antigo.
+  await platform().store.mergeLive(docLiveKey(row.data.id), { org: row.data.org_id, versao: String(seq) });
 }
 
 export async function pushDocUpdate(session: AuthSession, itemId: string, data: string, since: number): Promise<DocSync> {
@@ -141,5 +142,5 @@ async function writeCursor(row: DocItemRow, who: Access, name: string, cursor: s
   if (cursor !== null && mine && mine.c === cursor && mine.n === name && at - mine.t < CURSOR_MIN_GAP_MS && !stale.length) return;
   const cursores: Record<string, CursorMark | null> = { [me]: cursor === null ? null : { n: name, c: cursor, t: at } };
   for (const k of stale) cursores[k] = null; // null = apagar o campo
-  await platform().store.mergeLive(key, { ...channelFields(row), cursores });
+  await platform().store.mergeLive(key, { org: row.data.org_id, cursores });
 }
