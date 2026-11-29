@@ -1,0 +1,16 @@
+{
+  "name": "Zunogrid",
+  "short_name": "Zunogrid",
+  "description": "Apps do time: conversas, documentos, CRM e mais.",
+  "lang": "pt-BR",
+  "start_url": "/#/organizacoes",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#5b1fa6",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

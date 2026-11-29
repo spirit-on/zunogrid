@@ -88,6 +88,16 @@ const ICONS: Record<AppId, ReactNode> = {
       <rect x="17" y="43" width="20" height="3.5" rx="1.75" fill="#fff" opacity="0.75" />
     </>
   ),
+  // Dois balões de conversa sobrepostos.
+  conversas: (
+    <>
+      <path d="M26 10h24a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8h-2v8l-9-8H26a8 8 0 0 1-8-8V18a8 8 0 0 1 8-8z" fill={C.agua} opacity="0.9" />
+      <path d="M14 20h24a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8H24l-10 8v-8a8 8 0 0 1-8-8V28a8 8 0 0 1 8-8z" fill={C.roxo} opacity="0.95" />
+      <circle cx="18" cy="35" r="2.6" fill="#fff" opacity="0.85" />
+      <circle cx="26" cy="35" r="2.6" fill="#fff" opacity="0.85" />
+      <circle cx="34" cy="35" r="2.6" fill="#fff" opacity="0.85" />
+    </>
+  ),
   // Caneta e rubrica.
   assinar: (
     <>

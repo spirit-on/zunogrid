@@ -107,7 +107,12 @@ function cleanText(text: string): string {
 }
 
 /** Grava um evento novo na conversa e atualiza contadores e o canal ao vivo. Sob a trava da conversa. */
-async function appendEvent(row: ChatConversationRow, fields: Record<string, string>, isMessage: boolean): Promise<{ seq: number; row: ChatConversationRow }> {
+async function appendEvent(
+  row: ChatConversationRow,
+  fields: Record<string, string>,
+  isMessage: boolean,
+  conversationPatch: Partial<Record<'ultima_em' | 'ultima_previa' | 'ultimo_autor', string>> = {},
+): Promise<{ seq: number; row: ChatConversationRow }> {
   const seq = num(row.data.seq) + 1;
   const total = num(row.data.total) + (isMessage ? 1 : 0);
   await chatMessages.insert({
@@ -130,7 +135,7 @@ async function appendEvent(row: ChatConversationRow, fields: Record<string, stri
     criado_em: now(),
     ...fields,
   });
-  await chatConversations.update(row, { seq: String(seq), total: String(total) });
+  await chatConversations.update(row, { seq: String(seq), total: String(total), ...conversationPatch });
   const fresh = (await chatConversations.byId(row.data.id))!;
   await writeLive(fresh);
   return { seq, row: fresh };
@@ -155,8 +160,8 @@ export async function sendChatMessage(session: AuthSession, conversationId: stri
       row,
       { autor: email, texto: text, resposta_a: replyTo, anexos: JSON.stringify(attachments), mencoes: JSON.stringify(mentions), criado_em: at },
       true,
+      { ultima_em: at, ultima_previa: chatPreview(text, attachments), ultimo_autor: email },
     );
-    await chatConversations.update(fresh, { ultima_em: at, ultima_previa: chatPreview(text, attachments), ultimo_autor: email });
     // As minhas contam como lidas.
     const member = await chatMembers.byId(memberId(conversationId, email));
     if (member) await chatMembers.update(member, { lida_seq: String(seq), lida_total: fresh.data.total });

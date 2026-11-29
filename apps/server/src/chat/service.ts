@@ -1,5 +1,5 @@
 import { CHAT_LIMITS, type AuthSession, type ChatChannelInput, type ChatConversation, type ChatNotify } from '@smarthub/shared';
-import { chatConversations, chatMembers, type ChatConversationRow, type ChatMemberRow } from '../db';
+import { chatConversations, chatMembers, isUserActive, listUserRows, type ChatConversationRow, type ChatMemberRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
@@ -115,6 +115,8 @@ export async function writeLive(row: ChatConversationRow): Promise<void> {
     membros: isPublic(row) ? [] : chatMembersOf(row),
     seq: numberOf(d.seq),
     total: numberOf(d.total),
+    // Última mensagem, para a lista atualizar sem chamar a Function (só quem lê a conversa lê o canal).
+    ultima: { em: d.ultima_em, previa: d.ultima_previa, autor: d.ultimo_autor },
   });
 }
 
@@ -156,6 +158,14 @@ export async function listChat(session: AuthSession, orgId: string) {
   const conversations = rows
     .filter((row) => visible(row, who))
     .map((row) => toConversation(row, who, isMember(row, who.email) ? (byConversation.get(row.data.id) ?? null) : null));
+  // Quem participa sem vínculo na org (OWNER/ADMIN global) também precisa de nome e presença na tela.
+  const missing = new Set([who.email, ...conversations.flatMap((c) => c.members)].filter((e) => !people.has(e)));
+  if (missing.size) {
+    for (const user of await listUserRows()) {
+      const email = user.data.email.toLowerCase();
+      if (missing.has(email) && isUserActive(user)) people.set(email, user.data.nome || email.split('@')[0]!);
+    }
+  }
   return { who, conversations, people };
 }
 

@@ -1,0 +1,443 @@
+import { ActionIcon, Alert, Button, Center, Drawer, Group, Loader, Menu, Modal, Popover, Stack, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import {
+  IconArchive,
+  IconArrowDown,
+  IconArrowLeft,
+  IconBell,
+  IconBellOff,
+  IconCheck,
+  IconDoorExit,
+  IconPencil,
+  IconPin,
+  IconSettings,
+  IconUsers,
+} from '@tabler/icons-react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { CHAT_LIMITS, type ChatConversation, type ChatMessage, type ChatNotify } from '@smarthub/shared';
+import { api, errorMessage } from '../../api';
+import { useSession } from '../../auth/useAuth';
+import { useOrg } from '../../orgs/OrgLayout';
+import { useAppRole } from '../../orgs/useAppRole';
+import { ConversationMark, presenceLabel } from './bits';
+import { Composer } from './Composer';
+import { dayLabel, sameDay } from './format';
+import { MembersPanel } from './MembersPanel';
+import { MessageItem, type MessageActions } from './MessageItem';
+import { useChat, type PersonView } from './useChat';
+import { useRoom } from './useRoom';
+import classes from './chat.module.css';
+
+/** #/o/:orgKey/conversas/:conversationId */
+export function ChatRoomPage() {
+  const { conversationId = '' } = useParams();
+  return <ChatRoom key={conversationId} conversationId={conversationId} />;
+}
+
+const NEAR_BOTTOM = 120;
+const GROUP_MS = 5 * 60_000;
+
+function ChatRoom({ conversationId }: { conversationId: string }) {
+  const chat = useChat();
+  const { org } = useOrg();
+  const { token } = useSession();
+  const navigate = useNavigate();
+  const { can } = useAppRole('conversas');
+  const room = useRoom(token, conversationId, chat.upsert);
+  const wide = useMediaQuery('(min-width: 75em)');
+  const [membersOpen, setMembersOpen] = useState<boolean | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [editingInfo, setEditingInfo] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const list = useRef<HTMLDivElement>(null);
+  const firstScroll = useRef(true);
+  const prevHeight = useRef(0);
+  const me = chat.inbox!.me;
+  // A lista tem a versão mais nova (contadores ao vivo e a leitura marcada aqui); a sala só vale antes de a lista ter.
+  const c: ChatConversation | null = chat.conversations.find((x) => x.id === conversationId) ?? room.conversation;
+  const marked = useRef({ seq: 0, total: 0 });
+  const showMembers = membersOpen ?? !!wide;
+  const messages = room.messages;
+  const lastSeq = messages.length ? messages[messages.length - 1]!.seq : 0;
+  const bySeq = useMemo(() => new Map(messages.map((m) => [m.seq, m])), [messages]);
+
+  // Rolagem: abre no fim (ou na primeira não lida); segue o fim quando chega mensagem e a pessoa está lá.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || room.status !== 'ready') return;
+    if (firstScroll.current) {
+      firstScroll.current = false;
+      const firstNew = messages.find((m) => m.seq > room.readAtOpen && m.author !== me);
+      const target = firstNew && document.getElementById(`msg-${firstNew.seq}`);
+      if (target && el.scrollHeight - target.offsetTop > el.clientHeight) target.scrollIntoView({ block: 'center' });
+      else el.scrollTop = el.scrollHeight;
+    } else if (prevHeight.current && el.scrollTop < 40 && el.scrollHeight > prevHeight.current && room.loadingOlder === false) {
+      // Histórico entrou em cima: mantém o que a pessoa via.
+      el.scrollTop += el.scrollHeight - prevHeight.current;
+    } else if (atBottom) {
+      el.scrollTop = el.scrollHeight;
+    }
+    prevHeight.current = el.scrollHeight;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length, lastSeq, room.status]);
+
+  const onScroll = () => {
+    const el = list.current;
+    if (!el) return;
+    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM);
+    if (el.scrollTop < 80 && room.oldestPage > 0 && !room.loadingOlder) {
+      prevHeight.current = el.scrollHeight;
+      void room.loadOlder();
+    }
+  };
+
+  // Lida: com a aba visível e o fim da conversa à vista.
+  const markRead = useCallback(() => {
+    if (!c || !c.joined || document.visibilityState !== 'visible' || !atBottom) return;
+    const seq = Math.max(c.seq, lastSeq);
+    if (seq <= marked.current.seq && c.total <= marked.current.total) return;
+    if (seq > c.readSeq || c.total > c.readTotal) {
+      marked.current = { seq, total: c.total };
+      chat.markRead(c, seq, c.total);
+    }
+  }, [c, lastSeq, atBottom, chat]);
+
+  useEffect(() => {
+    markRead();
+    document.addEventListener('visibilitychange', markRead);
+    window.addEventListener('focus', markRead);
+    return () => {
+      document.removeEventListener('visibilitychange', markRead);
+      window.removeEventListener('focus', markRead);
+    };
+  }, [markRead]);
+
+  const run = useCallback(async (fn: () => Promise<unknown>) => {
+    setActionError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    }
+  }, []);
+
+  const actions: MessageActions = useMemo(
+    () => ({
+      reply: (m) => setReplyTo(m),
+      react: (seq, emoji) => void run(() => room.react(seq, emoji)),
+      edit: (seq, text) => room.edit(seq, text),
+      remove: (seq) => setConfirmDelete(seq),
+      pin: (seq, pinned) => void run(() => room.pin(seq, pinned)),
+      jumpTo: (seq) => document.getElementById(`msg-${seq}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [run, room.react, room.edit, room.pin],
+  );
+
+  if (room.status === 'error') {
+    return (
+      <div className={classes.room}>
+        <Alert color="red" variant="light" m="md" title="Não deu para abrir a conversa">
+          {room.error}
+          <Button component={Link} to={`/o/${org.key}/conversas`} variant="light" color="red" size="xs" mt="sm" display="block" w="fit-content">
+            Voltar
+          </Button>
+        </Alert>
+      </div>
+    );
+  }
+  if (!c || room.status === 'loading') {
+    return (
+      <div className={classes.room}>
+        <Center style={{ flex: 1 }}>
+          <Loader size="sm" />
+        </Center>
+      </div>
+    );
+  }
+
+  const title = chat.titleOf(c);
+  const others = c.members.filter((e) => e !== me);
+  const subtitle =
+    c.kind === 'CHANNEL'
+      ? c.description || `${c.members.length} ${c.members.length === 1 ? 'pessoa' : 'pessoas'}`
+      : others.length === 1
+        ? (chat.people.get(others[0]!)?.text || presenceLabel(chat.people.get(others[0]!)))
+        : `${c.members.length} pessoas`;
+  const people: PersonView[] = c.members.map((e) => chat.people.get(e) ?? { email: e, name: chat.nameOf(e), state: 'offline', dnd: false, text: '' });
+  const canDeleteAny = c.kind === 'CHANNEL' && can('ADMIN');
+  const pinned = c.pinned.map((seq) => bySeq.get(seq)).filter((m): m is ChatMessage => !!m);
+  const firstNew = messages.find((m) => m.seq > room.readAtOpen && m.author !== me);
+  const unseen = atBottom ? 0 : messages.filter((m) => m.seq > c.readSeq && m.author !== me).length;
+
+  const setNotify = (notify: ChatNotify) => void run(async () => room.setConversation(await api.setChatNotify(token, c.id, notify)));
+
+  const members = <MembersPanel c={c} onChange={room.setConversation} />;
+
+  return (
+    <>
+      <div className={classes.room}>
+        <header className={classes.roomHeader}>
+          <ActionIcon component={Link} to={`/o/${org.key}/conversas`} variant="subtle" color="gray" hiddenFrom="md" className="touch-target" aria-label="Voltar às conversas">
+            <IconArrowLeft size={20} />
+          </ActionIcon>
+          <ConversationMark c={c} me={me} people={chat.people} title={title} size={34} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Text fw={700} className={classes.ellipsis}>
+              {c.kind === 'CHANNEL' ? `# ${title}` : title}
+            </Text>
+            <Text size="xs" c="dimmed" className={classes.ellipsis}>
+              {subtitle}
+            </Text>
+          </div>
+          {pinned.length > 0 && (
+            <Popover position="bottom-end" width={320} shadow="md">
+              <Popover.Target>
+                <Tooltip label="Fixadas">
+                  <ActionIcon variant="subtle" color="gray" size={40} aria-label={`${pinned.length} mensagens fixadas`}>
+                    <IconPin size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              </Popover.Target>
+              <Popover.Dropdown p="xs">
+                <Stack gap={4}>
+                  {pinned.map((m) => (
+                    <button key={m.seq} type="button" className={classes.quote} onClick={() => actions.jumpTo(m.seq)}>
+                      <Text size="xs" fw={600}>
+                        {m.authorName}
+                      </Text>
+                      <Text size="xs" lineClamp={2}>
+                        {m.text || '📎 Anexo'}
+                      </Text>
+                    </button>
+                  ))}
+                </Stack>
+              </Popover.Dropdown>
+            </Popover>
+          )}
+          <Tooltip label="Membros">
+            <ActionIcon variant={showMembers ? 'light' : 'subtle'} color="gray" size={40} onClick={() => setMembersOpen(!showMembers)} aria-label="Membros">
+              <IconUsers size={20} />
+            </ActionIcon>
+          </Tooltip>
+          {c.joined && (
+            <Menu position="bottom-end" shadow="md" width={240}>
+              <Menu.Target>
+                <ActionIcon variant="subtle" color="gray" size={40} aria-label="Opções da conversa">
+                  {c.notify === 'NONE' ? <IconBellOff size={20} /> : <IconSettings size={20} />}
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>Avisar-me de</Menu.Label>
+                {(
+                  [
+                    ['ALL', 'Todas as mensagens'],
+                    ['MENTIONS', 'Só quando me citarem'],
+                    ['NONE', 'Nada (silenciar)'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <Menu.Item key={value} leftSection={c.notify === value ? <IconCheck size={16} /> : <IconBell size={16} style={{ opacity: 0 }} />} onClick={() => setNotify(value)}>
+                    {label}
+                  </Menu.Item>
+                ))}
+                {c.kind === 'CHANNEL' && (
+                  <>
+                    <Menu.Divider />
+                    {c.canManage && (
+                      <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => setEditingInfo(true)}>
+                        Nome e descrição
+                      </Menu.Item>
+                    )}
+                    {c.canManage && (
+                      <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => void run(async () => room.setConversation(await api.archiveChatChannel(token, c.id, !c.archived)))}>
+                        {c.archived ? 'Desarquivar canal' : 'Arquivar canal'}
+                      </Menu.Item>
+                    )}
+                    <Menu.Item
+                      color="red"
+                      leftSection={<IconDoorExit size={16} />}
+                      onClick={() =>
+                        void run(async () => {
+                          await api.leaveChatChannel(token, c.id);
+                          if (c.private) chat.remove(c.id);
+                          else chat.upsert({ ...c, joined: false, members: c.members.filter((e) => e !== me) });
+                          navigate(`/o/${org.key}/conversas`);
+                        })
+                      }
+                    >
+                      Sair do canal
+                    </Menu.Item>
+                  </>
+                )}
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </header>
+        {actionError && (
+          <Alert color="red" variant="light" mx="sm" mt="xs" withCloseButton onClose={() => setActionError(null)} radius="sm">
+            {actionError}
+          </Alert>
+        )}
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+          <div ref={list} className={`${classes.messages} soft-scroll`} onScroll={onScroll} role="log" aria-live="polite">
+            {room.oldestPage > 0 ? (
+              <Center py="xs">
+                <Button variant="subtle" size="compact-sm" loading={room.loadingOlder} onClick={() => void room.loadOlder()}>
+                  Mensagens anteriores
+                </Button>
+              </Center>
+            ) : (
+              <Stack gap={4} px="md" py="lg">
+                <ConversationMark c={c} me={me} people={chat.people} title={title} size={48} />
+                <Text fw={700} size="lg">
+                  {c.kind === 'CHANNEL' ? `Boas-vindas ao #${title}!` : title}
+                </Text>
+                <Text size="sm" c="dimmed">
+                  {c.kind === 'CHANNEL' ? 'Este é o começo do canal.' : 'Este é o começo da conversa de vocês.'}
+                </Text>
+              </Stack>
+            )}
+            {messages.map((m, i) => {
+              const prev = messages[i - 1];
+              const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
+              const head = newDay || !prev || prev.author !== m.author || prev.deleted !== m.deleted || Date.parse(m.createdAt) - Date.parse(prev.createdAt) > GROUP_MS || !!m.replyTo || m === firstNew;
+              return (
+                <Fragment key={m.seq}>
+                  {newDay && <div className={classes.dayDivider}>{dayLabel(m.createdAt)}</div>}
+                  {m === firstNew && <div className={classes.newDivider}>Novas</div>}
+                  <MessageItem
+                    m={m}
+                    conversationId={c.id}
+                    head={head}
+                    me={me}
+                    canDeleteAny={canDeleteAny}
+                    pinned={c.pinned.includes(m.seq)}
+                    people={chat.people}
+                    replied={m.replyTo ? (bySeq.get(m.replyTo) ?? null) : null}
+                    actions={actions}
+                    nameOf={chat.nameOf}
+                  />
+                </Fragment>
+              );
+            })}
+          </div>
+          {!atBottom && (
+            <Button
+              size="compact-sm"
+              radius="xl"
+              leftSection={<IconArrowDown size={14} />}
+              style={{ position: 'absolute', right: 16, bottom: 12, boxShadow: 'var(--mantine-shadow-md)' }}
+              onClick={() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' })}
+            >
+              {unseen ? `${unseen} ${unseen === 1 ? 'nova' : 'novas'}` : 'Ir para o fim'}
+            </Button>
+          )}
+        </div>
+        {c.archived ? (
+          <Text size="sm" c="dimmed" ta="center" p="md">
+            Canal arquivado: dá para ler, mas não recebe mensagens.
+          </Text>
+        ) : c.joined ? (
+          <Composer
+            key={c.id}
+            conversationId={c.id}
+            placeholder={c.kind === 'CHANNEL' ? `Mensagem em #${title}` : `Mensagem para ${title}`}
+            people={people}
+            me={me}
+            replyTo={replyTo}
+            onCancelReply={() => setReplyTo(null)}
+            onSend={async (input) => {
+              await room.send(input);
+              setAtBottom(true);
+              requestAnimationFrame(() => list.current?.scrollTo({ top: list.current.scrollHeight }));
+            }}
+          />
+        ) : (
+          <Group justify="center" p="md">
+            <Button onClick={() => void run(async () => room.setConversation(await api.joinChatChannel(token, c.id)))}>Entrar no canal</Button>
+          </Group>
+        )}
+      </div>
+      {wide && showMembers && <aside className={classes.members}>{members}</aside>}
+      {!wide && (
+        <Drawer opened={showMembers} onClose={() => setMembersOpen(false)} position="right" size="sm" title={title} radius={0}>
+          {members}
+        </Drawer>
+      )}
+      <Modal opened={confirmDelete !== null} onClose={() => setConfirmDelete(null)} title="Apagar mensagem?" radius="sm" size="sm">
+        <Text size="sm" mb="md">
+          A mensagem e os arquivos dela somem para todos. Não dá para desfazer.
+        </Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setConfirmDelete(null)}>
+            Cancelar
+          </Button>
+          <Button
+            color="red"
+            onClick={() => {
+              const seq = confirmDelete!;
+              setConfirmDelete(null);
+              void run(() => room.remove(seq));
+            }}
+          >
+            Apagar
+          </Button>
+        </Group>
+      </Modal>
+      {c.kind === 'CHANNEL' && <ChannelInfoModal opened={editingInfo} onClose={() => setEditingInfo(false)} c={c} onSaved={room.setConversation} />}
+    </>
+  );
+}
+
+function ChannelInfoModal({ opened, onClose, c, onSaved }: { opened: boolean; onClose(): void; c: ChatConversation; onSaved(c: ChatConversation): void }) {
+  const { token } = useSession();
+  const [name, setName] = useState(c.name);
+  const [description, setDescription] = useState(c.description);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (opened) {
+      setName(c.name);
+      setDescription(c.description);
+      setError(null);
+    }
+  }, [opened, c.name, c.description]);
+  return (
+    <Modal opened={opened} onClose={onClose} title="Canal" radius="sm">
+      <Stack>
+        <TextInput label="Nome" value={name} onChange={(e) => setName(e.currentTarget.value)} maxLength={CHAT_LIMITS.name} data-autofocus />
+        <Textarea label="Descrição" value={description} onChange={(e) => setDescription(e.currentTarget.value)} maxLength={CHAT_LIMITS.description} autosize minRows={2} />
+        {error && (
+          <Text c="red" size="sm">
+            {error}
+          </Text>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            loading={saving}
+            onClick={async () => {
+              setSaving(true);
+              setError(null);
+              try {
+                onSaved(await api.updateChatChannel(token, c.id, { name, description }));
+                onClose();
+              } catch (err) {
+                setError(errorMessage(err));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            Salvar
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}

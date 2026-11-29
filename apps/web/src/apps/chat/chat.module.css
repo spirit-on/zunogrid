@@ -1,0 +1,424 @@
+/* Área do app: ocupa a tela abaixo do cabeçalho; cada coluna rola por dentro. */
+.shell {
+  display: flex;
+  height: calc(100dvh - 56px);
+  min-height: 0;
+  background: var(--zg-page-bg, var(--mantine-color-body));
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  border-right: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Celular: uma coluna por vez. */
+.hideMobile {
+  display: none;
+}
+
+@media (min-width: 62em) {
+  .side {
+    width: 320px;
+    flex: none;
+  }
+
+  .hideMobile {
+    display: flex;
+  }
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Lista de conversas */
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-xs);
+  color: var(--mantine-color-text);
+  text-decoration: none;
+}
+
+.item:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.itemActive,
+.itemActive:hover {
+  background: var(--mantine-color-brand-light);
+}
+
+.itemBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.channelMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--mantine-radius-sm);
+  color: #fff;
+  font-weight: 700;
+}
+
+.sectionLabel {
+  padding: 12px 12px 4px;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Presença: bolinha no canto do avatar. */
+.avatarWrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+.dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--mantine-color-body);
+}
+
+.online {
+  background: var(--mantine-color-green-6);
+}
+
+.away {
+  background: var(--mantine-color-yellow-5);
+}
+
+.offline {
+  background: var(--mantine-color-gray-5);
+}
+
+.dnd {
+  background: var(--mantine-color-red-6);
+}
+
+/* Conversa */
+.room {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mantine-color-body);
+}
+
+.roomHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0 12px;
+}
+
+.dayDivider,
+.newDivider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 4px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+.dayDivider::before,
+.dayDivider::after,
+.newDivider::before,
+.newDivider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.newDivider {
+  color: var(--mantine-color-red-6);
+  font-weight: 600;
+}
+
+.newDivider::before,
+.newDivider::after {
+  border-color: var(--mantine-color-red-4);
+}
+
+.message {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 2px 12px 2px 16px;
+}
+
+.message:hover,
+.messageActive {
+  background: var(--mantine-color-default-hover);
+}
+
+.messageGutter {
+  width: 36px;
+  flex: none;
+}
+
+.messageBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.messageText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.messageActions {
+  flex: none;
+  align-self: flex-start;
+}
+
+/* No desktop as ações aparecem ao passar o mouse; no toque ficam sempre visíveis. */
+@media (hover: hover) and (pointer: fine) {
+  .messageActions {
+    opacity: 0;
+  }
+
+  .message:hover .messageActions,
+  .message:focus-within .messageActions,
+  .messageActive .messageActions {
+    opacity: 1;
+  }
+}
+
+.quote {
+  display: block;
+  width: 100%;
+  margin: 2px 0 4px;
+  padding: 4px 8px;
+  border: 0;
+  border-left: 3px solid var(--mantine-color-brand-5);
+  background: var(--mantine-color-default-hover);
+  border-radius: 0 var(--mantine-radius-xs) var(--mantine-radius-xs) 0;
+  font-size: var(--mantine-font-size-sm);
+  text-align: left;
+  color: var(--mantine-color-text);
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 14px;
+  background: var(--mantine-color-body);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--mantine-color-text);
+}
+
+.reactionMine {
+  border-color: var(--mantine-color-brand-5);
+  background: var(--mantine-color-brand-light);
+}
+
+.code {
+  padding: 1px 4px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-color-default-hover);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.link {
+  color: var(--mantine-color-anchor);
+  overflow-wrap: anywhere;
+}
+
+.mention {
+  padding: 0 2px;
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mantine-color-brand-light);
+  color: var(--mantine-color-brand-light-color);
+  font-weight: 600;
+}
+
+.mentionMe {
+  background: var(--mantine-color-yellow-light);
+  color: var(--mantine-color-yellow-light-color);
+}
+
+/* Mídias */
+.mediaGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.image {
+  display: block;
+  max-width: min(100%, 360px);
+  max-height: 320px;
+  border-radius: var(--mantine-radius-sm);
+  object-fit: cover;
+  cursor: zoom-in;
+  background: var(--mantine-color-default-hover);
+}
+
+.video {
+  display: block;
+  width: min(100%, 420px);
+  max-height: 360px;
+  border-radius: var(--mantine-radius-sm);
+  background: #000;
+}
+
+.audio {
+  width: min(100%, 320px);
+  height: 44px;
+}
+
+.fileCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 320px);
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Campo de mensagem */
+.composer {
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.composerBox {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+}
+
+.composerBox:focus-within {
+  border-color: var(--mantine-color-brand-5);
+}
+
+.composerInput {
+  flex: 1;
+  min-width: 0;
+}
+
+.composerInput textarea {
+  border: 0;
+  background: transparent;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 16px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.emojiGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.emoji {
+  font-size: 22px;
+  line-height: 1;
+  padding: 6px 0;
+  border-radius: var(--mantine-radius-xs);
+  text-align: center;
+  cursor: pointer;
+}
+
+.emoji:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+/* Painel de membros */
+.members {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  flex: none;
+  border-left: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-body);
+}
+
+.empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}

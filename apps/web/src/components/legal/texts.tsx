@@ -70,6 +70,16 @@ export function PrivacyPolicy() {
               está nela (visíveis para quem abre a mesma página). Páginas privadas só são mostradas a quem as criou.
             </>,
             <>
+              <b>Conversas:</b> as mensagens, reações e arquivos (fotos, vídeos, áudios, inclusive mensagens de voz
+              gravadas, e documentos) trocados nos canais e conversas diretas, quem leu até onde e seu status (online,
+              ausente, não perturbe e a frase que você escrever), visível para as pessoas da sua organização.
+              Conversas privadas e diretas só são mostradas a quem participa delas.
+            </>,
+            <>
+              <b>Notificações:</b> se você ativar, o endereço de notificação do seu navegador ou celular, usado só para
+              avisar de mensagens novas.
+            </>,
+            <>
               <b>Formulários públicos:</b> as respostas e os arquivos enviados por quem preenche um formulário
               compartilhado por uma organização.
             </>,
@@ -85,7 +95,7 @@ export function PrivacyPolicy() {
           items={[
             'Permitir o acesso à plataforma e manter sua sessão.',
             'Prestar o serviço contratado pela sua organização.',
-            'Enviar e-mails do próprio serviço: códigos de acesso, menções em notas e avisos de formulários respondidos.',
+            'Enviar e-mails e notificações do próprio serviço: códigos de acesso, menções, mensagens não lidas e avisos de formulários respondidos.',
             'Proteger as contas contra acessos indevidos (por exemplo, bloqueio após várias senhas erradas).',
           ]}
         />
@@ -114,6 +124,11 @@ export function PrivacyPolicy() {
             <>
               <b>Envio de e-mails:</b> o provedor de e-mail transacional (Resend) recebe o destinatário e o conteúdo
               da mensagem.
+            </>,
+            <>
+              <b>Notificações no aparelho:</b> quando você as ativa, o aviso de mensagem nova (remetente e começo do
+              texto) passa pelo serviço de notificações do seu navegador ou sistema (Google, Mozilla, Apple ou
+              Microsoft) até chegar ao seu aparelho.
             </>,
             <>
               <b>ViaCEP:</b> ao preencher um endereço, só o CEP digitado é consultado, direto do seu navegador.

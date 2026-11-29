@@ -85,6 +85,16 @@ describe('conversas: canais e diretas', () => {
     await env.gs.removeChatMember(t(ANA), priv.id, BIA);
     await assert.rejects(() => env.gs.pullChat(t(BIA), priv.id, -1), NOT_FOUND);
   });
+  test('pessoas da lista: membros da org e quem participa das minhas conversas (OWNER global sem vínculo)', async () => {
+    const { env, t, channel, inbox } = await setup();
+    const c = await channel(OWNER, { name: 'geral' });
+    await env.gs.joinChatChannel(t(ANA), c.id);
+    const names = (await inbox(ANA)).people.map((p) => p.name);
+    assert.ok(names.includes('Dona'), 'quem criou o canal aparece com nome');
+    assert.ok(names.includes('Bia'));
+    assert.ok(!names.includes('De Fora'));
+    assert.ok((await inbox(OWNER)).people.some((p) => p.email === OWNER), 'eu mesmo apareço');
+  });
 });
 
 describe('conversas: mensagens', () => {
@@ -105,6 +115,7 @@ describe('conversas: mensagens', () => {
     const live = env.state.live.get(`chat.${c.id}`);
     assert.equal(live.seq, 3);
     assert.equal(live.total, 2);
+    assert.deepEqual([live.ultima.previa, live.ultima.autor], ['olá', BIA], 'última mensagem no canal (a lista atualiza sem chamar a Function)');
   });
 
   test('reação alterna; apagar: autor ou Administrador do app no canal; fixar', async () => {

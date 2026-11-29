@@ -37,8 +37,9 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
 2. **O front fala com o back apenas por `apps/web/src/api`.** Componentes e hooks nunca usam o SDK do Firebase
    diretamente; chamam `api.<função>()` (Promise), `auth.*` (login) ou `watchVersion` (ao vivo). O SDK fica em
    `api/firebase.ts` (a configuração web do Firebase é pública; quem protege são as regras e o servidor).
-3. **Uma Cloud Function para o front, `api`** (`apps/server/src/functions.ts`, callable), mais a agendada `purgeApps`
-   (de hora em hora, não chamável de fora; ver "Loja de aplicativos"). O front manda `{ name, args }` e a `api`
+3. **Uma Cloud Function para o front, `api`** (`apps/server/src/functions.ts`, callable), mais as agendadas `purgeApps`
+   (de hora em hora; ver "Loja de aplicativos") e `chatTasks` (a cada 10 min; e-mails e limpeza do app Conversas),
+   não chamáveis de fora. O front manda `{ name, args }` e a `api`
    chama `handlers[name]` (`apps/server/src/index.ts`). A identidade vem do token do Firebase Auth (só e-mail
    verificado), posta no contexto da chamada (`runCall`); o 1º argumento "token" das funções sobrou do Apps Script e
    é ignorado. **Qualquer visitante pode chamar qualquer nome**: toda função passa por `expose()` (`api/expose.ts`),
@@ -129,7 +130,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Assinar).
+- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Projetos lista
   os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`; criar e editar projetos
   é do Administrador do app Projetos.
@@ -238,6 +239,33 @@ O `viewport` é definido em `apps/web/index.html`.
   anexos com dono `documentos` (`zuno-file:<id>` no bloco, `resolveFileUrl` baixa pela Function); só blocos de
   imagem (arquivo/áudio/vídeo fora do esquema). Bloco **Sumário** (`tocBlock.tsx`, no menu `/`). Mock: tudo no
   `localStorage` e as abas do mesmo navegador conversam por `BroadcastChannel` (abra a mesma página em duas abas).
+- **App Conversas** (`apps/web/src/apps/chat`, `apps/server/src/chat`, `packages/shared/src/chat.ts`; design em
+  `docs/superpowers/specs/2026-11-29-conversas-design.md`; coleções `chat_conversas`, `chat_membros`,
+  `chat_mensagens`, `chat_envios`, `chat_avisos`, `chat_status`, `chat_push`; id do app `conversas`): canais públicos
+  (qualquer membro vê e entra) e privados, e conversas diretas (1 pessoa ou grupo até 8; a mesma combinação reaproveita
+  a direta pela `chave_direta`). Mensagens com `*negrito*`, `_itálico_`, `` `código` ``, links, emoji, @menção,
+  responder citando, reações, editar/apagar a própria (Administrador do app apaga qualquer uma em canal) e fixar.
+  **Eventos numerados**: cada conversa tem `seq` (sob a trava `chat.<id>`); editar/apagar/reagir/fixar muda a
+  original **e** grava um evento `ATUALIZA` com o estado completo (`alvo` = seq da original). Como o Store só filtra
+  por igualdade, as mensagens têm `pagina` = ⌊seq/10⌋ e se buscam por página (`CHAT_LIMITS.page`, 5 por carga).
+  **Ao vivo** (só leitura pelo id, fechado sem os campos): `live/chat.<id>` (`publico` ou `membros`, `seq`, `total` e
+  a última mensagem — a lista e as não lidas saem daí, sem chamar a Function; `total − lida_total`), `live/chatu.<org>.<chave
+  do e-mail>` (`dono`; muda quando entro/saio de conversas) e `live/chatp.<org>` (presença: online/ausente pela
+  aba visível, regravada só ao mudar ou a cada 4 min; mais velha que 5 min = offline; não perturbe e frase vêm de
+  `chat_status`). Só a conversa aberta chama `pullChat` (e uma busca de reserva a cada 20 s). Quem participa sem
+  vínculo na org (OWNER/ADMIN global) entra em `people` pelo cadastro.
+  **Mídias** até 100 MB, **direto no Storage por link assinado**: `startChatUpload` dá um PUT de 15 min preso ao tipo
+  (`anexos/<org>/conversas/<conversa>/…`), o envio fica 1 h em `chat_envios`; `sendChatMessage` confere o arquivo
+  (existe, tamanho e tipo) e o consome; `getChatMediaUrl` dá um GET de 6 h (download forçado para documento). O CORS do
+  bucket é posto pela própria Function (`ensureCors`). Fotos reduzidas no navegador (2560 px); voz gravada pelo
+  `MediaRecorder` (`apps/chat/voice.ts`).
+  **Avisos**: Web Push (VAPID gerado pelo servidor em `_config/push`; só hosts de push conhecidos, `isPushEndpoint`)
+  para direta, menção e canais em "todas"; não vai para o autor, para "não perturbe", para quem leu há < 90 s nem
+  para quem saiu da org. Sem push ativo: `chat_avisos` → `chatTasks` manda e-mail do que segue sem ler há 15 min (1/h
+  por pessoa). O app é instalável (`public/manifest.webmanifest`, `public/sw.js`, servido sem cache); no iPhone só
+  pela tela de início (a tela explica). Papéis: Leitor conversa e abre direta; Editor cria canal; quem criou o canal
+  ou o Administrador do app edita, arquiva e remove membros; conversa privada não aparece nem para o Administrador.
+  Mock: `api/mock-chat.ts` (localStorage + `BroadcastChannel`; abra duas abas com e-mails diferentes).
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
   categoria "Dinâmicas de time" da loja): listas de nomes salvas por org, sorteadas numa roleta. **O giro é todo no
   navegador** (o vencedor sai de `crypto.getRandomValues` antes da animação e a roleta para dentro da fatia dele); o
@@ -407,7 +435,8 @@ O `viewport` é definido em `apps/web/index.html`.
   subida mais rápida) e Auth/Storage do Admin SDK carregam só quando usados.
   Coleções internas: `_travas`, `_temporarios` (contadores com prazo, `lib/cache.ts`), `_config`. As regras
   (`firebase/firestore.rules`) negam tudo ao navegador, menos ler um `live/*` pelo id (`allow get`: listar revelaria
-  os canais de páginas privadas).
+  os canais de páginas privadas), com regra por prefixo: `docs.*` pelo `dono`, `chat.*` por `publico`/`membros`,
+  `chatu.*` pelo `dono`.
 - **Trava** (`lib/lock.ts`, `withScriptLock(fn, chave)`): aluguel num documento de `_travas`, por transação. Use uma
   chave por recurso quando der (`retro.<id>`, `poker.<id>`, `quiz.<id>`). Sem chave, é a trava **da organização da
   chamada** (`org.<id>`, marcada por `setLockScope` ao conferir o acesso em `orgs/access` e no formulário público);

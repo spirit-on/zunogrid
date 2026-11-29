@@ -12,9 +12,10 @@ import {
   type ServerApi,
   type ServerFunctionName,
   type DocCursor,
+  type ChatUploadTicket,
 } from '@smarthub/shared';
 import { callFunction, firebaseAuth, watchLive } from './firebase';
-import { docsMock, mockServer } from './mock';
+import { chatMock, docsMock, mockServer } from './mock';
 import { watchMockPublic } from './mock-live';
 
 type AsyncApi = {
@@ -198,6 +199,40 @@ export function watchDocChannel(itemId: string, onData: (data: { version: string
   );
 }
 
+/**
+ * Canais do Conversas (`live/chat.<id>`, `live/chatu.<org>.<pessoa>`, `live/chatp.<org>`): entrega o documento inteiro a
+ * cada mudança. No mock, as abas do mesmo navegador conversam por BroadcastChannel.
+ */
+export function watchChat(key: string, onData: (data: Record<string, unknown> | null) => void, onError: () => void): () => void {
+  if (useMocks) return chatMock.watch(key, onData);
+  return watchLive(key, onData, onError);
+}
+
+/**
+ * Envia o arquivo direto ao Storage pelo link assinado (`startChatUpload`), com progresso de 0 a 1. Rejeita com uma
+ * mensagem legível se a rede cair ou o Storage recusar.
+ */
+export function uploadChatFile(ticket: ChatUploadTicket, file: Blob, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+  if (useMocks) {
+    chatMock.putFile(ticket.uploadId, file);
+    onProgress?.(1);
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', ticket.url);
+    xhr.setRequestHeader('Content-Type', ticket.contentType);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('O envio do arquivo foi recusado. Tente de novo.')));
+    xhr.onerror = () => reject(new Error('Sem conexão: o arquivo não foi enviado.'));
+    xhr.onabort = () => reject(new Error('Envio cancelado.'));
+    signal?.addEventListener('abort', () => xhr.abort());
+    xhr.send(file);
+  });
+}
+
 /** Auth do lado do navegador (não passa pelo servidor). */
 export const auth = { loginWithPassword, localUserEmail, restoreSession, logout };
 
@@ -317,6 +352,30 @@ export const api: AsyncApi = {
   joinAsGuest: (invite, nickname) => call('joinAsGuest', invite, nickname),
   setLiveShare: (token, kind, id, enabled) => call('setLiveShare', token, kind, id, enabled),
   getLiveShare: (token, kind, id) => call('getLiveShare', token, kind, id),
+  listChat: (token, orgId) => call('listChat', token, orgId),
+  createChatChannel: (token, orgId, input) => call('createChatChannel', token, orgId, input),
+  openDirectChat: (token, orgId, emails) => call('openDirectChat', token, orgId, emails),
+  updateChatChannel: (token, id, patch) => call('updateChatChannel', token, id, patch),
+  joinChatChannel: (token, id) => call('joinChatChannel', token, id),
+  leaveChatChannel: (token, id) => call('leaveChatChannel', token, id),
+  addChatMembers: (token, id, emails) => call('addChatMembers', token, id, emails),
+  removeChatMember: (token, id, email) => call('removeChatMember', token, id, email),
+  archiveChatChannel: (token, id, archived) => call('archiveChatChannel', token, id, archived),
+  setChatNotify: (token, id, notify) => call('setChatNotify', token, id, notify),
+  pullChat: (token, id, since) => call('pullChat', token, id, since),
+  loadChatHistory: (token, id, page) => call('loadChatHistory', token, id, page),
+  sendChatMessage: (token, id, input, since) => call('sendChatMessage', token, id, input, since),
+  editChatMessage: (token, id, seq, text, since) => call('editChatMessage', token, id, seq, text, since),
+  deleteChatMessage: (token, id, seq, since) => call('deleteChatMessage', token, id, seq, since),
+  reactChatMessage: (token, id, seq, emoji, since) => call('reactChatMessage', token, id, seq, emoji, since),
+  pinChatMessage: (token, id, seq, pinned, since) => call('pinChatMessage', token, id, seq, pinned, since),
+  markChatRead: (token, id, seq) => call('markChatRead', token, id, seq),
+  startChatUpload: (token, id, request) => call('startChatUpload', token, id, request),
+  getChatMediaUrl: (token, id, seq, index) => call('getChatMediaUrl', token, id, seq, index),
+  setChatPresence: (token, orgId, state) => call('setChatPresence', token, orgId, state),
+  setChatStatus: (token, orgId, dnd, text) => call('setChatStatus', token, orgId, dnd, text),
+  savePushSubscription: (token, sub) => call('savePushSubscription', token, sub),
+  removePushSubscription: (token, endpoint) => call('removePushSubscription', token, endpoint),
 };
 
 /** Token de formulário público num link antigo (?formulario=<token>); os novos já abrem em #/formulario/<token>. */
