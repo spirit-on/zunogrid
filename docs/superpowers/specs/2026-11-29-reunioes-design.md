@@ -59,7 +59,7 @@ Function `meetLink` no Hosting.
 ### LiveKit
 
 - Sala no LiveKit: `zg_<id da sala>`. Antes do token, `CreateRoom` (máx. 16, `empty_timeout` 300 s).
-- **Token** (JWT HS256 assinado pela Function, 10 min para entrar): `video: {roomJoin, room, canPublish,
+- **Token** (JWT HS256 assinado pela Function, 60 s para entrar; o LiveKit renova o de quem está na chamada): `video: {roomJoin, room, canPublish,
   canSubscribe, canPublishData}`; identidade **opaca** (membro: `m` + HMAC do e-mail por sala; convidado: `g<id>`),
   nome e metadados `{"guest": bool}`. E-mails nunca vão para o LiveKit nem para os outros participantes.
 - Quem está na sala: `ListRooms` (uma chamada para a lista toda). Remover alguém: `RemoveParticipant` (convidado: o

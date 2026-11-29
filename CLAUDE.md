@@ -273,7 +273,7 @@ O `viewport` é definido em `apps/web/index.html`.
 - **App Reuniões** (`apps/web/src/apps/meet`, `apps/server/src/meet`, `packages/shared/src/meet.ts`; design em
   `docs/superpowers/specs/2026-11-29-reunioes-design.md`; coleções `reunioes_salas`, `reunioes_espera`; id do app
   `reunioes`): chamadas de voz e vídeo pelo **LiveKit** da Spiriton (VPS na Contabo, Europa, publicada pelo Coolify em
-  `wss://livekit.spiriton.com.br`). O servidor do Zunogrid só decide quem entra e assina o token (JWT HS256, 10 min,
+  `wss://livekit.spiriton.com.br`). O servidor do Zunogrid só decide quem entra e assina o token (JWT HS256, 60 s só para conectar: quem foi tirado não volta com o antigo;
   `platform/livekit.ts`, sem SDK); mídia vai direto entre o navegador e o LiveKit. Sala no LiveKit `zg_<id>` (criada
   com `CreateRoom`, até 16 pessoas); identidade **opaca** (membro: `m` + HMAC do e-mail por sala, convidado:
   `g<id>`): e-mail nunca vai para o LiveKit. Salas fixas e "Reunião agora" (avulsa). Leitor entra; Editor cria; quem

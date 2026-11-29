@@ -9,7 +9,7 @@ import type { CallEnd, LocalMedia } from './useCall';
 type Phase = { step: 'prejoin' } | { step: 'call'; join: MeetingJoin; media: LocalMedia } | { step: 'ended'; reason: CallEnd };
 
 /**
- * Prévia → chamada → fim. `getJoin` pede o token ao servidor na hora de entrar (vale 10 min); "Entrar de novo" volta
+ * Prévia → chamada → fim. `getJoin` pede o token ao servidor na hora de entrar (vale 60 s, só para conectar); "Entrar de novo" volta
  * para a prévia e pede outro.
  */
 export function MeetingSession({

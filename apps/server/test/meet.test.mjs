@@ -64,6 +64,7 @@ describe('reuniões: salas e entrada de membros', () => {
     assert.equal(grant.name, 'Leitor');
     assert.deepEqual(JSON.parse(grant.metadata), { guest: false });
     assert.ok(!JSON.stringify(grant).includes('@'), 'nenhum e-mail vai para o LiveKit');
+    assert.ok(grant.ttlSeconds <= 60, 'token curto: quem é tirado não volta com o antigo');
     assert.equal(env.state.meet.rooms.get(`zg_${m.id}`).max, 16);
     const again = await env.gs.joinMeeting(t(VIEWER), m.id);
     assert.equal(again.identity, join.identity, 'mesma identidade na mesma sala');

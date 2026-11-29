@@ -13,8 +13,11 @@ export const MEET_LIMITS = {
   participants: 16,
   /** Letras do código do link (minúsculas, sem vogais confundíveis). */
   codeLength: 10,
-  /** Validade do token para entrar (o LiveKit renova sozinho durante a chamada). */
-  tokenSeconds: 600,
+  /**
+   * Validade do token para entrar. Curta de propósito: quem foi tirado da chamada não consegue voltar com o token
+   * antigo depois disso (o servidor já não dá outro). Durante a chamada o LiveKit renova sozinho o de quem está nela.
+   */
+  tokenSeconds: 60,
   /** Quem espera há mais que isso some da lista (fechou a página sem avisar). */
   waitingMinutes: 15,
 } as const;
