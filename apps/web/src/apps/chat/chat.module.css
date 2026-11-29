@@ -404,12 +404,23 @@
 }
 
 .transcript {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 4px 8px;
+  margin-top: 2px;
+  padding-left: 8px;
   border-left: 2px solid var(--mantine-color-default-border);
-  text-align: left;
+}
+
+.transcriptToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--mantine-color-dimmed);
+}
+
+@media (pointer: coarse) {
+  .transcriptToggle {
+    min-height: 44px;
+  }
 }
 
 /* Gravando */

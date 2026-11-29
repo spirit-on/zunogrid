@@ -29,8 +29,8 @@ interface Props {
   onSend(input: ChatSendInput): Promise<void>;
 }
 
-/** Gravação de voz: no máximo 15 min (para e envia). */
-const VOICE_MAX_S = 15 * 60;
+/** Gravação de voz: no máximo 2 min (para e envia sozinha). */
+const VOICE_MAX_S = CHAT_LIMITS.voiceSeconds;
 
 const draftKey = (id: string) => `smarthub.chat.draft.${id}`;
 const readDraft = (id: string) => {
@@ -247,8 +247,12 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
                 </ActionIcon>
               </Tooltip>
               <span className={classes.recDot} aria-hidden />
-              <Text size="sm" style={{ flex: 'none', fontVariantNumeric: 'tabular-nums' }}>
-                {formatDuration(elapsed)}
+              <Text size="sm" style={{ flex: 'none', fontVariantNumeric: 'tabular-nums' }} c={VOICE_MAX_S - elapsed <= 10 ? 'red' : undefined}>
+                {formatDuration(Math.min(elapsed, VOICE_MAX_S))}
+                <Text span size="xs" c="dimmed">
+                  {' / '}
+                  {formatDuration(VOICE_MAX_S)}
+                </Text>
               </Text>
               <Text size="xs" c="dimmed" className={classes.liveText} component="div">
                 <span>{liveText || (recording?.transcribing ? 'Fale… o texto aparece aqui' : 'gravando')}</span>

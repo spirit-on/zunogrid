@@ -24,6 +24,8 @@ export const CHAT_LIMITS = {
   reactions: 20,
   /** Caracteres da transcrição de um áudio. */
   transcript: 4000,
+  /** Mensagem de voz gravada no app: para e envia sozinha neste tempo. */
+  voiceSeconds: 120,
 } as const;
 
 /** Presença: regrava a marca a cada 4 min; mais velha que 5 min = offline. */

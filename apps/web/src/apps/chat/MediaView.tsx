@@ -1,5 +1,5 @@
-import { ActionIcon, Loader, Modal, Text, UnstyledButton } from '@mantine/core';
-import { IconDownload, IconFile, IconFileTypePdf, IconPhotoOff } from '@tabler/icons-react';
+import { ActionIcon, Collapse, Loader, Modal, Text, UnstyledButton } from '@mantine/core';
+import { IconChevronDown, IconChevronUp, IconDownload, IconFile, IconFileTypePdf, IconPhotoOff } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { formatBytes, type ChatAttachment } from '@smarthub/shared';
 import { errorMessage } from '../../api';
@@ -109,17 +109,25 @@ export function MediaView({ conversationId, seq, index, attachment }: { conversa
   );
 }
 
-/** Transcrição feita pelo navegador de quem gravou: 3 linhas, toque para ver tudo. */
+/** Transcrição feita pelo navegador de quem gravou: fechada até a pessoa pedir. */
 function Transcript({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <UnstyledButton onClick={() => setOpen((o) => !o)} className={classes.transcript} aria-expanded={open}>
-      <Text size="10px" c="dimmed" tt="uppercase" fw={600} lts="0.04em">
-        Transcrição automática
-      </Text>
-      <Text size="sm" c="dimmed" lineClamp={open ? undefined : 3}>
-        {text}
-      </Text>
-    </UnstyledButton>
+    <div className={classes.transcript}>
+      <UnstyledButton onClick={() => setOpen((o) => !o)} aria-expanded={open} className={classes.transcriptToggle}>
+        {open ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+        <Text size="xs" c="dimmed" fw={500}>
+          {open ? 'Ocultar transcrição' : 'Ver transcrição'}
+        </Text>
+      </UnstyledButton>
+      <Collapse expanded={open}>
+        <Text size="sm" c="dimmed" pt={4}>
+          {text}
+        </Text>
+        <Text size="10px" c="dimmed" pt={2} fs="italic">
+          Transcrição automática, pode ter erros.
+        </Text>
+      </Collapse>
+    </div>
   );
 }
