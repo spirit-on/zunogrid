@@ -61,6 +61,10 @@ export function PrivacyPolicy() {
               resumo criptográfico (hash) dela.
             </>,
             <>
+              <b>Perfil:</b> o que você mesmo preencher em &quot;Meu perfil&quot; (nome público, foto, pronome, bio e a
+              gravação de como se fala o seu nome), visível para as pessoas das organizações de que você participa.
+            </>,
+            <>
               <b>Uso da plataforma:</b> o que você e sua organização registram, como contatos (nome, e-mail, telefone,
               CPF/CNPJ, endereço, redes sociais), oportunidades, tarefas, notas, anexos e formulários.
             </>,

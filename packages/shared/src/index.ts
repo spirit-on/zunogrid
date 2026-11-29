@@ -49,6 +49,7 @@ import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './qui
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
 import type { HrAbsence, HrAbsenceInput, HrOverview, HrPerson, HrPersonInput } from './hr';
+import type { ProfileInput, UserProfile } from './profile';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
 import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
@@ -537,6 +538,7 @@ export * from './kanban';
 export * from './okrs';
 export * from './feed';
 export * from './hr';
+export * from './profile';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -734,6 +736,18 @@ export interface ServerApi {
   saveOkrKeyResult(token: string, objectiveId: string, keyResultId: string | null, input: OkrKeyResultInput): OkrObjective;
   deleteOkrKeyResult(token: string, keyResultId: string): OkrObjective;
   checkInOkr(token: string, keyResultId: string, input: OkrCheckInInput): OkrObjectiveDetail;
+  /*
+   * Perfil público (vale em todas as orgs). Cada um edita o próprio; o nome é o do cadastro (aparece em todo lugar).
+   * Ver o perfil de outro exige estar na mesma org (`orgId`).
+   */
+  getMyProfile(token: string): UserProfile;
+  saveMyProfile(token: string, input: ProfileInput): UserProfile;
+  /** Data URL de áudio (null apaga). */
+  setMyPronunciation(token: string, audio: string | null): void;
+  getUserProfile(token: string, orgId: string, email: string): UserProfile;
+  getPronunciation(token: string, orgId: string, email: string): string | null;
+  /** Fotos dos membros da org (e-mail → data URL); quem não tem foto fica de fora. */
+  getOrgAvatars(token: string, orgId: string): Record<string, string>;
   /*
    * App RH. Todo membro vê o diretório, o organograma e as ausências aprovadas (motivo sensível oculto) e pede as
    * próprias ausências; o gestor (pela ficha) aprova as da equipe; o Administrador do app cadastra pessoas e aprova

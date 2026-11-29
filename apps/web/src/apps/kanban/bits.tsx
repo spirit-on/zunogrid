@@ -1,3 +1,4 @@
+import { useAvatar } from '../../lib/avatars';
 import { ActionIcon, Avatar, Badge, Button, Group, Menu, Modal, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
   IconArrowsMove,
@@ -70,9 +71,10 @@ export function PriorityIcon({ priority }: { priority: KanbanPriority }) {
 export function PersonAvatar({ email, size = 24 }: { email: string | null; size?: number }) {
   const { nameOf } = useKanban();
   const name = nameOf(email);
+  const photo = useAvatar(email);
   return (
     <Tooltip label={email ? name : 'Sem responsável'}>
-      <Avatar size={size} radius="xl" color={email ? 'brand' : 'gray'} aria-label={email ? `Responsável: ${name}` : 'Sem responsável'}>
+      <Avatar src={photo} size={size} radius="xl" color={email ? 'brand' : 'gray'} aria-label={email ? `Responsável: ${name}` : 'Sem responsável'}>
         {email ? initials(name) : '?'}
       </Avatar>
     </Tooltip>

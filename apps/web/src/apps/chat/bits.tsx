@@ -1,6 +1,7 @@
 import { Avatar, Tooltip } from '@mantine/core';
 import { IconHash, IconLock, IconUsers } from '@tabler/icons-react';
 import type { ChatConversation } from '@smarthub/shared';
+import { useAvatar } from '../../lib/avatars';
 import { colorOf, initials } from './format';
 import type { PersonView } from './useChat';
 import classes from './chat.module.css';
@@ -21,9 +22,10 @@ export function presenceClass(p: PersonView | undefined): string {
 
 /** Avatar com iniciais e a bolinha de presença. */
 export function PersonAvatar({ email, name, person, size = 36, dot = true }: { email: string; name: string; person?: PersonView; size?: number; dot?: boolean }) {
+  const photo = useAvatar(email);
   return (
     <span className={classes.avatarWrap}>
-      <Avatar size={size} radius="xl" color={colorOf(email)} variant="filled" aria-hidden>
+      <Avatar src={photo} size={size} radius="xl" color={colorOf(email)} variant="filled" aria-hidden>
         {initials(name)}
       </Avatar>
       {dot && (

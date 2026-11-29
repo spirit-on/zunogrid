@@ -235,6 +235,8 @@ describe('superfície', () => {
       'marcadores_contato',
       'membros_organizacao', 'okr_checkins', 'okr_ciclos', 'okr_krs', 'okr_objetivos',
       'organizacoes',
+      'perfis',
+      'perfis_pronuncia',
       'poker_itens',
       'poker_salas',
       'projetos',

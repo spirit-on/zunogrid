@@ -1,8 +1,9 @@
 import { Avatar, Badge, Group, Menu, Text, UnstyledButton } from '@mantine/core';
-import { IconLogout, IconUsers } from '@tabler/icons-react';
+import { IconLogout, IconUserCircle, IconUsers } from '@tabler/icons-react';
 import { Link } from 'react-router';
 import { isGlobalManager } from '@smarthub/shared';
 import { useAuth, useSession } from '../auth/useAuth';
+import { useAvatar } from '../lib/avatars';
 
 const ROLE_LABEL = { OWNER: 'Owner', ADMIN: 'Admin', MEMBER: null } as const;
 
@@ -20,13 +21,14 @@ export function UserMenu() {
   const { signOut } = useAuth();
   const { user } = useSession();
   const roleLabel = ROLE_LABEL[user.role];
+  const photo = useAvatar(user.email);
 
   return (
     <Menu position="bottom-end" width={240}>
       <Menu.Target>
         <UnstyledButton aria-label="Menu do usuário" className="touch-target">
           <Group gap="xs" wrap="nowrap">
-            <Avatar size={30} radius="xl" color="brand">
+            <Avatar src={photo} size={30} radius="xl" color="brand">
               {initials(user.name || user.email)}
             </Avatar>
             <Text size="sm" fw={500} visibleFrom="sm" truncate maw={160}>
@@ -48,6 +50,9 @@ export function UserMenu() {
             )}
           </Group>
         </Menu.Label>
+        <Menu.Item component={Link} to="/perfil" leftSection={<IconUserCircle size={16} />} py="sm">
+          Meu perfil
+        </Menu.Item>
         {isGlobalManager(user.role) && (
           <Menu.Item component={Link} to="/usuarios" leftSection={<IconUsers size={16} />} py="sm">
             Usuários

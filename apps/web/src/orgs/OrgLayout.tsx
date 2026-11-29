@@ -1,10 +1,11 @@
 import { Button, Center, Loader, Stack, Text, Title } from '@mantine/core';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { Link, Outlet, useParams } from 'react-router';
 import { isGlobalManager, type Organization, type Project } from '@smarthub/shared';
 import { api } from '../api';
 import { useSession } from '../auth/useAuth';
 import { useList } from '../entities/useList';
+import { loadOrgAvatars } from '../lib/avatars';
 import { useOrganizations } from './OrganizationsProvider';
 
 interface OrgValue {
@@ -46,6 +47,7 @@ export function OrgLayout() {
 function OrgScope({ org, hasOrgSwitch }: { org: Organization; hasOrgSwitch: boolean }) {
   const { token } = useSession();
   const projects = useList(() => api.listProjects(token, org.id), [token, org.id], `projects.${org.id}`);
+  useEffect(() => loadOrgAvatars(token, org.id), [token, org.id]);
   return (
     <OrgContext.Provider value={{ org, projects, hasOrgSwitch }}>
       <Outlet />
