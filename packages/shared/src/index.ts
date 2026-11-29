@@ -361,6 +361,24 @@ export interface Organization {
   appRemovals: Partial<Record<AppId, string>>;
 }
 
+/** O que é apagado ao desinstalar (vencido o prazo), para a confirmação da loja. */
+export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
+  projetos: 'os projetos',
+  contatos: 'os contatos e marcadores',
+  crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
+  formularios: 'os formulários, as respostas do link aberto e os arquivos enviados',
+  roleta: 'as roletas e os resultados',
+  retro: 'as retrospectivas, cartões e ações',
+  poker: 'as salas, histórias e estimativas',
+  quiz: 'os quizzes e as partidas',
+};
+
+/** O que outro app deixa de fazer sem este (aviso na confirmação de desinstalar). */
+export const APP_DEPENDENTS: Partial<Record<AppId, string>> = {
+  contatos: 'O CRM deixa de mostrar e escolher o contato das oportunidades.',
+  formularios: 'O CRM deixa de enviar formulários pelas oportunidades.',
+};
+
 /** Dias entre desinstalar um app e apagar os dados dele (o prazo de arrependimento). */
 export const APP_REMOVAL_DAYS = 30;
 

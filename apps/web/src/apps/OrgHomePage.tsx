@@ -54,9 +54,17 @@ export function OrgHomePage() {
         </Stack>
 
         {apps.length === 0 && (
-          <Text c="dimmed" size="sm" ta="center" py="xl">
-            Nenhum app instalado nesta organização.{org.canManage ? ' Instale em "Aplicativos".' : ''}
-          </Text>
+          <Stack align="center" gap="sm" py="xl">
+            <Text fw={600}>Nenhum app instalado ainda</Text>
+            <Text c="dimmed" size="sm" ta="center">
+              {org.canManage ? 'Escolha na loja os apps que a organização vai usar.' : 'Peça a um administrador da organização para instalar os apps.'}
+            </Text>
+            {org.canManage && (
+              <Button component={Link} to={`/o/${org.key}/aplicativos`} leftSection={<IconApps size={18} />}>
+                Abrir a loja de aplicativos
+              </Button>
+            )}
+          </Stack>
         )}
 
         {view === 'cards' ? (

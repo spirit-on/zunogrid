@@ -18,10 +18,10 @@ import {
   Title,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconCheck, IconDotsVertical, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconCheck, IconClockHour4, IconDotsVertical, IconSearch, IconTrash } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { APP_CATEGORIES, APPS, type AppCategory, type AppDefinition, type AppId } from '@smarthub/shared';
+import { APP_CATEGORIES, APP_DATA_SUMMARY, APP_DEPENDENTS, APP_REMOVAL_DAYS, APPS, type AppCategory, type AppDefinition, type AppId } from '@smarthub/shared';
 import { api, errorMessage } from '../api';
 import { useSession } from '../auth/useAuth';
 import { EntityAvatar } from '../components/EntityAvatar';
@@ -35,6 +35,9 @@ import classes from './apps.module.css';
 
 type StatusFilter = 'all' | 'installed' | 'available';
 const STATUS_LABELS: Record<StatusFilter, string> = { all: 'Tudo', installed: 'Instalados', available: 'Não instalados' };
+
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const formatDate = (iso: string) => dateFormat.format(new Date(iso));
 
 const normalize = (text: string) =>
   text
@@ -60,6 +63,8 @@ export function AppStorePage() {
   const [uninstalling, setUninstalling] = useState<AppDefinition | null>(null);
 
   const installed = (id: AppId) => org.apps.includes(id);
+  /** Desinstalado com dados à espera de serem apagados (reinstalar no prazo devolve tudo). */
+  const removalOf = (id: AppId) => (org.appRemovals ?? {})[id] ?? null;
   const byStatus = (app: AppDefinition, s: StatusFilter) => s === 'all' || (s === 'installed') === installed(app.id);
 
   const visible = useMemo(() => {
@@ -99,8 +104,8 @@ export function AppStorePage() {
             Abrir
           </Button>
         ) : org.canManage ? (
-          <Button onClick={() => setInstalled(app, true)} loading={busy === app.id} aria-label={`Instalar ${app.name}`}>
-            Instalar
+          <Button onClick={() => setInstalled(app, true)} loading={busy === app.id} aria-label={`${removalOf(app.id) ? 'Reinstalar' : 'Instalar'} ${app.name}`}>
+            {removalOf(app.id) ? 'Reinstalar' : 'Instalar'}
           </Button>
         ) : (
           <Text size="xs" c="dimmed">
@@ -230,6 +235,12 @@ export function AppStorePage() {
                         <Text size="sm" c="dimmed" lineClamp={2}>
                           {app.description}
                         </Text>
+                        {removalOf(app.id) && (
+                          <Text size="xs" c="orange.8" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            <IconClockHour4 size={14} aria-hidden="true" />
+                            Dados apagados em {formatDate(removalOf(app.id)!)}. Reinstalar recupera tudo.
+                          </Text>
+                        )}
                         {installed(app.id) && (
                           <Badge
                             variant="light"
@@ -330,9 +341,19 @@ export function AppStorePage() {
       >
         <Stack gap="md">
           <Text size="sm">
-            {uninstalling?.name} sai do menu de todos os membros de {org.name}. Os dados dele ficam guardados e voltam se você
-            instalar de novo.
+            {uninstalling?.name} sai do menu de todos os membros de {org.name}.
           </Text>
+          {uninstalling && (
+            <Alert color="red" variant="light" title={`Os dados serão apagados em ${formatDate(new Date(Date.now() + APP_REMOVAL_DAYS * 86_400_000).toISOString())}`}>
+              Daqui a {APP_REMOVAL_DAYS} dias, apagamos de vez {APP_DATA_SUMMARY[uninstalling.id] ?? 'os dados do app'}. Até lá, reinstalar
+              recupera tudo.
+            </Alert>
+          )}
+          {uninstalling && APP_DEPENDENTS[uninstalling.id] && (
+            <Text size="sm" c="dimmed">
+              {APP_DEPENDENTS[uninstalling.id]}
+            </Text>
+          )}
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={() => setUninstalling(null)} disabled={!!busy}>
               Cancelar

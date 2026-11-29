@@ -1,5 +1,6 @@
 import {
   APP_IDS,
+  APP_REMOVAL_DAYS,
   APPS,
   TAG_COLORS,
   documentError,
@@ -61,7 +62,15 @@ const KEYS = {
 
 type StoredContact = Omit<Contact, 'companyName'>;
 
-type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles'> & { appsOff?: string[] };
+/** `appsOn` = modelo novo (org nasce sem apps); sem ele, o antigo (`appsOff`, as orgs de exemplo). `removals`: app → quando apagar. */
+type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles' | 'appRemovals'> & {
+  appsOff?: string[];
+  appsOn?: string[];
+  removals?: Partial<Record<AppId, string>>;
+};
+
+const installedOf = (org: StoredOrg) =>
+  APPS.filter((a) => (org.appsOn ? org.appsOn.includes(a.id) : !(org.appsOff ?? []).includes(a.id))).map((a) => a.id);
 type StoredMember = { orgId: string; email: string; role: OrgRole | 'MEMBER'; apps?: AppRoleExceptions };
 
 /** Vínculo da pessoa na org. E-mail com "leitor" é Leitor em toda org (para ver as telas sem botões no dev). */
@@ -118,13 +127,16 @@ function view(session: AuthSession, org: StoredOrg): Organization | null {
   const member = memberOf(org.id, session.user.email);
   const global = isGlobalManager(session.user.role);
   if (!member && !global) return null;
-  const { appsOff = [], ...data } = org;
+  const { appsOff: _off, appsOn: _on, removals = {}, ...data } = org;
+  void _off;
+  void _on;
   const all = global || member?.role === 'ADMIN';
   return {
     ...data,
     myRole: member?.role ?? null,
     canManage: all,
-    apps: APPS.filter((a) => !appsOff.includes(a.id)).map((a) => a.id),
+    apps: installedOf(org),
+    appRemovals: removals,
     appRoles: Object.fromEntries(APP_IDS.map((id) => [id, all ? 'ADMIN' : (member!.apps[id] ?? member!.role)])) as Record<AppId, AppRole>,
   };
 }
@@ -380,7 +392,7 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     const data = clean(input);
     checkKey(orgs, data.key, 'uma organização');
     const now = new Date().toISOString();
-    const org: StoredOrg = { id: crypto.randomUUID(), ...data, createdAt: now, updatedAt: now };
+    const org: StoredOrg = { id: crypto.randomUUID(), ...data, createdAt: now, updatedAt: now, appsOn: [], removals: {} };
     save(KEYS.orgs, [...orgs, org]);
     return view(session, org)!;
   },
@@ -401,7 +413,19 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     const { session } = requireOrg(token, orgId, true);
     const orgs = load<StoredOrg[]>(KEYS.orgs, []);
     const current = orgs.find((o) => o.id === orgId)!;
-    const updated: StoredOrg = { ...current, appsOff: APPS.filter((a) => !apps.includes(a.id)).map((a) => a.id) };
+    // Como o servidor: quem sai ganha prazo de remoção; quem volta perde (e reencontra os dados).
+    const before = installedOf(current);
+    const removals = { ...(current.removals ?? {}) };
+    for (const a of APPS) {
+      if (apps.includes(a.id)) {
+        const due = removals[a.id];
+        if (due && Date.parse(due) <= Date.now()) throw new Error('Os dados deste app estão sendo apagados. Tente de novo em alguns minutos.');
+        delete removals[a.id];
+      } else if (before.includes(a.id)) {
+        removals[a.id] = new Date(Date.now() + APP_REMOVAL_DAYS * 86_400_000).toISOString();
+      }
+    }
+    const updated: StoredOrg = { ...current, appsOn: APPS.filter((a) => apps.includes(a.id)).map((a) => a.id), removals };
     save(KEYS.orgs, orgs.map((o) => (o.id === orgId ? updated : o)));
     return view(session, updated)!;
   },

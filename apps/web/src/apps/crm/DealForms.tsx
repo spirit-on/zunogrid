@@ -47,6 +47,8 @@ export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: Co
   const { token } = useSession();
   const { org } = useOrg();
   const canEdit = useAppRole('crm').can('EDITOR');
+  /** Os modelos vêm do app Formulários: sem ele, os links já enviados continuam aqui, mas não dá para enviar novos. */
+  const formsInstalled = org.apps.includes('formularios');
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<FormTemplate[] | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -141,9 +143,11 @@ export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: Co
     <Stack gap="sm">
       <Group justify="space-between" gap="sm">
         <Text size="sm" c="dimmed" style={{ flex: '1 1 240px' }}>
-          Gere um link para o cliente preencher sem login. As respostas e os arquivos chegam aqui.
+          {formsInstalled
+            ? 'Gere um link para o cliente preencher sem login. As respostas e os arquivos chegam aqui.'
+            : 'Instale o app Formulários para enviar formulários pelas oportunidades.'}
         </Text>
-        {canEdit && (
+        {canEdit && formsInstalled && (
           <Button leftSection={<IconForms size={16} />} onClick={() => setCreating(true)}>
             Enviar formulário
           </Button>
