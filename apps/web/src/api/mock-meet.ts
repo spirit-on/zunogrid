@@ -18,7 +18,7 @@ import { watchMockPublic, writeMockPublic } from './mock-live';
  *
  * A chamada em si precisa de um LiveKit de verdade: o mock assina o token no navegador para um servidor local de
  * desenvolvimento (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev
- * --bind 0.0.0.0`, chaves `devkey`/`secret`). Outro endereço: `VITE_LIVEKIT_URL`.
+ * --bind 0.0.0.0 --node-ip 127.0.0.1`, chaves `devkey`/`secret`; o --node-ip faz a mídia ir por localhost, que o WSL repassa ao Windows). Outro endereço: `VITE_LIVEKIT_URL`.
  */
 const KEY = 'smarthub.mock.meet';
 const LIVEKIT_URL = (import.meta.env.VITE_LIVEKIT_URL as string | undefined) ?? 'ws://localhost:7880';

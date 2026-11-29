@@ -293,7 +293,7 @@ O `viewport` é definido em `apps/web/index.html`.
   `vite.config.ts`, do `node_modules`, fora do git) e modelo em `public/mediapipe/`. Tela: prévia (câmera, microfone,
   aparelhos, fundo) → chamada em tela cheia (`useCall`: grade, tela compartilhada em destaque, borda em quem fala,
   virar câmera no celular). Mock: tokens assinados no navegador para um LiveKit local
-  (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0`;
+  (`podman run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev --bind 0.0.0.0 --node-ip 127.0.0.1`;
   `VITE_LIVEKIT_URL` para outro); salas e espera no `localStorage` (teste o convidado no mesmo navegador com um
   e-mail `membro.…` de fora da org). Ligar pelas Conversas fica para a parte 2.
 - **App Roleta** (`apps/web/src/apps/wheel`, `apps/server/src/wheels`, `packages/shared/src/wheels.ts`; coleção `roletas`;
