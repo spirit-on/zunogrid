@@ -231,7 +231,7 @@ describe('superfície', () => {
       'docs_itens',
       'formularios',
       'formularios_links',
-      'formularios_respostas',
+      'formularios_respostas', 'kanban_comentarios', 'kanban_historico', 'kanban_itens',
       'marcadores_contato',
       'membros_organizacao',
       'organizacoes',

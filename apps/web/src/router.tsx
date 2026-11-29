@@ -72,7 +72,17 @@ export const router = createHashRouter([
               { path: 'membros', lazy: page(() => import('./pages/org/OrgMembersPage'), 'OrgMembersPage') },
               { path: 'aplicativos', lazy: page(() => import('./apps/AppStorePage'), 'AppStorePage') },
               { path: 'projetos', lazy: page(() => import('./pages/org/OrgProjectsPage'), 'OrgProjectsPage') },
-              { path: 'projetos/:projectKey', lazy: page(() => import('./pages/project/ProjectShell'), 'ProjectShell') },
+              {
+                path: 'projetos/:projectKey',
+                lazy: page(() => import('./apps/kanban/KanbanLayout'), 'KanbanLayout'),
+                children: [
+                  { index: true, lazy: page(() => import('./apps/kanban/KanbanBoardPage'), 'KanbanBoardPage') },
+                  { path: 'lista', lazy: page(() => import('./apps/kanban/KanbanListPage'), 'KanbanListPage') },
+                  { path: 'epicos', lazy: page(() => import('./apps/kanban/KanbanListPage'), 'KanbanEpicsPage') },
+                  { path: 'configuracoes', lazy: page(() => import('./apps/kanban/KanbanConfigPage'), 'KanbanConfigPage') },
+                  { path: 'itens/:itemKey', lazy: page(() => import('./apps/kanban/KanbanItemPage'), 'KanbanItemPage') },
+                ],
+              },
               { path: 'p/:projectKey', element: <OldProjectRoute /> },
               {
                 path: 'crm',

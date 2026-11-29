@@ -92,7 +92,7 @@ O `viewport` é definido em `apps/web/index.html`.
   direita.
 - **Rodapé em toda tela** (`components/legal/AppFooter`): "Empowered by Spiriton" (link para o site) · Privacidade ·
   Termos de uso, discreto e no fim da página (não fixo). Já está em `GridPage`, `AuthLayout`, `PublicFormPage`,
-  editor de formulário e `ProjectShell`; layout novo com `AppShell` próprio precisa incluí-lo. Política e Termos
+  editor de formulário e Kanban (pela `GridPage`); layout novo com `AppShell` próprio precisa incluí-lo. Política e Termos
   abrem num modal (não trocam de rota: não perde formulário preenchido e funciona no iframe). Textos em
   `components/legal/texts.tsx` — **rascunho, falta revisão jurídica**; ao mudar o que o sistema coleta ou com quem
   compartilha, atualize os textos e `LEGAL_UPDATED_AT`. O quadro do CRM (`BoardViewport`) desconta o rodapé e a margem de baixo
@@ -130,10 +130,10 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Projetos, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, Assinar).
-  Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Projetos lista
-  os projetos (`#/o/:orgKey/projetos`) e abre cada um em `#/o/:orgKey/projetos/:projectKey`; criar e editar projetos
-  é do Administrador do app Projetos.
+- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Documentos, Conversas, Reuniões, Assinar).
+  Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Kanban (id
+  `projetos`) lista os projetos (`#/o/:orgKey/projetos`) e abre o quadro de cada um em `#/o/:orgKey/projetos/:projectKey`;
+  criar e editar projetos é do Administrador do app.
   `#/o/:orgKey/membros` gerencia quem participa; `#/o/:orgKey/aplicativos` é a loja de apps. Quem só está em uma org (e não é OWNER/ADMIN global) pula direto
   para ela.
 - **Catálogo de apps** em `packages/shared` (`APPS`: id, nome, descrição, categoria (`APP_CATEGORIES`), texto e
@@ -156,6 +156,22 @@ O `viewport` é definido em `apps/web/index.html`.
   o atalho para a loja.
 - **Nas regras dos apps abaixo**, "qualquer membro cria/edita" quer dizer **Editor** (o Leitor só vê, salvo ao vivo) e
   "quem gerencia" quer dizer **Administrador do app**.
+- **App Kanban** (id `projetos`, o "Jira" do Zunogrid; `apps/web/src/apps/kanban`, `apps/server/src/kanban`,
+  `packages/shared/src/kanban.ts`; design em `docs/superpowers/specs/2026-11-29-kanban-design.md`; coleções
+  `kanban_itens`, `kanban_comentarios`, `kanban_historico`): cada projeto é um quadro com itens `<CHAVE>-<n>` (número
+  sob a trava `kanban.<projeto>`; a chave do item sai da chave atual do projeto). **Configuração no próprio projeto**
+  (`projetos.kanban_colunas`/`kanban_tipos`/`kanban_marcadores`, JSON; padrão gravado na 1ª abertura): colunas com
+  categoria `TODO | DOING | DONE`, tipos com nível `EPIC | STANDARD | SUBTASK` (Épico, História, Tarefa, Bug, Subtarefa)
+  e marcadores. Só o nível STANDARD vai para as colunas; épicos têm a aba própria (progresso) e subtarefas aparecem no
+  cartão do pai (contador) e na ficha. Item: tipo (troca só no mesmo nível), status (só muda por `moveKanbanItem`, que
+  põe `ordem` = média dos vizinhos e grava `concluido_em` ao entrar em DONE), prioridade, responsável/relator,
+  marcadores, épico, pai (só subtarefa; subtarefa não tem subtarefa), pontos, prazo, descrição; histórico das mudanças;
+  comentários com `@menção` (e-mail, como no CRM); anexos com dono `projetos`. Telas: quadro (arrastar no desktop com
+  o `useBoardDrag`/`BoardViewport` do CRM — soltar põe no fim da coluna; "Mover" no menu do cartão; uma coluna por vez
+  no celular; concluídos há mais de 14 dias saem do quadro), lista com filtros e ordenação, épicos, ficha em
+  `…/itens/<CHAVE-n>` (campos à direita a partir de 62em) e `…/configuracoes`. Papéis: Leitor vê; Editor cria, edita,
+  move, comenta e exclui o item que criou; Administrador configura e exclui qualquer item; coluna com itens e tipo em uso
+  não saem da configuração (marcador sai dos itens). Desinstalar apaga itens, comentários, histórico, anexos e projetos.
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo

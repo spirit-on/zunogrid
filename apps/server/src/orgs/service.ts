@@ -359,6 +359,10 @@ export async function createProject(session: AuthSession, orgId: string, input: 
       criado_por: session.user.email,
       atualizado_em: at,
       atualizado_por: session.user.email,
+      kanban_colunas: '',
+      kanban_tipos: '',
+      kanban_marcadores: '',
+      kanban_seq: '0',
     });
     return toProject((await findProjectById(id))!);
   });

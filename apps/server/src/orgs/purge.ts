@@ -69,7 +69,14 @@ const attachmentFiles =
   };
 
 const PURGE: Partial<Record<AppId, Step[]>> = {
-  projetos: [plain('projetos')],
+  projetos: [
+    attachmentRows('projetos'),
+    plain('kanban_historico'),
+    plain('kanban_comentarios'),
+    plain('kanban_itens'),
+    plain('projetos'),
+    attachmentFiles('projetos'),
+  ],
   contatos: [plain('contatos'), plain('marcadores_contato')],
   crm: [
     attachmentRows('crm'),

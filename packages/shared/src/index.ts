@@ -48,6 +48,7 @@ import type {
 import type { Quiz, QuizGameSummary, QuizInput, QuizList, QuizView } from './quiz';
 import type { GuestJoin, LiveInvite, LiveKind, LiveShare } from './live';
 import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJoin, MeetingList } from './meet';
+import type { KanbanBoard, KanbanConfig, KanbanItem, KanbanItemInput, KanbanItemPatch, KanbanItemSummary, KanbanMoveInput } from './kanban';
 import type { PokerPoll, PokerRoom, PokerRoomInput, PokerRoomSummary } from './poker';
 import type { RetroActionInput, RetroActionItem, RetroBoard, RetroInput, RetroPhase, RetroPoll, RetroSettings, RetroSummary } from './retro';
 
@@ -177,11 +178,18 @@ export interface AppDefinition {
 export const APPS: readonly AppDefinition[] = [
   {
     id: 'projetos',
-    name: 'Projetos',
-    description: 'Projetos da organização e o trabalho de cada um.',
+    name: 'Kanban',
+    description: 'Quadros Kanban por projeto: épicos, histórias, tarefas e subtarefas.',
     category: 'produtividade',
-    details: 'Organize o trabalho da organização em projetos, cada um com nome, chave curta e logo próprios.',
-    features: ['Projetos com chave curta (ex.: SHV)', 'Logo por projeto', 'Visão em cards ou ícones', 'Quem gerencia a org cria e edita'],
+    details:
+      'Cada projeto vira um quadro com itens numerados (SHV-12): colunas e tipos configuráveis, épicos, subtarefas, comentários com menção, anexos, marcadores e histórico.',
+    features: [
+      'Quadro com arrastar (e "Mover" no celular)',
+      'Épicos, histórias, tarefas, bugs e subtarefas',
+      'Colunas, tipos e marcadores configuráveis',
+      'Comentários com @menção, anexos e histórico',
+      'Lista (backlog) com filtros',
+    ],
     status: 'ready',
   },
   {
@@ -400,7 +408,7 @@ export interface Organization {
 
 /** O que é apagado ao desinstalar (vencido o prazo), para a confirmação da loja. */
 export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
-  projetos: 'os projetos',
+  projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
   formularios: 'os formulários, as respostas do link aberto e os arquivos enviados',
@@ -497,6 +505,7 @@ export * from './live';
 export * from './docs';
 export * from './chat';
 export * from './meet';
+export * from './kanban';
 
 /**
  * Contrato das funções do servidor chamáveis pelo front.
@@ -663,6 +672,21 @@ export interface ServerApi {
    * LiveKit configurado; só quem está na conversa. Entrar com a sala vazia avisa a conversa ("iniciou uma chamada").
    */
   getChatCall(token: string, conversationId: string): ChatCallStatus;
+  /*
+   * App Kanban (id `projetos`). Leitor vê; Editor cria, edita, move e comenta (exclui o item que criou);
+   * Administrador do app configura o quadro e exclui qualquer item. Mutações de item devolvem o item completo.
+   */
+  getKanbanBoard(token: string, projectId: string): KanbanBoard;
+  /** Pela chave (`SHV-12`). */
+  getKanbanItem(token: string, projectId: string, itemKey: string): KanbanItem;
+  createKanbanItem(token: string, projectId: string, input: KanbanItemInput): KanbanItem;
+  updateKanbanItem(token: string, itemId: string, patch: KanbanItemPatch): KanbanItem;
+  moveKanbanItem(token: string, itemId: string, input: KanbanMoveInput): KanbanItemSummary;
+  deleteKanbanItem(token: string, itemId: string): void;
+  addKanbanComment(token: string, itemId: string, text: string, mentions: string[]): KanbanItem;
+  updateKanbanComment(token: string, commentId: string, text: string): KanbanItem;
+  deleteKanbanComment(token: string, commentId: string): KanbanItem;
+  saveKanbanConfig(token: string, projectId: string, config: KanbanConfig): KanbanConfig;
   joinChatCall(token: string, conversationId: string): MeetingJoin;
   setChatPresence(token: string, orgId: string, state: ChatPresenceState): void;
   setChatStatus(token: string, orgId: string, dnd: boolean, text: string): void;

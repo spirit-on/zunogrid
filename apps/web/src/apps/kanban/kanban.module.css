@@ -1,0 +1,120 @@
+/* Kanban: celular primeiro; telas maiores entram por min-width. */
+
+.typeIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+}
+
+@media (min-width: 36em) {
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 62em) {
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .filters > :first-child {
+    flex: 1 1 240px;
+  }
+  .filters > :not(:first-child) {
+    flex: 0 1 180px;
+  }
+}
+
+.card {
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-xs);
+}
+
+.card[data-dragging] {
+  opacity: 0.35;
+}
+
+.cardMain {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.column[data-category='DONE'] {
+  background: light-dark(var(--mantine-color-green-0), rgba(64, 192, 87, 0.06));
+}
+
+/* Ficha: uma coluna no celular (campos depois da descrição); a partir de 62em, campos à direita. */
+.itemLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+}
+
+.fieldsSide {
+  display: none;
+}
+
+@media (min-width: 62em) {
+  .itemLayout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+  .fieldsSide {
+    display: block;
+    position: sticky;
+    top: 72px;
+  }
+  .fieldsMobile {
+    display: none;
+  }
+}
+
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.description {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.description:disabled {
+  cursor: default;
+}
+
+.row {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}

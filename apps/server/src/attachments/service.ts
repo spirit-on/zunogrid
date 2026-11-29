@@ -18,6 +18,7 @@ import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { readFile, saveFile, trashFile } from '../storage/files';
 import { toAttachmentInfo } from './store';
+import { addKanbanHistory, requireKanbanItem } from '../kanban/service';
 
 interface OwnerAccess {
   orgId: string;
@@ -46,6 +47,18 @@ const OWNERS: Record<AttachmentOwner, (session: AuthSession, recordId: string) =
     // Imagens das páginas: quem vê a página vê as imagens (privada: só quem criou). Saem com a página ou com o app.
     const { row, who } = await requireDocItem(session, recordId);
     return { orgId: row.data.org_id, appRole: who.appRole, canDeleteAny: who.appRole === 'ADMIN', log: async () => undefined };
+  },
+  async projetos(session, recordId) {
+    // Anexos dos itens do Kanban: quem vê o item vê os anexos; saem com o item (ou com o app).
+    const ctx = await requireKanbanItem(session, recordId);
+    return {
+      orgId: ctx.project.data.org_id,
+      appRole: ctx.access.appRole,
+      canDeleteAny: ctx.access.appRole === 'ADMIN',
+      log: async (text) => {
+        await addKanbanHistory(ctx.project.data.org_id, ctx.item, 'ATTACHMENT', text, session.user.email);
+      },
+    };
   },
   async crm(session, recordId) {
     const { row, access } = await requireDeal(session, recordId);

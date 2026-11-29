@@ -5,7 +5,7 @@
 
 /** De qual app/registro é o anexo. Novos donos de anexo entram aqui (e no servidor, em attachments/owners). */
 /** Registro dono: oportunidade do CRM, ou formulário (arquivos do link aberto). */
-export type AttachmentOwner = 'crm' | 'formularios' | 'documentos';
+export type AttachmentOwner = 'crm' | 'formularios' | 'documentos' | 'projetos';
 
 export interface AttachmentInfo {
   id: string;

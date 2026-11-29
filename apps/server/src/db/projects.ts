@@ -14,6 +14,11 @@ const PROJECT_COLUMNS = [
   'criado_por',
   'atualizado_em',
   'atualizado_por',
+  // Kanban: configuração do quadro (JSON) e o último número de item.
+  'kanban_colunas',
+  'kanban_tipos',
+  'kanban_marcadores',
+  'kanban_seq',
 ] as const;
 export type ProjectColumn = (typeof PROJECT_COLUMNS)[number];
 export type ProjectRow = TableRow<ProjectColumn>;
