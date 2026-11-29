@@ -359,6 +359,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
           ...(a.width && a.height ? { width: a.width, height: a.height } : {}),
           ...(a.duration ? { duration: a.duration } : {}),
           ...(a.waveform && /^[0-9a-f]{1,64}$/.test(a.waveform) ? { waveform: a.waveform } : {}),
+          ...(a.transcript?.trim() && kind === 'audio' ? { transcript: a.transcript.replace(/\s+/g, ' ').trim().slice(0, 4000) } : {}),
         });
         urls.push(upload.url ?? '');
         uploads.delete(a.uploadId);

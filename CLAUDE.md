@@ -258,7 +258,11 @@ O `viewport` é definido em `apps/web/index.html`.
   (`anexos/<org>/conversas/<conversa>/…`), o envio fica 1 h em `chat_envios`; `sendChatMessage` confere o arquivo
   (existe, tamanho e tipo) e o consome; `getChatMediaUrl` dá um GET de 6 h (download forçado para documento). O CORS do
   bucket é posto pela própria Function (`ensureCors`). Fotos reduzidas no navegador (2560 px); voz gravada pelo
-  `MediaRecorder` (`apps/chat/voice.ts`).
+  `MediaRecorder` (`apps/chat/voice.ts`): parar já envia; o player (`AudioPlayer`) mostra a forma de onda calculada
+  antes do envio (`waveform`, até 64 níveis hex) e só busca o link ao tocar. **Transcrição** pela Web Speech API
+  durante a gravação (ela só ouve o microfone ao vivo, não arquivos; Chrome usa o Google, Safari a Apple, Firefox não
+  tem): vai no anexo (`transcript`, só áudio, até 4.000) e na prévia ("🎤 …"); falhou = áudio sem texto. Ligada por
+  padrão, desliga no menu do status (`smarthub.chat.transcribe`).
   **Avisos**: Web Push (VAPID gerado pelo servidor em `_config/push`; só hosts de push conhecidos, `isPushEndpoint`)
   para direta, menção e canais em "todas"; não vai para o autor, para "não perturbe", para quem leu há < 90 s nem
   para quem saiu da org. Sem push ativo: `chat_avisos` → `chatTasks` manda e-mail do que segue sem ler há 15 min (1/h

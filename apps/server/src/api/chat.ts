@@ -36,7 +36,7 @@ function parseSend(value: unknown): ChatSendInput {
     mentions: data.mentions === undefined ? [] : emails(data.mentions),
     attachments: attachments.map((a) => {
       const item = requireObject(a);
-      return { uploadId: id(item.uploadId, 'Envio'), width: num(item.width), height: num(item.height), duration: num(item.duration), waveform: typeof item.waveform === 'string' ? item.waveform.slice(0, 100) : undefined };
+      return { uploadId: id(item.uploadId, 'Envio'), width: num(item.width), height: num(item.height), duration: num(item.duration), waveform: typeof item.waveform === 'string' ? item.waveform.slice(0, 100) : undefined, transcript: typeof item.transcript === 'string' ? item.transcript.slice(0, 20_000) : undefined };
     }),
   };
 }

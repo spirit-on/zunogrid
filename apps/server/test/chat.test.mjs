@@ -222,6 +222,25 @@ describe('conversas: mídias', () => {
     assert.equal((await voice('<script>')).waveform, undefined);
     assert.equal((await voice('f'.repeat(65))).waveform, undefined);
   });
+
+  test('transcrição: só em áudio, limitada, e vira a prévia da conversa', async () => {
+    const { t, channel, send, env, inbox } = await setup();
+    const c = await channel(ANA);
+    const ticket = await env.gs.startChatUpload(t(ANA), c.id, { name: 'voz.webm', mimeType: 'audio/webm', size: 3 });
+    upload(env, ticket, [1, 2, 3]);
+    const s = await send(ANA, c.id, '', { attachments: [{ uploadId: ticket.uploadId, duration: 2, transcript: '  Oi pessoal,   tudo certo  ' }] });
+    assert.equal(s.messages.at(-1).attachments[0].transcript, 'Oi pessoal, tudo certo');
+    assert.equal(env.state.live.get(`chat.${c.id}`).ultima.previa, '🎤 Oi pessoal, tudo certo');
+    assert.equal((await inbox(ANA)).conversations[0].lastPreview, '🎤 Oi pessoal, tudo certo');
+    const long = await env.gs.startChatUpload(t(ANA), c.id, { name: 'voz2.webm', mimeType: 'audio/webm', size: 3 });
+    upload(env, long, [1, 2, 3]);
+    const s2 = await send(ANA, c.id, '', { attachments: [{ uploadId: long.uploadId, transcript: 'a'.repeat(5000) }] });
+    assert.equal(s2.messages.at(-1).attachments[0].transcript.length, 4000);
+    const img = await env.gs.startChatUpload(t(ANA), c.id, { name: 'f.png', mimeType: 'image/png', size: 3 });
+    upload(env, img, [1, 2, 3]);
+    const s3 = await send(ANA, c.id, '', { attachments: [{ uploadId: img.uploadId, transcript: 'não é áudio' }] });
+    assert.equal(s3.messages.at(-1).attachments[0].transcript, undefined);
+  });
 });
 
 describe('conversas: presença e avisos', () => {

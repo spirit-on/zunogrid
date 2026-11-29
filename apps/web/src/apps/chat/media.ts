@@ -107,13 +107,13 @@ export async function uploadOne(
   conversationId: string,
   original: File,
   onProgress: (fraction: number) => void,
-  extra: { duration?: number } = {},
+  extra: { duration?: number; transcript?: string } = {},
 ): Promise<ChatSendAttachment> {
   if (original.size > CHAT_LIMITS.file) throw new Error(`${original.name}: arquivos de até 100 MB.`);
   const type = original.type || 'application/octet-stream';
   const kind = chatKindOf(type);
   let file = original;
-  let meta: { width?: number; height?: number; duration?: number; waveform?: string } = { ...extra };
+  let meta: { width?: number; height?: number; duration?: number; waveform?: string; transcript?: string } = { ...extra };
   if (kind === 'image') {
     const shrunk = await shrinkImage(original);
     file = shrunk.file;

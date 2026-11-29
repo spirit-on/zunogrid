@@ -22,6 +22,8 @@ export const CHAT_LIMITS = {
   pagesPerLoad: 5,
   /** Emojis de reação diferentes por mensagem. */
   reactions: 20,
+  /** Caracteres da transcrição de um áudio. */
+  transcript: 4000,
 } as const;
 
 /** Presença: regrava a marca a cada 4 min; mais velha que 5 min = offline. */
@@ -53,6 +55,8 @@ export interface ChatAttachment {
   duration?: number;
   /** Áudio: forma de onda calculada por quem enviou (um nível 0–f por coluna, até 64). */
   waveform?: string;
+  /** Áudio gravado: o que o navegador de quem gravou transcreveu (pode ter erros). */
+  transcript?: string;
 }
 
 export const CHAT_WAVEFORM = /^[0-9a-f]{1,64}$/;
@@ -143,6 +147,7 @@ export interface ChatSendAttachment {
   height?: number;
   duration?: number;
   waveform?: string;
+  transcript?: string;
 }
 
 export interface ChatSendInput {
@@ -207,11 +212,13 @@ export function chatPersonKey(email: string): string {
 }
 
 /** Prévia de uma mensagem (lista de conversas e notificações). */
-export function chatPreview(text: string, attachments: { kind: ChatAttachmentKind }[]): string {
+export function chatPreview(text: string, attachments: { kind: ChatAttachmentKind; transcript?: string }[]): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean) return clean.slice(0, 120);
   const kind = attachments[0]?.kind;
   if (!kind) return '';
+  const said = attachments[0]?.transcript?.replace(/\s+/g, ' ').trim();
+  if (kind === 'audio' && said) return `🎤 ${said}`.slice(0, 120);
   return { image: '📷 Foto', video: '🎬 Vídeo', audio: '🎤 Áudio', file: '📎 Arquivo' }[kind];
 }
 

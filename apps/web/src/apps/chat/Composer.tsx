@@ -54,6 +54,7 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
   const [elapsed, setElapsed] = useState(0);
   /** Áudio gravado subindo/enviando (fração do envio). */
   const [voiceSending, setVoiceSending] = useState<number | null>(null);
+  const [liveText, setLiveText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -149,7 +150,8 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
     setError(null);
     try {
       setElapsed(0);
-      setRecording(await startRecording());
+      setLiveText('');
+      setRecording(await startRecording(setLiveText));
     } catch {
       setError('Não deu para usar o microfone. Libere o acesso nas configurações do navegador.');
     }
@@ -160,14 +162,19 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
     const current = recording;
     setRecording(null);
     if (!current) return;
-    if (!keep) return current.cancel();
+    if (!keep) {
+      setLiveText('');
+      return current.cancel();
+    }
+    setVoiceSending(0);
     const result = await current.stop();
-    if (!result || result.duration < 0.5) return;
+    setLiveText('');
+    if (!result || result.duration < 0.5) return setVoiceSending(null);
     setVoiceSending(0);
     setError(null);
     let attachment: ChatSendAttachment | null = null;
     try {
-      attachment = await uploadOne(token, conversationId, result.file, setVoiceSending, { duration: result.duration });
+      attachment = await uploadOne(token, conversationId, result.file, setVoiceSending, { duration: result.duration, transcript: result.transcript || undefined });
       await onSend({ text: '', replyTo: replyTo?.seq ?? null, attachments: [attachment], mentions: [] });
       onCancelReply();
     } catch (err) {
@@ -240,11 +247,11 @@ export function Composer({ conversationId, placeholder, people, me, replyTo, onC
                 </ActionIcon>
               </Tooltip>
               <span className={classes.recDot} aria-hidden />
-              <Text size="sm" style={{ flex: 1, fontVariantNumeric: 'tabular-nums' }} aria-live="off">
+              <Text size="sm" style={{ flex: 'none', fontVariantNumeric: 'tabular-nums' }}>
                 {formatDuration(elapsed)}
-                <Text span size="xs" c="dimmed" visibleFrom="xs">
-                  {'  '}gravando
-                </Text>
+              </Text>
+              <Text size="xs" c="dimmed" className={classes.liveText} component="div">
+                <span>{liveText || (recording?.transcribing ? 'Fale… o texto aparece aqui' : 'gravando')}</span>
               </Text>
               <Tooltip label="Enviar áudio">
                 <ActionIcon variant="filled" size={40} onClick={() => void stopVoice(true)} aria-label="Parar e enviar o áudio">

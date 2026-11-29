@@ -71,7 +71,7 @@ export function PrivacyPolicy() {
             </>,
             <>
               <b>Conversas:</b> as mensagens, reações e arquivos (fotos, vídeos, áudios, inclusive mensagens de voz
-              gravadas, e documentos) trocados nos canais e conversas diretas, quem leu até onde e seu status (online,
+              gravadas e a transcrição delas, e documentos) trocados nos canais e conversas diretas, quem leu até onde e seu status (online,
               ausente, não perturbe e a frase que você escrever), visível para as pessoas da sua organização.
               Conversas privadas e diretas só são mostradas a quem participa delas.
             </>,
@@ -124,6 +124,11 @@ export function PrivacyPolicy() {
             <>
               <b>Envio de e-mails:</b> o provedor de e-mail transacional (Resend) recebe o destinatário e o conteúdo
               da mensagem.
+            </>,
+            <>
+              <b>Transcrição de áudios:</b> se você deixar ligada (padrão; desliga no seu status em Conversas), enquanto
+              você grava uma mensagem de voz o próprio navegador a transcreve, usando o serviço de voz dele (Google no
+              Chrome, Apple no Safari). O texto vai junto com o áudio para quem está na conversa.
             </>,
             <>
               <b>Notificações no aparelho:</b> quando você as ativa, o aviso de mensagem nova (remetente e começo do

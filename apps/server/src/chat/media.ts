@@ -112,6 +112,10 @@ export async function consumeUploads(row: ChatConversationRow, who: ChatAccess, 
       if (duration) attachment.duration = duration;
     }
     if (kind === 'audio' && typeof item.waveform === 'string' && CHAT_WAVEFORM.test(item.waveform)) attachment.waveform = item.waveform;
+    if (kind === 'audio' && typeof item.transcript === 'string') {
+      const said = item.transcript.replace(/\s+/g, ' ').trim().slice(0, CHAT_LIMITS.transcript);
+      if (said) attachment.transcript = said;
+    }
     out.push(attachment);
   }
   for (const item of items) {

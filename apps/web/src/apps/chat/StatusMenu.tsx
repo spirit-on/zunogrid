@@ -1,10 +1,11 @@
 import { Button, Group, Menu, Modal, Stack, Switch, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { IconCircleFilled, IconMessageCircle } from '@tabler/icons-react';
+import { IconCheck, IconCircleFilled, IconMessageCircle, IconTextRecognition } from '@tabler/icons-react';
 import { useState } from 'react';
 import { CHAT_LIMITS } from '@smarthub/shared';
 import { errorMessage } from '../../api';
 import { PersonAvatar, presenceLabel } from './bits';
 import { useChat } from './useChat';
+import { canTranscribe, setTranscribeEnabled, transcribeEnabled } from './voice';
 
 /** Meu avatar com a presença; abre o status: não perturbe e a frase. */
 export function StatusMenu() {
@@ -16,6 +17,7 @@ export function StatusMenu() {
   const [dnd, setDnd] = useState(inbox.dnd);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [transcribe, setTranscribe] = useState(transcribeEnabled());
 
   const save = async (nextDnd: boolean, nextText: string) => {
     setSaving(true);
@@ -60,6 +62,23 @@ export function StatusMenu() {
           >
             Definir status…
           </Menu.Item>
+          {canTranscribe() && (
+            <>
+              <Menu.Divider />
+              <Menu.Item
+                leftSection={transcribe ? <IconCheck size={16} /> : <IconTextRecognition size={16} />}
+                onClick={() => {
+                  setTranscribeEnabled(!transcribe);
+                  setTranscribe(!transcribe);
+                }}
+              >
+                Transcrever meus áudios
+                <Text size="xs" c="dimmed">
+                  O navegador transcreve enquanto você grava (no Chrome, pelo Google; no Safari, pela Apple).
+                </Text>
+              </Menu.Item>
+            </>
+          )}
         </Menu.Dropdown>
       </Menu>
       <Modal opened={editing} onClose={() => setEditing(false)} title="Seu status" radius="sm">

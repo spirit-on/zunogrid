@@ -1,4 +1,4 @@
-import { ActionIcon, Loader, Modal, Text } from '@mantine/core';
+import { ActionIcon, Loader, Modal, Text, UnstyledButton } from '@mantine/core';
 import { IconDownload, IconFile, IconFileTypePdf, IconPhotoOff } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { formatBytes, type ChatAttachment } from '@smarthub/shared';
@@ -97,11 +97,29 @@ export function MediaView({ conversationId, seq, index, attachment }: { conversa
   }
 
   return (
-    <AudioPlayer
-      load={() => mediaUrl(token, conversationId, seq, index)}
-      duration={attachment.duration}
-      waveform={attachment.waveform}
-      label={attachment.name.startsWith('voz-') ? 'mensagem de voz' : attachment.name}
-    />
+    <div style={{ width: 'min(100%, 340px)' }}>
+      <AudioPlayer
+        load={() => mediaUrl(token, conversationId, seq, index)}
+        duration={attachment.duration}
+        waveform={attachment.waveform}
+        label={attachment.name.startsWith('voz-') ? 'mensagem de voz' : attachment.name}
+      />
+      {attachment.transcript && <Transcript text={attachment.transcript} />}
+    </div>
+  );
+}
+
+/** Transcrição feita pelo navegador de quem gravou: 3 linhas, toque para ver tudo. */
+function Transcript({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <UnstyledButton onClick={() => setOpen((o) => !o)} className={classes.transcript} aria-expanded={open}>
+      <Text size="10px" c="dimmed" tt="uppercase" fw={600} lts="0.04em">
+        Transcrição automática
+      </Text>
+      <Text size="sm" c="dimmed" lineClamp={open ? undefined : 3}>
+        {text}
+      </Text>
+    </UnstyledButton>
   );
 }
