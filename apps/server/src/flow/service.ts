@@ -227,7 +227,7 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
   }
   if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind, segredo: secret, ...conn, ...mail });
   else
-    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, ...mail, criado_em: now(), criado_por: ctx.email });
+    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, ...mail, proximo_envio: '', criado_em: now(), criado_por: ctx.email });
   return toChannel((await flowChannels.byId(id))!);
 }
 
@@ -782,6 +782,9 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
   if (!inFlowWindow(schedule, at)) return;
   const channel = await flowChannels.byId(flow.data.canal_id);
   if (!channel) return stopFlow(flow, 'O canal do fluxo foi excluído.', 'PAUSED');
+  const whatsapp = channel.data.tipo !== 'EMAIL';
+  // Um número, uma mensagem por vez: o intervalo vale somando os fluxos que usam o mesmo WhatsApp.
+  if (whatsapp && channel.data.proximo_envio && channel.data.proximo_envio > iso) return;
   const steps = stepsOf(flow);
   const today = brazilClock(at).date;
   let newToday = flow.data.dia === today ? Number(flow.data.novos_dia) || 0 : 0;
@@ -806,12 +809,17 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
   // Até algumas tentativas por rodada: pula quem não tem WhatsApp ou cuja jornada só precisava encerrar.
   for (let attempt = 0; attempt < 6; attempt++) {
     let lead: FlowLeadRow | null = null;
+    let due: FlowLeadRow[] = [];
     if (followUp && followUp <= iso) {
       const active = await flowLeads.listWhere(flow.data.org_id, { fluxo_id: flowId, estado: 'ACTIVE' });
-      const due = active.filter((l) => l.data.proximo_em && l.data.proximo_em <= iso).sort((a, b) => a.data.proximo_em.localeCompare(b.data.proximo_em));
-      lead = due[0] ?? null;
-      if (!lead) followUp = active.map((l) => l.data.proximo_em).filter(Boolean).sort()[0] ?? '';
+      due = active.filter((l) => l.data.proximo_em && l.data.proximo_em <= iso).sort((a, b) => a.data.proximo_em.localeCompare(b.data.proximo_em));
+      if (!due.length) followUp = active.map((l) => l.data.proximo_em).filter(Boolean).sort()[0] ?? '';
     }
+    // Follow-up vencido ou pessoa nova: sorteia (as categorias se misturam, como alguém trabalhando a lista). Com
+    // follow-ups acumulando (3 ou mais), eles vão na frente.
+    const canNew = newToday < schedule.newPerDay && queuePos < queueTotal;
+    const newFirst = canNew && (!due.length || (due.length < 3 && Math.random() < 0.5));
+    if (!newFirst) lead = due[0] ?? null;
     if (!lead && newToday < schedule.newPerDay) {
       while (queuePos < queueTotal && !lead) {
         const candidate = await flowLeads.byId(leadId(flowId, queuePos));
@@ -819,6 +827,7 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
         if (candidate?.data.estado === 'QUEUED') lead = candidate;
       }
     }
+    if (!lead) lead = due[0] ?? null;
     if (!lead) {
       if (queuePos >= queueTotal) {
         // Fila vazia: se ninguém mais está em andamento (responderam, saíram...), o fluxo acabou.
@@ -868,7 +877,9 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
       if (sent) followUp = await nextFollowUp(flow);
       // Intervalo com ±20% de variação (parece gente; e não manda tudo no mesmo segundo).
       const gap = schedule.intervalMinutes * 60_000 * (0.8 + Math.random() * 0.4);
-      await save({ proximo_envio: new Date(at.getTime() + gap).toISOString() });
+      const nextSend = new Date(at.getTime() + gap).toISOString();
+      if (whatsapp) await flowChannels.update(channel, { proximo_envio: nextSend });
+      await save({ proximo_envio: nextSend });
       return;
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;

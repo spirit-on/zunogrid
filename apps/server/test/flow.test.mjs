@@ -244,6 +244,28 @@ describe('flow', () => {
     assert.equal(business.chats['5511933333333'], undefined);
   });
 
+  test('um número, uma mensagem por vez: dois fluxos no mesmo WhatsApp respeitam o intervalo juntos', async () => {
+    const { env, org, t, tick, later } = await setup();
+    const sent = fakeUazapi(env);
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://um.uazapi.com', token: 'um-numero-1' });
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Oi'], subject: '' }];
+    const schedule = { ...ALWAYS, newPerDay: 10, intervalMinutes: 10 };
+    const a = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'A', channelId: channel.id, steps, schedule, notify: [] });
+    const b = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'B', channelId: channel.id, steps, schedule, notify: [] });
+    await env.gs.addFlowLeads(t(ANA), a.id, { kind: 'LIST', text: '11911111111\n11922222222' });
+    await env.gs.addFlowLeads(t(ANA), b.id, { kind: 'LIST', text: '11933333333\n11944444444' });
+    await env.gs.setFlowStatus(t(ANA), a.id, 'RUNNING');
+    await env.gs.setFlowStatus(t(ANA), b.id, 'RUNNING');
+    await tick();
+    assert.equal(sent.length, 1, 'só um dos fluxos manda');
+    later(5);
+    await tick();
+    assert.equal(sent.length, 1, 'o outro fluxo espera o intervalo do número');
+    later(8);
+    await tick();
+    assert.equal(sent.length, 2);
+  });
+
   test('público do CRM: oportunidade ligada a uma empresa usa o nome dela em {{empresa}}', async () => {
     const { env, org, t } = await setup();
     fakeUazapi(env);
