@@ -36,7 +36,8 @@ export function useList<T extends { id: string; name: string }>(load: () => Prom
       stateKey.current = cacheKey;
       setState(cachedState());
     } else if (!cacheKey) {
-      setState({ status: 'loading' });
+      // Recarregar (`reload`): a lista atual fica na tela até a nova chegar (sem piscar "vazio").
+      setState((current) => (current.status === 'ready' ? current : { status: 'loading' }));
     }
     load()
       .then((data) => active && setState({ status: 'ready', data }))
