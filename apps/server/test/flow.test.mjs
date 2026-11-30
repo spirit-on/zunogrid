@@ -138,6 +138,33 @@ describe('flow', () => {
     assert.equal(summary.canEdit, false);
   });
 
+  test('envios seguidos com erro (conta restrita): pausa sozinho e devolve as pessoas; "sem WhatsApp" não conta', async () => {
+    const { env, org, t, tick } = await setup();
+    const opts = { sem: ['5511922222222'] };
+    const sent = fakeUazapi(env, opts);
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://x.uazapi.com', token: 'abcdefgh123' });
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Olá {{nome}}'], subject: '' }];
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Zap', channelId: channel.id, steps, schedule: { ...ALWAYS, newPerDay: 10 }, notify: [] });
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'LIST', text: '11922222222\n11911111111\n11944444444\n11966666666\n11977777777' });
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+    // O WhatsApp passa a recusar os envios (conta restrita).
+    const base = env.state.http.handler;
+    env.state.http.handler = (req) => (new URL(req.url).pathname === '/send/text' ? { status: 400, body: { error: 'account restricted' } } : base(req));
+    await tick();
+    const paused = await env.gs.getFlow(t(ANA), flow.id);
+    assert.equal(paused.status, 'PAUSED');
+    assert.match(paused.notice, /3 envios seguidos falharam.*account restricted/);
+    assert.match((await env.gs.getNotifications(t(ANA), null)).items[0].title, /Fluxo pausado/);
+    assert.equal((await env.gs.listFlowLeads(t(ANA), flow.id, 'FAILED')).length, 1, 'só o sem WhatsApp falhou de vez');
+    assert.equal((await env.gs.listFlowLeads(t(ANA), flow.id, 'QUEUED')).length, 4, 'os outros voltam para a fila');
+
+    // Liberou: iniciar de novo manda para quem tinha voltado, na ordem.
+    env.state.http.handler = base;
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+    await tick();
+    assert.equal(sent.at(-1).number, '5511911111111');
+  });
+
   test('canal desconectado pausa o fluxo e avisa; e-mail com descadastro', async () => {
     const { env, org, t, tick, hook, later } = await setup();
     const opts = {};

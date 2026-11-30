@@ -248,7 +248,8 @@ O `viewport` é definido em `apps/web/index.html`.
   por fluxo: o follow-up vencido mais antigo ou a próxima da fila (a fila anda por número, `fila_pos`, id
   `<fluxo>_<ordem>`; `proximo_seguimento` evita ler as pessoas à toa); na 1ª mensagem confere o número
   (`/chat/check`, guarda o `wa` que o WhatsApp devolveu) — sem WhatsApp = "Falhou". Canal desconectado (401) pausa o
-  fluxo e avisa quem criou; fora do ar/429 tenta em 5 min. **Resposta** (webhook): quem está em andamento naquele canal
+  fluxo e avisa quem criou; fora do ar/429 tenta em 5 min; `FLOW_LIMITS.failPause` (3) envios seguidos com erro (sem contar
+  "sem WhatsApp") pausam o fluxo e devolvem essas pessoas (`falhas`, `pauseOnFailures`: conta restrita por spam não queima a lista). **Resposta** (webhook): quem está em andamento naquele canal
   vira "Respondeu" (sai da jornada), avisa (`notify`, tipo `flow`) quem criou e a lista do fluxo e, se veio do CRM,
   vira nota na oportunidade; "sair"/"parar" (`FLOW_OPT_OUT`) → `flow_bloqueios` da org. Papéis: Leitor vê; Editor
   cria fluxos e mexe nos seus; Administrador mexe em todos, nos canais e no "Não contatar". "Enviar teste" manda a 1ª

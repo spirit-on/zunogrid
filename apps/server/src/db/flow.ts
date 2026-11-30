@@ -9,7 +9,8 @@ import { orgRepository } from './repository';
  *   `fila_pos` é o próximo `ordem` a tentar e `fila_total` quantos já entraram (o id da pessoa é
  *   `<fluxo>_<ordem com 6 dígitos>`, então pegar a próxima é uma leitura só). `proximo_envio`: não envia antes disso
  *   (intervalo). `proximo_seguimento`: o follow-up mais cedo pendente (vazio = nenhum), para não ler as pessoas à toa.
- *   `dia`/`novos_dia`: quantas pessoas novas hoje (Brasília).
+ *   `dia`/`novos_dia`: quantas pessoas novas hoje (Brasília). `falhas`: JSON `[{id, passo}]` dos envios seguidos que
+ *   falharam; em `FLOW_LIMITS.failPause` o fluxo pausa e essas pessoas voltam (conta restrita por spam, por exemplo).
  * - `flow_leads`: cada pessoa num fluxo. `estado` QUEUED | ACTIVE | REPLIED | FINISHED | FAILED | OPTED_OUT | REMOVED;
  *   `passo` = mensagens enviadas; `proximo_em` = quando sai a próxima (ou o fim); `wa` = o número como o WhatsApp
  *   devolveu na conferência (casa a resposta do webhook); `historico` JSON (últimos 30); `contato_id` e
@@ -52,6 +53,7 @@ const FLOW_COLUMNS = [
   'dia',
   'novos_dia',
   'enviados_dia',
+  'falhas',
   'criado_em',
   'atualizado_em',
 ] as const;

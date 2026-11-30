@@ -233,6 +233,8 @@ export const FLOW_LIMITS = {
   notify: 10,
   history: 30,
   reply: 1000,
+  /** Envios seguidos que falham (sem contar "sem WhatsApp") até o fluxo pausar sozinho: sinal de conta restrita. */
+  failPause: 3,
 } as const;
 
 /** Palavras que, sozinhas (ou no começo), pedem para não receber mais. */

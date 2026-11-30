@@ -354,6 +354,7 @@ export async function saveFlow(session: AuthSession, orgId: string, input: FlowI
       ...cols,
       estado: 'DRAFT',
       aviso: '',
+      falhas: '',
       dono: ctx.email,
       proximo_envio: '',
       proximo_seguimento: '',
@@ -395,7 +396,7 @@ export async function setFlowStatus(session: AuthSession, flowId: string, status
   }
   await withScriptLock(async () => {
     const fresh = (await flows.byId(flowId))!;
-    await flows.update(fresh, { estado: status, aviso: '', proximo_envio: status === 'RUNNING' ? '' : fresh.data.proximo_envio, atualizado_em: now() });
+    await flows.update(fresh, { estado: status, aviso: '', falhas: '', proximo_envio: status === 'RUNNING' ? '' : fresh.data.proximo_envio, atualizado_em: now() });
   }, `flow.${flowId}`);
   return toDefinition((await flows.byId(flowId))!, ctx);
 }
@@ -651,7 +652,7 @@ async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow
   let wa = lead.data.wa;
   if (!wa) {
     const checked = await provider.check(lead.data.telefone);
-    if (!checked) throw new ProviderError('Número sem WhatsApp.', false);
+    if (!checked) throw new ProviderError('Número sem WhatsApp.', false, false, true);
     wa = checked;
   }
   await provider.sendText(wa, text);
@@ -701,8 +702,17 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
   const queueTotal = Number(flow.data.fila_total) || 0;
   const names = await activeMemberNames(flow.data.org_id);
   const ownerName = names.get(flow.data.dono) ?? flow.data.dono;
+  let failures = json<{ id: string; passo: number }[]>(flow.data.falhas, []);
   const save = (patch: Partial<Record<string, string>>) =>
-    flows.update(flow, { dia: today, novos_dia: String(newToday), enviados_dia: String(sentToday), fila_pos: String(queuePos), proximo_seguimento: followUp, ...patch });
+    flows.update(flow, {
+      dia: today,
+      novos_dia: String(newToday),
+      enviados_dia: String(sentToday),
+      fila_pos: String(queuePos),
+      proximo_seguimento: followUp,
+      falhas: failures.length ? JSON.stringify(failures) : '',
+      ...patch,
+    });
 
   // Até algumas tentativas por rodada: pula quem não tem WhatsApp ou cuja jornada só precisava encerrar.
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -764,6 +774,7 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
       });
       if (!sent) newToday++;
       sentToday++;
+      failures = [];
       followUp = !followUp || next < followUp ? next : followUp;
       if (sent) followUp = await nextFollowUp(flow);
       // Intervalo com ±20% de variação (parece gente; e não manda tudo no mesmo segundo).
@@ -785,9 +796,44 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
       }
       await flowLeads.update(lead, { estado: 'FAILED', proximo_em: '', erro: error.message, historico: pushHistory(lead, { at: iso, kind: 'ERROR', text: error.message }) });
       if (sent) followUp = await nextFollowUp(flow);
+      if (error.personal) continue;
+      failures = [...failures, { id: lead.data.id, passo: sent }];
+      if (failures.length >= FLOW_LIMITS.failPause) return pauseOnFailures(flow, failures, error.message, iso, queuePos, save);
     }
   }
   await save({});
+}
+
+/**
+ * Envios seguidos falharam (não por ser "sem WhatsApp"): costuma ser a conta restrita por spam. Pausa o fluxo e devolve
+ * essas pessoas (a 1ª mensagem volta para a fila; o follow-up fica para a próxima rodada), em vez de queimar a lista.
+ */
+async function pauseOnFailures(
+  flow: FlowRow,
+  failures: { id: string; passo: number }[],
+  lastError: string,
+  iso: string,
+  queuePos: number,
+  save: (patch: Partial<Record<string, string>>) => Promise<unknown>,
+): Promise<void> {
+  let backTo = queuePos;
+  for (const f of failures) {
+    const row = await flowLeads.byId(f.id);
+    if (!row || row.data.fluxo_id !== flow.data.id || row.data.estado !== 'FAILED') continue;
+    const text = 'Voltou para o fluxo: ele pausou depois de envios seguidos com erro.';
+    if (f.passo === 0) {
+      await flowLeads.update(row, { estado: 'QUEUED', erro: '', historico: pushHistory(row, { at: iso, kind: 'INFO', text }) });
+      backTo = Math.min(backTo, Number(row.data.ordem) || 0);
+    } else {
+      await flowLeads.update(row, { estado: 'ACTIVE', proximo_em: iso, erro: '', historico: pushHistory(row, { at: iso, kind: 'INFO', text }) });
+    }
+  }
+  await save({ fila_pos: String(backTo), proximo_seguimento: (await nextFollowUp(flow)) || '', falhas: '' });
+  await stopFlow(
+    (await flows.byId(flow.data.id))!,
+    `${failures.length} envios seguidos falharam (último erro: ${lastError.slice(0, 160)}). Pode ser o WhatsApp restringindo a conta por spam: abra o WhatsApp do número e confira. As pessoas voltaram para o fluxo; inicie de novo quando estiver liberado.`,
+    'PAUSED',
+  );
 }
 
 /** Function agendada `flowTick` (a cada minuto): uma rodada de cada fluxo rodando. */

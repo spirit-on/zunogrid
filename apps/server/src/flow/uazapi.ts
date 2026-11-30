@@ -19,6 +19,8 @@ export class ProviderError extends Error {
     message: string,
     readonly retry: boolean,
     readonly disconnected = false,
+    /** Problema só desta pessoa (ex.: número sem WhatsApp): não conta para a pausa por falhas seguidas. */
+    readonly personal = false,
   ) {
     super(message);
   }
