@@ -52,6 +52,7 @@ import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOvervi
 import type { ProfileInput, UserProfile } from './profile';
 import type { NotificationPrefs, NotificationsPage } from './notifications';
 import type { AgendaConflict, AgendaEvent, AgendaEventInput, AgendaResponse, AgendaView } from './agenda';
+import type { FlowAudience, FlowBlock, FlowChannel, FlowChannelInput, FlowDefinition, FlowImportResult, FlowInput, FlowLead, FlowLeadState, FlowSources, FlowSummary } from './flow';
 import type { PerfCycleDetail, PerfCycleInput, PerfCycleStatus, PerfEvaluation, PerfFeedback, PerfFeedbackInput, PerfGoal, PerfHome, PerfPersonView, PerfRequest, PerfReview, PerfCycle } from './performance';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
@@ -154,7 +155,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'desempenho', 'agenda', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'desempenho', 'flow', 'agenda', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -294,6 +295,23 @@ export const APPS: readonly AppDefinition[] = [
       'Resultado liberado ao encerrar o ciclo',
       'Feedback contínuo e pedidos de feedback',
       'Client input na ficha da pessoa',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'flow',
+    name: 'Flow',
+    description: 'Automações: prospecção ativa por WhatsApp e e-mail com follow-up.',
+    category: 'vendas',
+    details:
+      'Monte fluxos de prospecção ativa: escolha o público (lista colada, contatos por marcador ou oportunidades do CRM), escreva a jornada com variações de texto e follow-ups, e deixe o Flow mandar no ritmo certo (ex.: 10 pessoas novas por dia, uma a cada 2 minutos, só em horário comercial). Quem responde sai da jornada na hora e você é avisado; quem pede para sair nunca mais recebe.',
+    features: [
+      'WhatsApp pela uazapi (conecte a sua instância) e e-mail',
+      'Público da lista colada, dos Contatos ou do CRM',
+      'Jornada com follow-ups, variações de texto e variáveis ({{primeiro_nome}})',
+      'Ritmo: pessoas novas por dia, intervalo e horário de envio',
+      'Para ao responder, com aviso no celular e nota na oportunidade',
+      'Lista "Não contatar" de quem pediu para sair',
     ],
     status: 'ready',
   },
@@ -509,6 +527,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
   desempenho: 'os ciclos, as avaliações, os feedbacks e os pedidos de feedback',
   agenda: 'os eventos e os convites',
+  flow: 'os fluxos, os canais conectados, as pessoas de cada fluxo e a lista "Não contatar"',
   rh: 'as fichas das pessoas (com currículos), a estrutura (departamentos, filiais e skills) e as ausências',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
@@ -541,7 +560,7 @@ export interface AppBundle {
 export const APP_BUNDLES: readonly AppBundle[] = [
   { id: 'pessoas', name: 'Gestão de Pessoas', description: 'Cadastro de pessoas, organograma, avaliação de desempenho, feedbacks e metas.', apps: ['rh', 'desempenho', 'okrs'] },
   { id: 'comunicacao', name: 'Comunicação', description: 'Chat, feed, chamadas e documentos do time.', apps: ['conversas', 'reunioes', 'documentos'] },
-  { id: 'comercial', name: 'Comercial', description: 'Contatos, funil de vendas e formulários.', apps: ['contatos', 'crm', 'formularios'] },
+  { id: 'comercial', name: 'Comercial', description: 'Contatos, funil de vendas, formulários e prospecção automática.', apps: ['contatos', 'crm', 'formularios', 'flow'] },
   { id: 'projetos', name: 'Projetos e Agilidade', description: 'Kanban, metas, retrospectivas e estimativas.', apps: ['projetos', 'okrs', 'retro', 'poker'] },
   { id: 'dinamicas', name: 'Dinâmicas de time', description: 'Sorteios, quizzes, retrospectivas e planning poker.', apps: ['roleta', 'quiz', 'retro', 'poker'] },
 ];
@@ -640,6 +659,7 @@ export * from './hr';
 export * from './profile';
 export * from './notifications';
 export * from './agenda';
+export * from './flow';
 export * from './performance';
 
 /**
@@ -868,6 +888,22 @@ export interface ServerApi {
   cancelAgendaEvent(token: string, eventId: string): void;
   respondAgendaEvent(token: string, eventId: string, response: AgendaResponse, note: string): AgendaEvent;
   proposeAgendaTime(token: string, eventId: string, start: string, end: string, note: string): AgendaEvent;
+  // App Flow
+  getFlowHome(token: string, orgId: string): { flows: FlowSummary[]; channels: FlowChannel[]; canCreate: boolean; canManageChannels: boolean; people: { email: string; name: string }[] };
+  getFlow(token: string, flowId: string): FlowDefinition;
+  saveFlow(token: string, orgId: string, input: FlowInput): FlowDefinition;
+  deleteFlow(token: string, flowId: string): void;
+  setFlowStatus(token: string, flowId: string, status: 'RUNNING' | 'PAUSED'): FlowDefinition;
+  sendFlowTest(token: string, flowId: string, to: string): void;
+  listFlowLeads(token: string, flowId: string, state: FlowLeadState | null): FlowLead[];
+  getFlowSources(token: string, orgId: string): FlowSources;
+  addFlowLeads(token: string, flowId: string, audience: FlowAudience): FlowImportResult;
+  removeFlowLead(token: string, leadId: string): void;
+  saveFlowChannel(token: string, orgId: string, input: FlowChannelInput): FlowChannel;
+  checkFlowChannel(token: string, channelId: string): FlowChannel;
+  deleteFlowChannel(token: string, channelId: string): void;
+  listFlowBlocks(token: string, orgId: string): FlowBlock[];
+  removeFlowBlock(token: string, orgId: string, blockId: string): void;
   getMyProfile(token: string): UserProfile;
   saveMyProfile(token: string, input: ProfileInput): UserProfile;
   /** Data URL de áudio (null apaga). */

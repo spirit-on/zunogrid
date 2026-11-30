@@ -81,6 +81,7 @@ export function createEnv(config = {}) {
     pushes: mem.pushes,
     gonePush: mem.gonePush,
     meet: mem.meetState,
+    http: mem.httpState,
   };
   return { gs, mem, state, records, sheet: (name) => ({ records: () => records(name) }) };
 }
@@ -127,7 +128,7 @@ export function setUserField(env, email, field, value) {
 }
 
 /** Apps prontos do catálogo (org nova nasce sem nenhum instalado). */
-export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'documentos', 'conversas', 'reunioes', 'okrs', 'rh', 'desempenho', 'agenda', 'roleta', 'retro', 'poker', 'quiz'];
+export const READY_APPS = ['projetos', 'contatos', 'crm', 'formularios', 'documentos', 'conversas', 'reunioes', 'okrs', 'rh', 'desempenho', 'agenda', 'flow', 'roleta', 'retro', 'poker', 'quiz'];
 
 /** Instala os apps prontos na org (como o admin faria na loja) e devolve a org atualizada. */
 export async function withApps(env, token, org, apps = READY_APPS) {

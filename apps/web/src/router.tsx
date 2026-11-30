@@ -136,6 +136,8 @@ export const router = createHashRouter([
               },
               { path: 'okrs', lazy: page(() => import('./apps/okrs/OkrsPage'), 'OkrsPage') },
               { path: 'agenda', lazy: page(() => import('./apps/agenda/AgendaPage'), 'AgendaPage') },
+              { path: 'flow', lazy: page(() => import('./apps/flow/FlowHomePage'), 'FlowHomePage') },
+              { path: 'flow/:flowId', lazy: page(() => import('./apps/flow/FlowPage'), 'FlowPage') },
               {
                 path: 'desempenho',
                 lazy: page(() => import('./apps/performance/PerfLayout'), 'PerfLayout'),

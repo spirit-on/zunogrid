@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { runCall } from '../.test-build/server.mjs';
+import { loggedIn, withApps } from './helpers.mjs';
+
+const OWNER = 'dona@exemplo.com';
+const ANA = 'ana@exemplo.com';
+const LEITOR = 'leitor@exemplo.com';
+const ALWAYS = { newPerDay: 2, intervalMinutes: 2, days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24, finishAfterDays: 3 };
+
+/** uazapi falsa: guarda o que foi enviado; `sem` = números sem WhatsApp. */
+function fakeUazapi(env, opts = {}) {
+  const sent = [];
+  env.state.http.handler = ({ url, body }) => {
+    const path = new URL(url).pathname;
+    if (opts.down) return { status: 401, body: { error: 'Invalid token' } };
+    if (path === '/instance/status') return { status: 200, body: { instance: { status: 'connected', profileName: 'Spiriton' }, status: { connected: true, loggedIn: true, jid: { user: '5511900000000' } } } };
+    if (path === '/webhook') return { status: 200, body: {} };
+    if (path === '/chat/check') return { status: 200, body: body.numbers.map((n) => ({ query: n, isInWhatsapp: !(opts.sem ?? []).includes(n), jid: `${n}@s.whatsapp.net` })) };
+    if (path === '/send/text') {
+      sent.push(body);
+      return { status: 200, body: { messageid: 'X', response: { status: 'success' } } };
+    }
+    return { status: 404, body: { error: 'not found' } };
+  };
+  return sent;
+}
+
+async function setup() {
+  const ctx = await loggedIn([
+    { email: OWNER, nome: 'Dona', papel: 'OWNER' },
+    { email: ANA, nome: 'Ana' },
+    { email: LEITOR, nome: 'Leitor' },
+  ]);
+  const { env, tokens } = ctx;
+  const org = await withApps(env, tokens[OWNER], await env.gs.createOrganization(tokens[OWNER], { name: 'Acme', key: 'ACME', logo: null }));
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: ANA, role: 'EDITOR', apps: {}, profileId: null });
+  await env.gs.setOrgMember(tokens[OWNER], org.id, { email: LEITOR, role: 'VIEWER', apps: {}, profileId: null });
+  const t = (e) => tokens[e];
+  const tick = async () => {
+    const { runFlowTick } = await import('../.test-build/server.mjs');
+    await runCall(env.mem.platform, null, () => runFlowTick());
+  };
+  const hook = async (method, path, body) => {
+    const { handleFlowHook } = await import('../.test-build/server.mjs');
+    return runCall(env.mem.platform, null, () => handleFlowHook(method, path, body));
+  };
+  const later = (minutes) => (env.state.clockOffset += minutes * 60_000);
+  return { ...ctx, org, t, tick, hook, later };
+}
+
+const reply = (phone, text) => ({ EventType: 'messages', token: 'x', message: { chatid: `${phone}@s.whatsapp.net`, fromMe: false, isGroup: false, text, messageType: 'Conversation' } });
+
+describe('flow', () => {
+  test('WhatsApp: ritmo, limite por dia, follow-up, resposta pelo webhook, "sair" e sem WhatsApp', async () => {
+    const { env, org, t, tick, hook, later } = await setup();
+    const sent = fakeUazapi(env, { sem: ['5511933333333'] });
+    const input = { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Comercial', serverUrl: 'https://spiriton.uazapi.com/qualquer', token: 'tok-instancia-123' };
+    await assert.rejects(() => env.gs.saveFlowChannel(t(ANA), org.id, input), /Administrador/);
+    await assert.rejects(() => env.gs.saveFlowChannel(t(OWNER), org.id, { ...input, serverUrl: 'http://10.0.0.1' }), /Endereço do servidor inválido/);
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, input);
+    assert.equal(channel.status, 'CONNECTED');
+    assert.equal(channel.phone, '5511900000000');
+    assert.equal(channel.tokenHint, '…-123');
+    assert.ok(!JSON.stringify(channel).includes('tok-instancia'), 'o token não volta para a tela');
+    const webhook = env.state.http.requests.find((r) => r.url.endsWith('/webhook'));
+    assert.equal(webhook.headers.token, 'tok-instancia-123');
+    const hookPath = new URL(webhook.body.url).pathname;
+    assert.match(hookPath, /^\/hook\/flow\//);
+
+    const steps = [
+      { id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}, tudo bem? Sou da {Spiriton|Spiriton Tech}.'], subject: '' },
+      { id: 'b', waitDays: 2, variants: ['{{primeiro_nome}}, conseguiu ver?'], subject: '' },
+    ];
+    const draft = { id: null, name: 'Prospecção', channelId: channel.id, steps, schedule: ALWAYS, notify: [OWNER] };
+    await assert.rejects(() => env.gs.saveFlow(t(LEITOR), org.id, draft), /permissão/);
+    const flow = await env.gs.saveFlow(t(ANA), org.id, draft);
+    await assert.rejects(() => env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING'), /Adicione pessoas/);
+    const imported = await env.gs.addFlowLeads(t(ANA), flow.id, {
+      kind: 'LIST',
+      text: 'nome;telefone;empresa\nJoão Silva;(11) 91111-1111;Acme\nMaria;11922222222\nSem Zap;11933333333\nJoão de novo;5511911111111\nInválido;123\nPedro;11944444444',
+    });
+    assert.deepEqual(imported, { added: 4, duplicated: 1, invalid: 1, blocked: 0 });
+    await assert.rejects(() => env.gs.setFlowStatus(t(LEITOR), flow.id, 'RUNNING'), /Só quem criou/);
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+
+    await tick();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].number, '5511911111111');
+    assert.match(sent[0].text, /^Oi João, tudo bem\? Sou da Spiriton( Tech)?\.$/);
+    await tick();
+    assert.equal(sent.length, 1, 'respeita o intervalo');
+    later(3);
+    await tick();
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].text.startsWith('Oi Maria'), true);
+    later(3);
+    await tick();
+    assert.equal(sent.length, 2, 'limite de 2 pessoas novas por dia');
+
+    // João responde: sai da jornada e a dona é avisada.
+    assert.equal((await hook('POST', `${hookPath.replace(/[^/]+$/, 'errado')}`, reply('5511911111111', 'oi'))).status, 404);
+    await hook('POST', hookPath, reply('5511911111111', 'Oi! Tenho interesse, me liga.'));
+    const replied = await env.gs.listFlowLeads(t(ANA), flow.id, 'REPLIED');
+    assert.equal(replied.length, 1);
+    assert.equal(replied[0].reply, 'Oi! Tenho interesse, me liga.');
+    assert.match((await env.gs.getNotifications(t(ANA), null)).items[0].title, /João Silva respondeu \(Prospecção\)/);
+
+    // Dia seguinte: "Sem Zap" falha e o próximo da fila sai na mesma rodada.
+    later(24 * 60);
+    await tick();
+    assert.equal(sent.length, 3);
+    assert.equal(sent[2].number, '5511944444444');
+    assert.equal((await env.gs.listFlowLeads(t(ANA), flow.id, 'FAILED'))[0].error, 'Número sem WhatsApp.');
+
+    // Dois dias depois do 1º envio da Maria: follow-up (o João respondeu, não recebe).
+    later(24 * 60 + 5);
+    await tick();
+    assert.equal(sent.length, 4);
+    assert.equal(sent[3].text, 'Maria, conseguiu ver?');
+    later(3);
+
+    // Maria pede para sair: vai para o "Não contatar" e não entra de novo.
+    await hook('POST', hookPath, reply('5511922222222', 'Sair'));
+    assert.equal((await env.gs.listFlowLeads(t(ANA), flow.id, 'OPTED_OUT')).length, 1);
+    assert.equal((await env.gs.listFlowBlocks(t(ANA), org.id))[0].contact, '5511922222222');
+    const other = await env.gs.saveFlow(t(ANA), org.id, { ...draft, name: 'Outro' });
+    assert.deepEqual(await env.gs.addFlowLeads(t(ANA), other.id, { kind: 'LIST', text: 'Maria;11922222222' }), { added: 0, duplicated: 0, invalid: 0, blocked: 1 });
+
+    const summary = (await env.gs.getFlowHome(t(LEITOR), org.id)).flows.find((f) => f.id === flow.id);
+    assert.equal(summary.stats.REPLIED, 1);
+    assert.equal(summary.canEdit, false);
+  });
+
+  test('canal desconectado pausa o fluxo e avisa; e-mail com descadastro', async () => {
+    const { env, org, t, tick, hook, later } = await setup();
+    const opts = {};
+    fakeUazapi(env, opts);
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://x.uazapi.com', token: 'abcdefgh123' });
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Olá {{nome}}'], subject: '' }];
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Zap', channelId: channel.id, steps, schedule: ALWAYS, notify: [] });
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'LIST', text: '11955555555' });
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+    opts.down = true;
+    await tick();
+    const paused = await env.gs.getFlow(t(OWNER), flow.id);
+    assert.equal(paused.status, 'PAUSED');
+    assert.match(paused.notice, /desconectou/);
+    assert.match((await env.gs.getNotifications(t(ANA), null)).items[0].title, /Fluxo pausado/);
+    assert.equal((await env.gs.listFlowLeads(t(OWNER), flow.id, 'QUEUED')).length, 1, 'a pessoa volta para a fila');
+
+    // E-mail.
+    const mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'EMAIL', name: 'E-mail', serverUrl: '', token: '' });
+    await assert.rejects(() => env.gs.saveFlow(t(OWNER), org.id, { id: null, name: 'News', channelId: mail.id, steps, schedule: ALWAYS, notify: [] }), /assunto/);
+    const news = await env.gs.saveFlow(t(OWNER), org.id, { id: null, name: 'News', channelId: mail.id, steps: [{ ...steps[0], subject: 'Novidade para {{empresa}}' }], schedule: ALWAYS, notify: [] });
+    await env.gs.addFlowLeads(t(OWNER), news.id, { kind: 'LIST', text: 'Bia;bia@cliente.com;Cliente SA\nsem email;11900000000' });
+    await env.gs.setFlowStatus(t(OWNER), news.id, 'RUNNING');
+    await tick();
+    const email = env.state.outbox.find((m) => m.to === 'bia@cliente.com');
+    assert.equal(email.subject, 'Novidade para Cliente SA');
+    assert.equal(email.replyTo, OWNER);
+    const leave = new URL(email.headers['List-Unsubscribe'].slice(1, -1)).pathname;
+    assert.equal((await hook('GET', leave.replace(/.$/, '0'), null)).status, 404);
+    assert.equal((await hook('POST', leave, null)).status, 200);
+    assert.deepEqual((await env.gs.listFlowBlocks(t(OWNER), org.id)).map((b) => b.contact), ['bia@cliente.com']);
+    later(10);
+    await tick();
+    assert.equal((await env.gs.getFlow(t(OWNER), news.id)).status, 'FINISHED');
+  });
+});

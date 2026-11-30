@@ -27,6 +27,7 @@ import { profileApi } from './api/profile';
 import { performanceApi } from './api/performance';
 import { notificationsApi } from './api/notifications';
 import { agendaApi } from './api/agenda';
+import { flowApi } from './api/flow';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -47,6 +48,7 @@ export const handlers: ServerImpl = {
   ...performanceApi,
   ...notificationsApi,
   ...agendaApi,
+  ...flowApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,
@@ -59,6 +61,8 @@ export { PublicError } from './lib/errors';
 export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e testes
 export { runChatTasks } from './chat/notify'; // functions.ts (avisos e limpeza do Conversas) e testes
 export { renderMeetLink } from './meet/link'; // functions.ts (prévia do link /r/<código>) e testes
+export { handleFlowHook } from './flow/hook'; // functions.ts (webhook da uazapi e descadastro do e-mail) e testes
+export { runFlowTick } from './flow/service'; // functions.ts (agendada a cada minuto) e testes
 export { liveKitServer } from './platform/livekit'; // testes (assinatura do token)
 export { composeQuizGame, cycleElapsed, krProgress, objectiveProgress } from '@smarthub/shared'; // testes
 export { identityOf } from './auth/token'; // functions.ts e testes

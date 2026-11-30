@@ -1,4 +1,4 @@
-import type { AuthAdmin, AuthUserRecord, Email, FileStore, Mailer, MeetGrant, MeetServer, Platform, Pusher, Store, StoredDoc, ConfigKey } from './types';
+import type { AuthAdmin, AuthUserRecord, Email, FileStore, HttpClient, Mailer, MeetGrant, MeetServer, Platform, Pusher, Store, StoredDoc, ConfigKey } from './types';
 
 /** Plataforma em memória, para os testes (o mesmo papel dos fakes do Apps Script de antes). */
 /**
@@ -207,6 +207,21 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     },
   };
 
-  const platform: Platform = { store, auth, mailer, files, push, meet, config: (key) => config[key] ?? null };
-  return { platform, collections, users, outbox, blobs, live, pub, pushes, gonePush, meetState };
+  // HTTP de fora: os testes trocam `httpState.handler` (padrão: 404) e leem `requests`.
+  const httpState = {
+    requests: [] as { url: string; method: string; headers: Record<string, string>; body: unknown }[],
+    handler: (_req: { url: string; method: string; body: unknown }): { status: number; body: unknown } => ({ status: 404, body: { error: 'not found' } }),
+  };
+  const http: HttpClient = {
+    async request(url, init) {
+      await Promise.resolve();
+      const body = init.body ? JSON.parse(init.body) : null;
+      httpState.requests.push({ url, method: init.method, headers: init.headers ?? {}, body });
+      const res = httpState.handler({ url, method: init.method, body });
+      return { status: res.status, body: typeof res.body === 'string' ? res.body : JSON.stringify(res.body) };
+    },
+  };
+
+  const platform: Platform = { store, http, auth, mailer, files, push, meet, config: (key) => config[key] ?? null };
+  return { platform, collections, users, outbox, blobs, live, pub, pushes, gonePush, meetState, httpState };
 }

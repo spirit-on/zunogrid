@@ -73,6 +73,10 @@ export interface Email {
   html: string;
   /** Anexos (conteúdo em base64), ex.: o convite .ics da Agenda. */
   attachments?: { filename: string; content: string; contentType?: string }[];
+  /** Responder para (padrão: MAIL_REPLY_TO). */
+  replyTo?: string;
+  /** Cabeçalhos extras (ex.: List-Unsubscribe do Flow). */
+  headers?: Record<string, string>;
 }
 
 export interface Mailer {
@@ -139,8 +143,21 @@ export interface MeetServer {
   removeParticipant(room: string, identity: string): Promise<void>;
 }
 
+export interface HttpRequest {
+  method: 'GET' | 'POST' | 'DELETE';
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+}
+
+/** Chamadas HTTP para serviços de fora (ex.: a uazapi do app Flow). Erro de rede ou tempo esgotado lança. */
+export interface HttpClient {
+  request(url: string, init: HttpRequest): Promise<{ status: number; body: string }>;
+}
+
 export interface Platform {
   store: Store;
+  http: HttpClient;
   auth: AuthAdmin;
   mailer: Mailer;
   files: FileStore;

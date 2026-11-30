@@ -87,6 +87,16 @@ const ICONS: Record<AppId, ReactNode> = {
       <path d="M48.5 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill={C.dourado} />
     </>
   ),
+  // Setas encadeadas: um passo levando ao outro (automação).
+  flow: (
+    <>
+      <rect x="6" y="10" width="22" height="18" rx="5" fill={C.roxo} />
+      <rect x="36" y="36" width="22" height="18" rx="5" fill={C.coral} />
+      <path d="M28 19h10a8 8 0 0 1 8 8v9" stroke={C.profundo} strokeWidth="5" fill="none" strokeLinecap="round" />
+      <path d="M40 31l6 7 6-7" stroke={C.profundo} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="17" cy="45" r="7" fill={C.dourado} />
+    </>
+  ),
   // Folha de calendário com a argola e o dia marcado.
   agenda: (
     <>

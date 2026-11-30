@@ -111,6 +111,14 @@ export function PrivacyPolicy() {
               acima dela e o Administrador do app.
             </>,
             <>
+              <b>Flow:</b> as listas de prospecção que a organização importa (nome, telefone, e-mail e empresa de pessoas,
+              inclusive de fora do Zunogrid), as mensagens enviadas e as respostas recebidas, e a lista "Não contatar" de
+              quem pediu para sair. O WhatsApp é enviado pela conta da organização num provedor que ela mesma contrata
+              (hoje, a uazapi), com quem as mensagens e os números são compartilhados; os e-mails saem pelo nosso
+              provedor de e-mail, com link de descadastro. A organização é responsável por ter base legal para contatar
+              essas pessoas.
+            </>,
+            <>
               <b>Agenda:</b> os eventos (título, horário, local, descrição), quem foi convidado (inclusive e-mails de
               pessoas de fora da organização, que recebem o convite por e-mail com o arquivo .ics) e as respostas e
               sugestões de horário de cada um. Membros da organização veem a agenda uns dos outros; evento privado

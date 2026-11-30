@@ -8,11 +8,13 @@
  *   vencidos (chat/notify.ts). Não é chamável de fora.
  * - `meetLink` (HTTP, só leitura): página do link `/r/<código>` das Reuniões, com as tags `og:*` da prévia
  *   (WhatsApp etc.); o Hosting reescreve `/r/**` para ela (meet/link.ts).
+ * - `flowTick` (agendada, a cada minuto): uma rodada de cada fluxo do app Flow rodando (flow/service.ts).
+ * - `flowHook` (HTTP): webhook da uazapi e descadastro dos e-mails do Flow; o Hosting reescreve `/hook/**` (flow/hook.ts).
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callStats, handlers, identityOf, PublicError, renderMeetLink, runCall, runChatTasks, runPurge } from './index';
+import { callStats, handleFlowHook, handlers, identityOf, PublicError, renderMeetLink, runCall, runChatTasks, runFlowTick, runPurge } from './index';
 import { firebasePlatform } from './platform/firebase';
 import type { Platform } from './platform/types';
 
@@ -128,6 +130,29 @@ export const meetLink = onRequest(
     } catch (error) {
       console.error('[meetLink]', error);
       response.redirect(302, `/#/r/${encodeURIComponent(code)}`);
+    }
+  },
+);
+
+export const flowTick = onSchedule(
+  { schedule: 'every 1 minutes', timeZone: 'America/Sao_Paulo', region: 'southamerica-east1', secrets: [RESEND_API_KEY], memory: '256MiB', timeoutSeconds: 240, maxInstances: 1, retryCount: 0 },
+  async () => {
+    await runCall(getPlatform(), null, () => runFlowTick());
+  },
+);
+
+export const flowHook = onRequest(
+  { region: 'southamerica-east1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 10, concurrency: 40 },
+  async (request, response) => {
+    try {
+      const result = await runCall(getPlatform(), null, () => handleFlowHook(request.method, String(request.path ?? ''), request.body));
+      response.set('Cache-Control', 'no-store');
+      response.set('Content-Type', result.type);
+      response.status(result.status).send(result.body);
+    } catch (error) {
+      console.error('[flowHook]', error);
+      // 200 para a uazapi não desligar o webhook por um erro nosso; o log mostra o motivo.
+      response.status(200).send('{"ok":false}');
     }
   },
 );

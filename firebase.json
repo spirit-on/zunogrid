@@ -8,6 +8,13 @@
       ],
       "rewrites": [
         {
+          "source": "/hook/**",
+          "function": {
+            "functionId": "flowHook",
+            "region": "southamerica-east1"
+          }
+        },
+        {
           "source": "/r/**",
           "function": {
             "functionId": "meetLink",

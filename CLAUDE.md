@@ -47,8 +47,9 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
    diretamente; chamam `api.<função>()` (Promise), `auth.*` (login) ou `watchVersion` (ao vivo). O SDK fica em
    `api/firebase.ts` (a configuração web do Firebase é pública; quem protege são as regras e o servidor).
 3. **Uma Cloud Function para o front, `api`** (`apps/server/src/functions.ts`, callable), mais as agendadas `purgeApps`
-   (de hora em hora; ver "Loja de aplicativos") e `chatTasks` (a cada 10 min; e-mails e limpeza do app Conversas),
-   não chamáveis de fora, e a HTTP `meetLink` (só a página do link `/r/<código>` das Reuniões, com a prévia og). O front manda `{ name, args }` e a `api`
+   (de hora em hora; ver "Loja de aplicativos"), `chatTasks` (a cada 10 min; e-mails e limpeza do app Conversas) e
+   `flowTick` (a cada minuto; envios do app Flow), não chamáveis de fora, e as HTTP `meetLink` (só a página do link
+   `/r/<código>` das Reuniões, com a prévia og) e `flowHook` (`/hook/**`: webhook da uazapi e descadastro do e-mail do Flow). O front manda `{ name, args }` e a `api`
    chama `handlers[name]` (`apps/server/src/index.ts`). A identidade vem do token do Firebase Auth (só e-mail
    verificado), posta no contexto da chamada (`runCall`); o 1º argumento "token" das funções sobrou do Apps Script e
    é ignorado. **Qualquer visitante pode chamar qualquer nome**: toda função passa por `expose()` (`api/expose.ts`),
@@ -139,7 +140,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Desempenho, Agenda, Documentos, Conversas, Reuniões, OKRs, Assinar).
+- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Flow, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Desempenho, Agenda, Documentos, Conversas, Reuniões, OKRs, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Kanban (id
   `projetos`) lista os projetos (`#/o/:orgKey/projetos`) e abre o quadro de cada um em `#/o/:orgKey/projetos/:projectKey`;
   criar e editar projetos é do Administrador do app.
@@ -230,6 +231,28 @@ O `viewport` é definido em `apps/web/index.html`.
   responde uma vez ou dispensa). Telas: `desempenho` (o que falta fazer, pedidos para mim), `desempenho/ciclos`,
   `…/ciclos/:id` (etapas, andamento, distribuição dos conceitos), `…/avaliacoes/:id`, `…/feedbacks`; e a aba
   Desempenho na ficha do RH (`getPerfPerson`).
+- **App Flow** (`apps/web/src/apps/flow`, `apps/server/src/flow`, `packages/shared/src/flow.ts`; coleções `flow_canais`,
+  `flow_fluxos`, `flow_leads`, `flow_bloqueios`; id do app `flow`): automações por canais; hoje, **prospecção ativa**.
+  **Canais** (só o Administrador do app): WhatsApp **não oficial pela uazapi** (`flow/uazapi.ts`, interface
+  `WhatsAppProvider` para outros provedores; servidor `https://…` sem endereço interno, `cleanServerUrl`, e o token
+  da instância, que fica só no servidor — a tela vê `…1234`) ou **e-mail** (Resend, `replyTo` = quem criou o fluxo,
+  link e `List-Unsubscribe` de descadastro assinados por HMAC). Salvar/"Conferir conexão" lê `/instance/status` e
+  aponta o webhook da instância (`/webhook`, eventos `messages`, sem `wasSentByApi` nem grupos) para
+  `<APP_URL>/hook/flow/<canal>/<segredo>`. HTTP de fora pela plataforma (`platform().http`; nos testes,
+  `env.state.http.handler` faz a uazapi falsa). **Fluxo**: jornada (`etapas`: 1ª mensagem + follow-ups com
+  `waitDays`, até 5 variações sorteadas, `{{nome}}`/`{{primeiro_nome}}`/`{{empresa}}` e `{a|b}`, `renderFlowText`),
+  ritmo (`ritmo`: pessoas novas por dia, intervalo em minutos ±20%, dias e horas de Brasília, dias para encerrar sem
+  resposta) e quem mais é avisado. **Público** (`addFlowLeads`): lista colada (`parseFlowList`; telefone sem DDI vira
+  +55), Contatos por marcador ou CRM por etapa/marcador (o contato da oportunidade); sem repetir no fluxo e sem quem
+  está no "Não contatar". **Envio** (`flowTick`, `runFlowTick`, trava `flow.<id>`): por rodada, no máximo uma mensagem
+  por fluxo: o follow-up vencido mais antigo ou a próxima da fila (a fila anda por número, `fila_pos`, id
+  `<fluxo>_<ordem>`; `proximo_seguimento` evita ler as pessoas à toa); na 1ª mensagem confere o número
+  (`/chat/check`, guarda o `wa` que o WhatsApp devolveu) — sem WhatsApp = "Falhou". Canal desconectado (401) pausa o
+  fluxo e avisa quem criou; fora do ar/429 tenta em 5 min. **Resposta** (webhook): quem está em andamento naquele canal
+  vira "Respondeu" (sai da jornada), avisa (`notify`, tipo `flow`) quem criou e a lista do fluxo e, se veio do CRM,
+  vira nota na oportunidade; "sair"/"parar" (`FLOW_OPT_OUT`) → `flow_bloqueios` da org. Papéis: Leitor vê; Editor
+  cria fluxos e mexe nos seus; Administrador mexe em todos, nos canais e no "Não contatar". "Enviar teste" manda a 1ª
+  mensagem para um número/e-mail sem mexer no fluxo. Mock: `api/mock-flow.ts` (não manda nada; iniciar "envia" na hora).
 - **App Agenda** (`apps/web/src/apps/agenda`, `apps/server/src/agenda`, `packages/shared/src/agenda.ts`; coleções
   `agenda_eventos` e `agenda_convites`; id do app `agenda`): eventos com horário (ISO) ou dia inteiro (AAAA-MM-DD, fim
   inclusivo), local, descrição, lembrete (`AGENDA_REMINDERS`), privado e, opcional, uma sala das Reuniões criada junto

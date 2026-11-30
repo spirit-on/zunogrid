@@ -5,7 +5,7 @@
  * chat mostra as não lidas), mas seguem a preferência de push.
  */
 
-export type NotifyKind = 'conversas' | 'feed' | 'projetos' | 'crm' | 'rh' | 'desempenho' | 'okrs' | 'formularios' | 'agenda';
+export type NotifyKind = 'conversas' | 'feed' | 'projetos' | 'crm' | 'rh' | 'desempenho' | 'okrs' | 'formularios' | 'agenda' | 'flow';
 
 export const NOTIFY_KINDS: { value: NotifyKind; label: string; description: string }[] = [
   { value: 'conversas', label: 'Conversas', description: 'Mensagens diretas, menções e canais em "todas".' },
@@ -16,6 +16,7 @@ export const NOTIFY_KINDS: { value: NotifyKind; label: string; description: stri
   { value: 'desempenho', label: 'Desempenho', description: 'Etapas do ciclo, feedbacks e pedidos de feedback.' },
   { value: 'okrs', label: 'OKRs', description: 'Check-ins nos seus objetivos e resultados-chave.' },
   { value: 'formularios', label: 'Formulários', description: 'Respostas nos formulários que você criou.' },
+  { value: 'flow', label: 'Flow', description: 'Respostas nos fluxos de prospecção e fluxo parado (canal desconectado).' },
   { value: 'agenda', label: 'Agenda', description: 'Convites, respostas, mudanças e o lembrete antes do evento.' },
 ];
 

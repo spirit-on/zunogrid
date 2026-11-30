@@ -1,6 +1,6 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Pusher, Store, StoredDoc } from './types';
+import type { AuthAdmin, ConfigKey, FileStore, HttpClient, Mailer, Platform, Pusher, Store, StoredDoc } from './types';
 import { liveKitServer } from './livekit';
 import { recordStoreOp } from './context';
 
@@ -248,7 +248,7 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
   };
 
   const mailer: Mailer = {
-    async send({ to, subject, text, html, attachments }) {
+    async send({ to, subject, text, html, attachments, replyTo, headers }) {
       const apiKey = config('RESEND_API_KEY');
       if (!apiKey) throw new Error('RESEND_API_KEY não configurada: e-mail não enviado.');
       const response = await fetch('https://api.resend.com/emails', {
@@ -257,7 +257,8 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
         body: JSON.stringify({
           from: config('MAIL_FROM') ?? 'Zunogrid <no-reply@notifications.spiriton.com.br>',
           to: [to],
-          reply_to: config('MAIL_REPLY_TO') ?? 'atendimento@spiriton.com.br',
+          reply_to: replyTo || (config('MAIL_REPLY_TO') ?? 'atendimento@spiriton.com.br'),
+          ...(headers ? { headers } : {}),
           subject,
           text,
           html,
@@ -285,5 +286,11 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
       },
     ]),
   ) as unknown as Store;
-  return { store: timed, auth, mailer, files, push, meet, config };
+  const http: HttpClient = {
+    async request(url, init) {
+      const response = await fetch(url, { method: init.method, headers: init.headers, body: init.body, signal: AbortSignal.timeout(init.timeoutMs ?? 20_000) });
+      return { status: response.status, body: await response.text() };
+    },
+  };
+  return { store: timed, http, auth, mailer, files, push, meet, config };
 }

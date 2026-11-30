@@ -1,0 +1,281 @@
+/**
+ * App Flow: automações por canais. Hoje: **prospecção ativa** por WhatsApp (não oficial, pela uazapi; outros
+ * provedores entram como outro `FlowChannelKind`) ou por e-mail. Um fluxo pega uma lista de pessoas (colada, dos
+ * Contatos por marcador ou do CRM por etapa/marcador), manda a 1ª mensagem a N pessoas novas por dia, uma a cada X
+ * minutos, dentro do horário, e segue a jornada de follow-ups até a pessoa responder (para na hora) ou a jornada
+ * acabar. Quem pede para sair entra na lista "Não contatar" da org.
+ */
+
+export type FlowChannelKind = 'WHATSAPP_UAZAPI' | 'EMAIL';
+
+export const FLOW_CHANNEL_KINDS: { value: FlowChannelKind; label: string; description: string }[] = [
+  { value: 'WHATSAPP_UAZAPI', label: 'WhatsApp (uazapi)', description: 'Número de WhatsApp conectado numa instância da uazapi (API não oficial).' },
+  { value: 'EMAIL', label: 'E-mail', description: 'Envio pelo e-mail do Zunogrid, com link para descadastrar; respostas vão para quem criou o fluxo.' },
+];
+
+export interface FlowChannel {
+  id: string;
+  kind: FlowChannelKind;
+  name: string;
+  /** WhatsApp: endereço do servidor da uazapi (`https://xxx.uazapi.com`). */
+  serverUrl: string;
+  /** Final do token (o token mesmo nunca sai do servidor). */
+  tokenHint: string;
+  status: 'CONNECTED' | 'DISCONNECTED' | 'UNKNOWN';
+  /** Número conectado (WhatsApp). */
+  phone: string;
+  /** Nome do perfil (WhatsApp). */
+  profileName: string;
+  checkedAt: string | null;
+  /** Webhook configurado (as respostas chegam e param o follow-up). */
+  webhook: boolean;
+  createdAt: string;
+}
+
+export interface FlowChannelInput {
+  id: string | null;
+  kind: FlowChannelKind;
+  name: string;
+  serverUrl: string;
+  /** Vazio ao editar = mantém o atual. */
+  token: string;
+}
+
+export type FlowStatus = 'DRAFT' | 'RUNNING' | 'PAUSED' | 'FINISHED';
+
+export const FLOW_STATUS: Record<FlowStatus, { label: string; color: string }> = {
+  DRAFT: { label: 'Rascunho', color: 'gray' },
+  RUNNING: { label: 'Rodando', color: 'green' },
+  PAUSED: { label: 'Pausado', color: 'yellow' },
+  FINISHED: { label: 'Concluído', color: 'blue' },
+};
+
+/** Uma mensagem da jornada. A 1ª sai no dia em que a pessoa entra; as outras, `waitDays` depois da anterior sem resposta. */
+export interface FlowStep {
+  id: string;
+  waitDays: number;
+  /** Variações do texto (sorteada uma por envio: ajuda a não parecer robô). */
+  variants: string[];
+  /** Só e-mail. */
+  subject: string;
+}
+
+export interface FlowSchedule {
+  /** Pessoas novas por dia (1ª mensagem). Follow-ups não contam. */
+  newPerDay: number;
+  /** Intervalo entre envios (minutos; varia ±20% sozinho). */
+  intervalMinutes: number;
+  /** Dias da semana que envia (0 = domingo). */
+  days: number[];
+  /** Horário de Brasília, [início, fim). */
+  startHour: number;
+  endHour: number;
+  /** Depois da última mensagem, espera tantos dias por resposta antes de encerrar. */
+  finishAfterDays: number;
+}
+
+export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 };
+
+export type FlowLeadState = 'QUEUED' | 'ACTIVE' | 'REPLIED' | 'FINISHED' | 'FAILED' | 'OPTED_OUT' | 'REMOVED';
+
+export const FLOW_LEAD_STATES: Record<FlowLeadState, { label: string; color: string }> = {
+  QUEUED: { label: 'Na fila', color: 'gray' },
+  ACTIVE: { label: 'Em andamento', color: 'blue' },
+  REPLIED: { label: 'Respondeu', color: 'green' },
+  FINISHED: { label: 'Sem resposta', color: 'orange' },
+  FAILED: { label: 'Falhou', color: 'red' },
+  OPTED_OUT: { label: 'Pediu para sair', color: 'dark' },
+  REMOVED: { label: 'Removido', color: 'gray' },
+};
+
+export type FlowStats = Record<FlowLeadState, number> & { sentToday: number };
+
+export interface FlowSummary {
+  id: string;
+  name: string;
+  channelId: string;
+  channelKind: FlowChannelKind | null;
+  channelName: string;
+  status: FlowStatus;
+  /** Por que parou sozinho (canal desconectado etc.). */
+  notice: string;
+  owner: string;
+  ownerName: string;
+  stats: FlowStats;
+  steps: number;
+  canEdit: boolean;
+  createdAt: string;
+}
+
+export interface FlowDefinition extends FlowSummary {
+  stepsList: FlowStep[];
+  schedule: FlowSchedule;
+  /** Além de quem criou, quem recebe o aviso quando alguém responde. */
+  notify: string[];
+}
+
+export interface FlowInput {
+  id: string | null;
+  name: string;
+  channelId: string;
+  steps: FlowStep[];
+  schedule: FlowSchedule;
+  notify: string[];
+}
+
+export interface FlowLeadHistory {
+  at: string;
+  kind: 'SENT' | 'REPLY' | 'ERROR' | 'INFO';
+  text: string;
+}
+
+export interface FlowLead {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  company: string;
+  state: FlowLeadState;
+  /** Mensagens já enviadas. */
+  sent: number;
+  nextAt: string | null;
+  lastSentAt: string | null;
+  repliedAt: string | null;
+  reply: string;
+  error: string;
+  source: 'LIST' | 'CONTACT' | 'CRM';
+  /** Contato ou oportunidade de origem. */
+  sourceId: string;
+  history: FlowLeadHistory[];
+}
+
+export type FlowAudience =
+  | { kind: 'LIST'; text: string }
+  | { kind: 'CONTACT'; tagIds: string[] }
+  | { kind: 'CRM'; stageIds: string[]; tagIds: string[] };
+
+export interface FlowImportResult {
+  added: number;
+  /** Já estavam no fluxo. */
+  duplicated: number;
+  /** Sem telefone/e-mail válido para o canal. */
+  invalid: number;
+  /** Na lista "Não contatar". */
+  blocked: number;
+}
+
+/** O que a tela de público precisa para escolher a origem. */
+export interface FlowSources {
+  contactTags: { id: string; name: string }[] | null;
+  crmStages: { id: string; name: string }[] | null;
+  crmTags: { id: string; name: string }[] | null;
+}
+
+export interface FlowBlock {
+  id: string;
+  /** Telefone (só dígitos) ou e-mail. */
+  contact: string;
+  reason: string;
+  createdAt: string;
+}
+
+export const FLOW_LIMITS = {
+  steps: 8,
+  variants: 5,
+  text: 2000,
+  subject: 150,
+  maxWaitDays: 60,
+  leadsPerFlow: 5000,
+  importAtOnce: 2000,
+  maxNewPerDay: 500,
+  notify: 10,
+  history: 30,
+  reply: 1000,
+} as const;
+
+/** Palavras que, sozinhas (ou no começo), pedem para não receber mais. */
+export const FLOW_OPT_OUT = /^\s*(sair|parar|pare|para|stop|cancelar|descadastrar|remover|me tira|não quero|nao quero)\b/i;
+
+export const FLOW_PLACEHOLDERS = [
+  { key: '{{nome}}', label: 'Nome completo' },
+  { key: '{{primeiro_nome}}', label: 'Primeiro nome' },
+  { key: '{{empresa}}', label: 'Empresa' },
+] as const;
+
+/**
+ * Monta o texto: troca `{{nome}}`, `{{primeiro_nome}}` e `{{empresa}}` e sorteia as opções `{a|b|c}` (spintax). Sem
+ * nome, `{{primeiro_nome}}` some (e o espaço/vírgula antes dele também).
+ */
+export function renderFlowText(template: string, lead: { name: string; company: string }, random: () => number = Math.random): string {
+  const name = lead.name.trim();
+  const first = name.split(/\s+/)[0] ?? '';
+  let text = template.replace(/\{([^{}|]*(?:\|[^{}|]*)+)\}/g, (_, options: string) => {
+    const list = options.split('|');
+    return list[Math.floor(random() * list.length)] ?? '';
+  });
+  text = text
+    .replace(/[ ,]*\{\{\s*primeiro_nome\s*\}\}/gi, (m) => (first ? m.replace(/\{\{\s*primeiro_nome\s*\}\}/i, first) : ''))
+    .replace(/[ ,]*\{\{\s*nome\s*\}\}/gi, (m) => (name ? m.replace(/\{\{\s*nome\s*\}\}/i, name) : ''))
+    .replace(/\{\{\s*empresa\s*\}\}/gi, lead.company.trim());
+  return text.replace(/[ \t]+\n/g, '\n').trim();
+}
+
+/**
+ * Telefone para o WhatsApp: só dígitos, com DDI. Sem DDI (10–11 dígitos), assume Brasil (55). Devolve null se não
+ * parece telefone.
+ */
+export function normalizePhone(raw: string): string | null {
+  let digits = String(raw ?? '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.length === 10 || digits.length === 11) digits = `55${digits}`;
+  if (digits.length < 10 || digits.length > 15) return null;
+  return digits;
+}
+
+/** +55 11 99999-1111 (Brasil); outros países: + e os dígitos. */
+export function formatPhone(digits: string): string {
+  const d = String(digits ?? '').replace(/\D/g, '');
+  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
+  return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : d ? `+${d}` : '';
+}
+
+export const isFlowEmail = (value: string) => /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/.test(value.trim());
+
+/**
+ * Lê a lista colada: uma pessoa por linha, campos separados por `;`, tab ou `,` (nome, telefone, e-mail, empresa, em
+ * qualquer ordem: telefone e e-mail se reconhecem; o 1º texto é o nome e o 2º a empresa). Linha de cabeçalho é
+ * ignorada; linha com números mas sem telefone/e-mail válido volta sem os dois (conta como inválida).
+ */
+export function parseFlowList(text: string): { name: string; phone: string; email: string; company: string }[] {
+  const out: { name: string; phone: string; email: string; company: string }[] = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const parts = line.split(line.includes(';') ? ';' : line.includes('\t') ? '\t' : ',').map((p) => p.trim().replace(/^"|"$/g, ''));
+    let phone = '';
+    let email = '';
+    const texts: string[] = [];
+    for (const p of parts) {
+      if (!p) continue;
+      if (!email && isFlowEmail(p)) email = p.toLowerCase();
+      else if (!phone && /^[+\d\s().-]{8,}$/.test(p) && normalizePhone(p)) phone = normalizePhone(p)!;
+      else texts.push(p);
+    }
+    // Sem telefone nem e-mail: cabeçalho (sem números) é ignorado; o resto conta como inválido.
+    if (!phone && !email && !/[\d@]/.test(line)) continue;
+    out.push({ name: texts[0] ?? '', phone, email, company: texts[1] ?? '' });
+  }
+  return out;
+}
+
+/** Dia da semana e hora em Brasília. */
+export function brazilClock(now: Date = new Date()): { day: number; hour: number; date: string } {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+  return { day, hour: Number(get('hour')) % 24, date: `${get('year')}-${get('month')}-${get('day')}` };
+}
+
+export function inFlowWindow(schedule: FlowSchedule, now: Date = new Date()): boolean {
+  const { day, hour } = brazilClock(now);
+  return schedule.days.includes(day) && hour >= schedule.startHour && hour < schedule.endHour;
+}
