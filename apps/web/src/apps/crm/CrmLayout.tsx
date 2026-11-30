@@ -7,6 +7,7 @@ import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
 import { readSnapshot, writeSnapshot } from '../../lib/snapshot';
 import { AppGate } from '../AppGate';
+import { canUseApp } from '../../orgs/useAppRole';
 
 interface CrmValue {
   board: CrmBoard;
@@ -77,7 +78,7 @@ function CrmData() {
   }, [token, org.id, version]);
 
   const reloadContacts = useCallback(async () => {
-    if (!org.apps.includes('contatos')) return setContacts(null);
+    if (!canUseApp(org, 'contatos')) return setContacts(null);
     try {
       setContacts(await api.listContacts(token, org.id));
     } catch {

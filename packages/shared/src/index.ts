@@ -430,8 +430,37 @@ export const atLeast = (role: AppRole, min: AppRole) => APP_ROLE_RANK[role] >= A
  * membros e apps e é Administrador em todos os apps); EDITOR/VIEWER valem em todo app sem exceção.
  */
 export type OrgRole = AppRole;
-/** Exceções por app ao papel padrão. */
-export type AppRoleExceptions = Partial<Record<AppId, AppRole>>;
+/** Acesso a um app: um papel, ou `NONE` (o app some para a pessoa e o servidor recusa). No banco: NENHUM. */
+export type AppAccessLevel = AppRole | 'NONE';
+export const APP_ACCESS_LEVELS: readonly AppAccessLevel[] = ['NONE', 'VIEWER', 'EDITOR', 'ADMIN'];
+export const isAppAccessLevel = (value: unknown): value is AppAccessLevel => value === 'NONE' || isAppRole(value);
+export const APP_ACCESS_LABELS: Record<AppAccessLevel, string> = { NONE: 'Sem acesso', ...APP_ROLE_LABELS };
+/** Exceções por app ao papel padrão (inclusive "sem acesso"). */
+export type AppRoleExceptions = Partial<Record<AppId, AppAccessLevel>>;
+
+/**
+ * Perfil de acesso (cargo) da organização: o acesso padrão aos apps e as exceções por app. Membro com perfil segue o
+ * perfil; as exceções do próprio membro ainda valem por cima. Admin da org e OWNER/ADMIN global: tudo, sempre.
+ */
+export interface AccessProfile {
+  id: string;
+  name: string;
+  description: string;
+  defaultAccess: AppAccessLevel;
+  apps: AppRoleExceptions;
+  /** Quantos membros usam. */
+  members: number;
+}
+
+export interface AccessProfileInput {
+  id: string | null;
+  name: string;
+  description: string;
+  defaultAccess: AppAccessLevel;
+  apps: AppRoleExceptions;
+}
+
+export const ACCESS_PROFILE_LIMITS = { name: 60, description: 200, perOrg: 50 } as const;
 
 export interface Organization {
   /** Identificador fixo (use este em vínculos; a chave pode mudar). */
@@ -450,6 +479,8 @@ export interface Organization {
   apps: AppId[];
   /** Papel efetivo do usuário logado em cada app (padrão + exceção; admin da org e OWNER/ADMIN global: ADMIN). */
   appRoles: Record<AppId, AppRole>;
+  /** Apps instalados que o usuário logado não acessa (perfil ou exceção "sem acesso"): somem do menu dele. */
+  blockedApps: AppId[];
   /** Apps desinstalados com dados à espera de serem apagados: id → quando (ISO). Reinstalar antes devolve tudo. */
   appRemovals: Partial<Record<AppId, string>>;
 }
@@ -522,6 +553,8 @@ export interface OrgMember {
   role: OrgRole;
   /** Exceções por app. */
   apps: AppRoleExceptions;
+  /** Perfil de acesso (cargo), ou null. */
+  profileId: string | null;
   /** false se o usuário foi desativado na aba usuarios (continua na lista, mas não entra). */
   active: boolean;
   /** Ainda não definiu a senha (convite de primeiro acesso pendente). */
@@ -534,6 +567,7 @@ export interface OrgMemberInput {
   name?: string;
   role: OrgRole;
   apps: AppRoleExceptions;
+  profileId: string | null;
 }
 
 export const ENTITY_NAME_MIN_LENGTH = 2;
@@ -636,6 +670,10 @@ export interface ServerApi {
   removeOrgMember(token: string, organizationId: string, email: string): void;
   /** Reenvia o convite de primeiro acesso a quem ainda não definiu a senha. */
   reinviteOrgMember(token: string, organizationId: string, email: string): void;
+  /* Perfis de acesso (cargos) da org: quem gerencia a org cria e edita; excluir tira o perfil de quem usava. */
+  listAccessProfiles(token: string, organizationId: string): AccessProfile[];
+  saveAccessProfile(token: string, organizationId: string, input: AccessProfileInput): AccessProfile;
+  deleteAccessProfile(token: string, organizationId: string, profileId: string): void;
 
   /** Projetos da organização (membros ou OWNER/ADMIN global). */
   listProjects(token: string, organizationId: string): Project[];

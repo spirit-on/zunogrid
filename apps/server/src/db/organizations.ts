@@ -28,7 +28,7 @@ export type OrgRow = TableRow<OrgColumn>;
  * Coleção "membros_organizacao": uma linha por pessoa por organização. `papel` (padrão): ADMIN, EDITOR ou LEITOR
  * (vazio = EDITOR, vínculos antigos). `apps`: JSON com as exceções por app (`{"crm":"LEITOR"}`). E-mail em minúsculas.
  */
-const MEMBER_COLUMNS = ['org_id', 'email', 'papel', 'apps', 'adicionado_em', 'adicionado_por'] as const;
+const MEMBER_COLUMNS = ['org_id', 'email', 'papel', 'apps', 'perfil_id', 'adicionado_em', 'adicionado_por'] as const;
 export type MemberColumn = (typeof MEMBER_COLUMNS)[number];
 export type MemberRow = TableRow<MemberColumn>;
 

@@ -116,7 +116,11 @@ export function AppStorePage() {
     const isOn = installed(app.id);
     return (
       <Group gap="xs" justify="space-between" className={classes.storeActions}>
-        {isOn ? (
+        {isOn && (org.blockedApps ?? []).includes(app.id) ? (
+          <Text size="xs" c="dimmed">
+            Sem acesso pelo seu perfil.
+          </Text>
+        ) : isOn ? (
           <Button component={Link} to={`/o/${org.key}/${app.id}`} variant="light" aria-label={`Abrir ${app.name}`}>
             Abrir
           </Button>
@@ -307,7 +311,11 @@ export function AppStorePage() {
                       </Text>
                     </div>
                     <Group gap={4} wrap="nowrap">
-                      {installed(app.id) ? (
+                      {installed(app.id) && (org.blockedApps ?? []).includes(app.id) ? (
+                        <Text size="xs" c="dimmed">
+                          Sem acesso
+                        </Text>
+                      ) : installed(app.id) ? (
                         <Button size="sm" variant="light" component={Link} to={`/o/${org.key}/${app.id}`}>
                           Abrir
                         </Button>

@@ -1,4 +1,4 @@
-import { isAppId, isAppRole, type AppId, type AppRoleExceptions, type OrgMemberInput, type ServerImpl } from '@smarthub/shared';
+import { isAppAccessLevel, isAppId, isAppRole, type AccessProfileInput, type AppId, type AppRoleExceptions, type OrgMemberInput, type ServerImpl } from '@smarthub/shared';
 import { requireRole, requireSession } from '../auth/guard';
 import { PublicError } from '../lib/errors';
 import * as orgs from '../orgs/service';
@@ -13,7 +13,7 @@ function parseAppRoles(value: unknown): AppRoleExceptions {
   if (value === undefined || value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) throw new PublicError('Lista de apps inválida.');
   const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length > 50 || !entries.every(([app, role]) => isAppId(app) && isAppRole(role))) throw new PublicError('Lista de apps inválida.');
+  if (entries.length > 50 || !entries.every(([app, role]) => isAppId(app) && isAppAccessLevel(role))) throw new PublicError('Lista de apps inválida.');
   return Object.fromEntries(entries) as AppRoleExceptions;
 }
 
@@ -24,7 +24,19 @@ function parseMemberInput(value: unknown): OrgMemberInput {
   if (!isAppRole(role)) throw new PublicError('Papel inválido.');
   if (data.name !== undefined && data.name !== null && (typeof data.name !== 'string' || data.name.length > 80)) throw new PublicError('Nome inválido.');
   const name = typeof data.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : '';
-  return { email: requireEmail(data.email), name, role, apps: parseAppRoles(data.apps) };
+  const profileId = data.profileId === undefined || data.profileId === null || data.profileId === '' ? null : requireId(data.profileId, 'Perfil');
+  return { email: requireEmail(data.email), name, role, apps: parseAppRoles(data.apps), profileId };
+}
+
+function parseProfile(value: unknown): AccessProfileInput {
+  const data = requireObject(value);
+  const text = (v: unknown, max: number) => {
+    if (v === undefined || v === null) return '';
+    if (typeof v !== 'string' || v.length > max) throw new PublicError('Requisição inválida.');
+    return v;
+  };
+  if (!isAppAccessLevel(data.defaultAccess)) throw new PublicError('Acesso padrão inválido.');
+  return { id: data.id ? requireId(data.id, 'Perfil') : null, name: text(data.name, 500), description: text(data.description, 2000), defaultAccess: data.defaultAccess, apps: parseAppRoles(data.apps) };
 }
 
 function parseApps(value: unknown): AppId[] {
@@ -43,6 +55,9 @@ type OrgsApi = Pick<
   | 'setOrgMember'
   | 'removeOrgMember'
   | 'reinviteOrgMember'
+  | 'listAccessProfiles'
+  | 'saveAccessProfile'
+  | 'deleteAccessProfile'
   | 'listProjects'
   | 'createProject'
   | 'updateProject'
@@ -77,6 +92,11 @@ export const orgsApi: OrgsApi = {
     orgs.listOrgMembers((await requireSession(token)), requireId(orgId, 'Organização')),
   ),
 
+  listAccessProfiles: expose('listAccessProfiles', async (token, orgId) => orgs.listAccessProfiles(await requireSession(token), requireId(orgId, 'Organização'))),
+  saveAccessProfile: expose('saveAccessProfile', async (token, orgId, input) => orgs.saveAccessProfile(await requireSession(token), requireId(orgId, 'Organização'), parseProfile(input))),
+  deleteAccessProfile: expose('deleteAccessProfile', async (token, orgId, profileId) =>
+    orgs.deleteAccessProfile(await requireSession(token), requireId(orgId, 'Organização'), requireId(profileId, 'Perfil')),
+  ),
   reinviteOrgMember: expose('reinviteOrgMember', async (token, orgId, email) =>
     orgs.reinviteOrgMember((await requireSession(token)), requireId(orgId, 'Organização'), requireEmail(email)),
   ),

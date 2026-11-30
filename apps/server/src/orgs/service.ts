@@ -4,6 +4,9 @@ import {
   APP_REQUIRES,
   APPS,
   isGlobalManager,
+  ACCESS_PROFILE_LIMITS,
+  type AccessProfile,
+  type AccessProfileInput,
   type AppId,
   type AuthSession,
   type EntityInput,
@@ -34,6 +37,8 @@ import {
   updateOrgRow,
   updateProjectRow,
   insertUser,
+  accessProfiles,
+  type AccessProfileRow,
   type MemberRow,
   type OrgRow,
   type ProjectRow,
@@ -48,11 +53,13 @@ import { sendOrgInviteEmail } from '../mail';
 import { withScriptLock } from '../lib/lock';
 import {
   accessFor,
-  appRolesFor,
+  accessWith,
   appRemovals,
   enabledApps,
   exceptionsToDb,
+  levelToDb,
   memberAppExceptions,
+  profileAccessOf,
   orgRoleOf,
   requireOrgAccess,
   requireAppRole,
@@ -66,7 +73,7 @@ const now = () => new Date().toISOString();
 
 /* ------------------------------------------------------------ Organizações */
 
-function toOrganization({ org, role, canManage, appRoles }: OrgAccess): Organization {
+function toOrganization({ org, role, canManage, appRoles, blockedApps }: OrgAccess): Organization {
   return {
     id: org.data.id,
     key: org.data.chave.toUpperCase(),
@@ -79,6 +86,8 @@ function toOrganization({ org, role, canManage, appRoles }: OrgAccess): Organiza
     apps: enabledApps(org),
     appRemovals: appRemovals(org),
     appRoles,
+    // Só os instalados interessam ao menu.
+    blockedApps: blockedApps.filter((app) => enabledApps(org).includes(app)),
   };
 }
 
@@ -130,13 +139,18 @@ export async function listOrganizations(session: AuthSession): Promise<Organizat
   let rows: OrgRow[];
   if (global) rows = await listOrgRows();
   else rows = (await Promise.all([...mine.keys()].map((id) => findOrgById(id)))).filter((o): o is OrgRow => !!o);
+  // Perfis de acesso dos meus vínculos (um por org, no máximo).
+  const profileIds = [...new Set([...mine.values()].map((m) => m.data.perfil_id).filter(Boolean))];
+  const profiles = new Map((await Promise.all(profileIds.map((id) => accessProfiles.byId(id)))).filter((p): p is AccessProfileRow => !!p).map((p) => [p.data.id, p] as const));
   return rows
     .filter((org) => isComplete(org) && !org.data.excluida_em)
     .map((org) => {
       const member = mine.get(org.data.id) ?? null;
-      const role = member ? orgRoleOf(member) : null;
-      return toOrganization({ org, role, canManage: global || role === 'ADMIN', appRoles: appRolesFor(member, global) });
+      const profile = member?.data.perfil_id ? profiles.get(member.data.perfil_id) : undefined;
+      return accessWith(session, org, member, profile && profile.data.org_id === org.data.id ? profileAccessOf(profile) : null);
     })
+    .filter((access): access is OrgAccess => !!access)
+    .map(toOrganization)
     .sort(byName);
 }
 
@@ -221,6 +235,7 @@ export async function listOrgMembers(session: AuthSession, orgId: string): Promi
         name: memberName(user ?? null, email),
         role: orgRoleOf(m),
         apps: memberAppExceptions(m),
+        profileId: m.data.perfil_id || null,
         active: !!user && isUserActive(user),
         pending: !!user && user.data.senha_definida !== 'SIM',
       };
@@ -307,14 +322,19 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
   const { org } = await requireOrgManager(session, orgId);
   const papel = roleToDb(input.role);
   const apps = exceptionsToDb(input.apps);
+  if (input.profileId) {
+    const profile = await accessProfiles.byId(input.profileId);
+    if (!profile || profile.data.org_id !== orgId) throw new PublicError('Perfil de acesso não encontrado.');
+  }
+  const perfil_id = input.profileId ?? '';
   const known = await findUserByEmail(input.email);
   if (known && !isUserActive(known)) throw new PublicError('Este usuário está desativado. Fale com o administrador do Zunogrid.');
   const { user, added } = await withScriptLock(async () => {
     const existing = await findMember(orgId, input.email);
     await keepOneAdmin(session, orgId, existing, input.role);
     const row = known ?? (await createUserFor(session, orgId, input));
-    if (existing) await updateMemberRow(existing, { papel, apps });
-    else await insertMember({ org_id: orgId, email: input.email, papel, apps, adicionado_em: now(), adicionado_por: session.user.email });
+    if (existing) await updateMemberRow(existing, { papel, apps, perfil_id });
+    else await insertMember({ org_id: orgId, email: input.email, papel, apps, perfil_id, adicionado_em: now(), adicionado_por: session.user.email });
     return { user: row, added: !existing };
   }, membersLock(orgId));
   if (added) await notifyMember(session, org, user);
@@ -323,6 +343,7 @@ export async function setOrgMember(session: AuthSession, orgId: string, input: O
     name: memberName(user, input.email),
     role: input.role,
     apps: input.apps,
+    profileId: input.profileId,
     active: true,
     pending: user.data.senha_definida !== 'SIM',
   };
@@ -334,6 +355,61 @@ export async function removeOrgMember(session: AuthSession, orgId: string, email
     const member = await findMember(orgId, email);
     await keepOneAdmin(session, orgId, member, null);
     if (member) await deleteMemberRows([member]);
+  }, membersLock(orgId));
+}
+
+/* --------------------------------------------------------- Perfis de acesso */
+
+function toProfile(row: AccessProfileRow, members: MemberRow[]): AccessProfile {
+  const access = profileAccessOf(row);
+  return {
+    id: row.data.id,
+    name: row.data.nome,
+    description: row.data.descricao,
+    defaultAccess: access.defaultAccess,
+    apps: access.apps,
+    members: members.filter((m) => m.data.perfil_id === row.data.id).length,
+  };
+}
+
+export async function listAccessProfiles(session: AuthSession, orgId: string): Promise<AccessProfile[]> {
+  await requireOrgManager(session, orgId);
+  const [rows, members] = await Promise.all([accessProfiles.list(orgId), listOrgMemberRows(orgId)]);
+  return rows.map((r) => toProfile(r, members)).sort(byName);
+}
+
+export async function saveAccessProfile(session: AuthSession, orgId: string, input: AccessProfileInput): Promise<AccessProfile> {
+  await requireOrgManager(session, orgId);
+  const name = input.name.trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > ACCESS_PROFILE_LIMITS.name) throw new PublicError(`Nome do perfil de 2 a ${ACCESS_PROFILE_LIMITS.name} caracteres.`);
+  const description = input.description.trim();
+  if (description.length > ACCESS_PROFILE_LIMITS.description) throw new PublicError(`Descrição com no máximo ${ACCESS_PROFILE_LIMITS.description} caracteres.`);
+  const cols = { nome: name, descricao: description, padrao: levelToDb(input.defaultAccess), apps: exceptionsToDb(input.apps), atualizado_em: now() };
+  const id = await withScriptLock(async () => {
+    const rows = await accessProfiles.list(orgId);
+    if (rows.some((r) => r.data.nome.toLowerCase() === name.toLowerCase() && r.data.id !== input.id)) throw new PublicError(`Já existe o perfil "${name}".`);
+    if (input.id) {
+      const row = rows.find((r) => r.data.id === input.id);
+      if (!row) throw new PublicError('Perfil de acesso não encontrado.');
+      await accessProfiles.update(row, cols);
+      return row.data.id;
+    }
+    if (rows.length >= ACCESS_PROFILE_LIMITS.perOrg) throw new PublicError(`No máximo ${ACCESS_PROFILE_LIMITS.perOrg} perfis por organização.`);
+    const newId = uuid();
+    await accessProfiles.insert({ id: newId, org_id: orgId, ...cols, criado_em: now() });
+    return newId;
+  }, membersLock(orgId));
+  return toProfile((await accessProfiles.byId(id))!, await listOrgMemberRows(orgId));
+}
+
+/** Excluir: quem usava fica sem perfil (volta ao papel padrão do vínculo). */
+export async function deleteAccessProfile(session: AuthSession, orgId: string, profileId: string): Promise<void> {
+  await requireOrgManager(session, orgId);
+  await withScriptLock(async () => {
+    const row = await accessProfiles.byId(profileId);
+    if (!row || row.data.org_id !== orgId) throw new PublicError('Perfil de acesso não encontrado.');
+    for (const m of (await listOrgMemberRows(orgId)).filter((m) => m.data.perfil_id === profileId)) await updateMemberRow(m, { perfil_id: '' });
+    await accessProfiles.remove([row]);
   }, membersLock(orgId));
 }
 

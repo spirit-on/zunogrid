@@ -1,4 +1,4 @@
-import { atLeast, type AppId, type AppRole } from '@smarthub/shared';
+import { atLeast, type AppId, type AppRole, type Organization } from '@smarthub/shared';
 import { useOrg } from './OrgLayout';
 
 /**
@@ -10,3 +10,6 @@ export function useAppRole(app: AppId): { role: AppRole; can: (min: AppRole) => 
   const role = org.appRoles?.[app] ?? 'VIEWER';
   return { role, can: (min) => atLeast(role, min) };
 }
+
+/** Instalado e liberado para quem está usando (o perfil de acesso pode tirar o app: `blockedApps`). */
+export const canUseApp = (org: Organization, app: AppId) => org.apps.includes(app) && !(org.blockedApps ?? []).includes(app);

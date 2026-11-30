@@ -19,5 +19,15 @@ export function AppGate({ app, children }: { app: string; children: ReactNode })
       />
     );
   }
+  if ((org.blockedApps ?? []).includes(definition.id as AppId)) {
+    return (
+      <NotFound
+        title={`Sem acesso ao ${definition.name}`}
+        message={`O seu perfil de acesso em ${org.name} não inclui este app. Se precisar, peça a quem gerencia a organização.`}
+        to={`/o/${org.key}`}
+        action="Ver os meus apps"
+      />
+    );
+  }
   return <>{children}</>;
 }

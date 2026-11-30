@@ -564,6 +564,11 @@ O `viewport` é definido em `apps/web/index.html`.
   `Organization.appRoles` (e `canManage`/`myRole`) já calculados e esconde botões com `useAppRole(app)`
   (`orgs/useAppRole.ts`); a ficha do Leitor fica com os campos num `<fieldset disabled className="read-only-set">`.
   Quem manda é o servidor. "Não existe" e "não é seu" dão a mesma mensagem (não revela quais orgs/projetos existem).
+- **Perfis de acesso (cargos)** (`perfis_acesso`, `membros_organizacao.perfil_id`; seção na tela de Membros): cada perfil
+  tem o acesso padrão aos apps (`AppAccessLevel`: NONE/VIEWER/EDITOR/ADMIN; no banco NENHUM/LEITOR/EDITOR/ADMIN) e
+  exceções por app. Acesso efetivo (`appAccessFor`): admin da org/global = tudo; senão exceção do membro > exceção do
+  perfil > padrão do perfil > papel do membro. `NONE` = o app some do menu (`Organization.blockedApps`, `canUseApp` no
+  front, `AppGate` mostra "Sem acesso"), `requireOrgApp` recusa e `notify` não avisa. Excluir perfil tira ele de quem usava.
 - **Membros pela org** (`#/o/:orgKey/membros`, quem gerencia a org): adiciona pelo e-mail (e nome, se for novo). E-mail
   fora do Zunogrid ganha cadastro em `usuarios` (sem papel global) e convite de primeiro acesso por e-mail
   (`#/esqueci-senha?primeiro-acesso=1&email=…`); quem já existe recebe um aviso; desativado é recusado. Até **20

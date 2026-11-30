@@ -6,6 +6,7 @@ export * from './users';
 export * from './resetCodes';
 export * from './projects';
 export * from './organizations';
+export * from './access-profiles';
 export * from './contacts';
 export * from './crm';
 export * from './kanban';

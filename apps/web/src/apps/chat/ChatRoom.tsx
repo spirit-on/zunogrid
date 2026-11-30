@@ -31,6 +31,7 @@ import { MessageItem, type MessageActions } from './MessageItem';
 import { useChat, type PersonView } from './useChat';
 import { useRoom } from './useRoom';
 import classes from './chat.module.css';
+import { canUseApp } from '../../orgs/useAppRole';
 
 /** #/o/:orgKey/conversas/:conversationId */
 export function ChatRoomPage() {
@@ -123,7 +124,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
   // O que a lista de chamadas (a cada 20 s) sabe vale também aqui.
   const listed = chat.calls[conversationId];
   const call: ChatCallStatus = listed ? { ...callState, people: listed.people, names: listed.names } : callState;
-  const meetInstalled = org.apps.includes('reunioes');
+  const meetInstalled = canUseApp(org, 'reunioes');
   const canCall = meetInstalled && !!c?.joined && !c.archived;
   const callOn = canCall && call.available;
   const lastCallSeq = useMemo(() => [...messages].reverse().find((m) => m.call)?.seq ?? 0, [messages]);

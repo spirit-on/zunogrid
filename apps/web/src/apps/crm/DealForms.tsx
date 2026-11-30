@@ -22,6 +22,7 @@ import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
 import { useAppRole } from '../../orgs/useAppRole';
 import classes from './crm.module.css';
+import { canUseApp } from '../../orgs/useAppRole';
 
 const STATUS: Record<DealFormStatus, { label: string; color: string }> = {
   OPEN: { label: 'Aguardando', color: 'blue' },
@@ -48,7 +49,7 @@ export function DealForms({ deal, contact, onChange }: { deal: Deal; contact: Co
   const { org } = useOrg();
   const canEdit = useAppRole('crm').can('EDITOR');
   /** Os modelos vêm do app Formulários: sem ele, os links já enviados continuam aqui, mas não dá para enviar novos. */
-  const formsInstalled = org.apps.includes('formularios');
+  const formsInstalled = canUseApp(org, 'formularios');
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<FormTemplate[] | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);

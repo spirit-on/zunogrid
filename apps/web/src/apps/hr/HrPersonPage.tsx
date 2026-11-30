@@ -24,6 +24,7 @@ import { useOrg } from '../../orgs/OrgLayout';
 import { br, Field, PersonLine, useHr } from './bits';
 import { PerformanceTab } from './PerformanceTab';
 import classes from './hr.module.css';
+import { canUseApp } from '../../orgs/useAppRole';
 
 const LINK_ICON: Record<HrLinkKind, ReactNode> = {
   LINKEDIN: <IconBrandLinkedin size={16} />,
@@ -148,7 +149,7 @@ export function HrPersonPage() {
           <Tabs.Tab value="perfil">Perfil profissional</Tabs.Tab>
           <Tabs.Tab value="projetos">Projetos{allocations.length ? ` (${allocations.length})` : ''}</Tabs.Tab>
           <Tabs.Tab value="ausencias">Ausências</Tabs.Tab>
-          {org.apps.includes('desempenho') && <Tabs.Tab value="desempenho">Desempenho</Tabs.Tab>}
+          {canUseApp(org, 'desempenho') && <Tabs.Tab value="desempenho">Desempenho</Tabs.Tab>}
         </Tabs.List>
 
         <Tabs.Panel value="geral" pt="md">
@@ -391,7 +392,7 @@ export function HrPersonPage() {
           )}
         </Tabs.Panel>
 
-        {org.apps.includes('desempenho') && (
+        {canUseApp(org, 'desempenho') && (
           <Tabs.Panel value="desempenho" pt="md">
             {tab === 'desempenho' && <PerformanceTab person={person} isMe={isMe} />}
           </Tabs.Panel>

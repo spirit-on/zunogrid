@@ -240,6 +240,7 @@ describe('superfície', () => {
       'membros_organizacao', 'notificacoes', 'notificacoes_prefs', 'okr_checkins', 'okr_ciclos', 'okr_krs', 'okr_objetivos',
       'organizacoes',
       'perfis',
+      'perfis_acesso',
       'perfis_pronuncia',
       'poker_itens',
       'poker_salas',

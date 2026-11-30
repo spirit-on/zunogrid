@@ -5,12 +5,13 @@ import {
   isAppId,
   isGlobalManager,
   type AppId,
+  type AppAccessLevel,
   type AppRole,
   type AppRoleExceptions,
   type AuthSession,
   type OrgRole,
 } from '@smarthub/shared';
-import { findMember, findOrgById, isUserActive, listOrgMembers, listUserRows, type MemberRow, type OrgRow } from '../db';
+import { accessProfiles, findMember, findOrgById, findUserByEmail, isUserActive, listOrgMembers, listUserRows, userRole, type AccessProfileRow, type MemberRow, type OrgRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { setLockScope } from '../platform/context';
 
@@ -20,29 +21,50 @@ const fromDb = (value: string | undefined): AppRole | null => {
   return v === 'ADMIN' ? 'ADMIN' : v === 'LEITOR' ? 'VIEWER' : v === 'EDITOR' ? 'EDITOR' : null;
 };
 export const roleToDb = (role: AppRole) => (role === 'VIEWER' ? 'LEITOR' : role);
+/** Nível de acesso (papel ou sem acesso) no banco/código. */
+const levelFromDb = (value: string | undefined): AppAccessLevel | null => ((value ?? '').trim().toUpperCase() === 'NENHUM' ? 'NONE' : fromDb(value));
+export const levelToDb = (level: AppAccessLevel) => (level === 'NONE' ? 'NENHUM' : roleToDb(level));
 
 /** Papel padrão do vínculo. */
 export const orgRoleOf = (row: MemberRow): OrgRole => fromDb(row.data.papel) ?? 'EDITOR';
 
 /** Exceções por app do vínculo (ids e papéis desconhecidos ficam de fora). */
 export function memberAppExceptions(row: MemberRow): AppRoleExceptions {
+  return appLevelsFromDb(row.data.apps);
+}
+
+/** JSON `{app: papel}` do banco (vínculo ou perfil) → exceções (ids e valores desconhecidos ficam de fora). */
+export function appLevelsFromDb(json: string): AppRoleExceptions {
   let raw: unknown;
   try {
-    raw = JSON.parse(row.data.apps || '{}');
+    raw = JSON.parse(json || '{}');
   } catch {
     return {};
   }
   const out: AppRoleExceptions = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [app, value] of Object.entries(raw as Record<string, unknown>)) {
-    const role = typeof value === 'string' ? fromDb(value) : null;
-    if (isAppId(app) && role) out[app] = role;
+    const level = typeof value === 'string' ? levelFromDb(value) : null;
+    if (isAppId(app) && level) out[app] = level;
   }
   return out;
 }
 
 export const exceptionsToDb = (apps: AppRoleExceptions) =>
-  JSON.stringify(Object.fromEntries(Object.entries(apps).map(([app, role]) => [app, roleToDb(role)])));
+  JSON.stringify(Object.fromEntries(Object.entries(apps).map(([app, level]) => [app, levelToDb(level!)])));
+
+/** Perfil de acesso do vínculo, já lido. */
+export interface ProfileAccess {
+  defaultAccess: AppAccessLevel;
+  apps: AppRoleExceptions;
+}
+export const profileAccessOf = (row: AccessProfileRow): ProfileAccess => ({ defaultAccess: levelFromDb(row.data.padrao) ?? 'EDITOR', apps: appLevelsFromDb(row.data.apps) });
+
+async function profileFor(orgId: string, member: MemberRow | null): Promise<ProfileAccess | null> {
+  if (!member?.data.perfil_id) return null;
+  const row = await accessProfiles.byId(member.data.perfil_id);
+  return row && row.data.org_id === orgId ? profileAccessOf(row) : null;
+}
 
 export interface OrgAccess {
   org: OrgRow;
@@ -52,6 +74,8 @@ export interface OrgAccess {
   canManage: boolean;
   /** Papel efetivo em cada app. */
   appRoles: Record<AppId, AppRole>;
+  /** Apps que o usuário não acessa (perfil ou exceção "sem acesso"). */
+  blockedApps: AppId[];
 }
 
 export interface AppAccess extends OrgAccess {
@@ -66,36 +90,56 @@ export function requireAppRole(access: { appRole: AppRole }, min: AppRole, messa
   if (!atLeast(access.appRole, min)) throw new PublicError(message);
 }
 
-/** Papéis efetivos: admin da org ou OWNER/ADMIN global → ADMIN em tudo; senão exceção do app ou o padrão. */
-export function appRolesFor(member: MemberRow | null, global: boolean): Record<AppId, AppRole> {
+/**
+ * Acesso efetivo: admin da org ou OWNER/ADMIN global → ADMIN em tudo. Senão, por app: a exceção do membro, a exceção do
+ * perfil, o padrão do perfil e, sem perfil, o papel padrão do membro. `NONE` = sem acesso (o papel fica Leitor, mas o
+ * app está bloqueado).
+ */
+export function appAccessFor(member: MemberRow | null, global: boolean, profile: ProfileAccess | null): { appRoles: Record<AppId, AppRole>; blockedApps: AppId[] } {
   const role = member ? orgRoleOf(member) : null;
   const all = global || role === 'ADMIN';
   const exceptions = member && !all ? memberAppExceptions(member) : {};
-  return Object.fromEntries(APP_IDS.map((app) => [app, all ? 'ADMIN' : (exceptions[app] ?? role ?? 'VIEWER')])) as Record<AppId, AppRole>;
+  const appRoles = {} as Record<AppId, AppRole>;
+  const blockedApps: AppId[] = [];
+  for (const app of APP_IDS) {
+    const level: AppAccessLevel = all ? 'ADMIN' : (exceptions[app] ?? profile?.apps[app] ?? profile?.defaultAccess ?? role ?? 'VIEWER');
+    if (level === 'NONE') blockedApps.push(app);
+    appRoles[app] = level === 'NONE' ? 'VIEWER' : level;
+  }
+  return { appRoles, blockedApps };
+}
+
+/** Pode usar o app nesta org (avisos: quem está sem acesso não recebe notificação dele). */
+export async function canUseApp(orgId: string, email: string, app: AppId): Promise<boolean> {
+  const [user, member] = await Promise.all([findUserByEmail(email), findMember(orgId, email)]);
+  if (user && userRole(user) !== 'MEMBER') return true;
+  if (!member) return false;
+  return !appAccessFor(member, false, await profileFor(orgId, member)).blockedApps.includes(app);
 }
 
 /** Mesma mensagem para "não existe" e "não é seu": não revela quais organizações existem. */
 const NOT_FOUND = 'Organização não encontrada.';
 
 export async function accessFor(session: AuthSession, org: OrgRow): Promise<OrgAccess | null> {
-  return accessWith(session, org, await findMember(org.data.id, session.user.email));
+  const member = await findMember(org.data.id, session.user.email);
+  return accessWith(session, org, member, await profileFor(org.data.id, member));
 }
 
-function accessWith(session: AuthSession, org: OrgRow, member: MemberRow | null): OrgAccess | null {
+export function accessWith(session: AuthSession, org: OrgRow, member: MemberRow | null, profile: ProfileAccess | null): OrgAccess | null {
   // Excluída: "não existe" para todos (os dados estão sendo apagados).
   if (org.data.excluida_em) return null;
   const role = member ? orgRoleOf(member) : null;
   const global = isGlobalManager(session.user.role);
   if (!role && !global) return null;
   setLockScope(org.data.id);
-  return { org, role, canManage: global || role === 'ADMIN', appRoles: appRolesFor(member, global) };
+  return { org, role, canManage: global || role === 'ADMIN', ...appAccessFor(member, global, profile) };
 }
 
 /** Exige que o usuário enxergue a organização (membro ou OWNER/ADMIN global). */
 export async function requireOrgAccess(session: AuthSession, orgId: string): Promise<OrgAccess> {
   // As duas leituras juntas: o id do vínculo já sai do id da org pedida.
   const [org, member] = await Promise.all([findOrgById(orgId), findMember(orgId, session.user.email)]);
-  const access = org && accessWith(session, org, member);
+  const access = org && accessWith(session, org, member, await profileFor(orgId, member));
   if (!access) throw new PublicError(NOT_FOUND);
   return access;
 }
@@ -142,10 +186,9 @@ export function appRemovals(org: OrgRow): Partial<Record<AppId, string>> {
 /** Exige acesso à organização e que o app esteja ligado nela. */
 export async function requireOrgApp(session: AuthSession, orgId: string, app: AppId): Promise<AppAccess> {
   const access = await requireOrgAccess(session, orgId);
-  if (!enabledApps(access.org).includes(app)) {
-    const name = APPS.find((a) => a.id === app)!.name;
-    throw new PublicError(`O app ${name} não está instalado nesta organização.`);
-  }
+  const name = APPS.find((a) => a.id === app)!.name;
+  if (!enabledApps(access.org).includes(app)) throw new PublicError(`O app ${name} não está instalado nesta organização.`);
+  if (access.blockedApps.includes(app)) throw new PublicError(`Você não tem acesso ao app ${name} nesta organização.`);
   return { ...access, appRole: access.appRoles[app] };
 }
 

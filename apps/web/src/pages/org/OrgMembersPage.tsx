@@ -19,7 +19,7 @@ import { useForm } from '@mantine/form';
 import { IconAdjustmentsHorizontal, IconMailForward, IconTrash, IconUserPlus } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { AppRoleExceptions, OrgMember, OrgRole } from '@smarthub/shared';
+import type { AccessProfile, AppRoleExceptions, OrgMember, OrgRole } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { EntityAvatar } from '../../components/EntityAvatar';
@@ -29,6 +29,7 @@ import { initials } from '../../components/UserMenu';
 import { useList } from '../../entities/useList';
 import { useOrganizations } from '../../orgs/OrganizationsProvider';
 import { useOrg } from '../../orgs/OrgLayout';
+import { AccessProfiles } from './AccessProfiles';
 import { MemberRolesModal, ROLE_OPTIONS } from './MemberRolesModal';
 
 
@@ -44,6 +45,8 @@ export function OrgMembersPage() {
     () => api.listOrgMembers(token, org.id).then((list) => list.map((m) => ({ ...m, id: m.email }))),
     [token, org.id],
   );
+  const profiles = useList<AccessProfile>(() => api.listAccessProfiles(token, org.id), [token, org.id]);
+  const profileList = profiles.state.status === 'ready' ? profiles.state.data : [];
 
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -52,22 +55,23 @@ export function OrgMembersPage() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [editingRoles, setEditingRoles] = useState<Row | null>(null);
   /** Admin tirando o próprio papel de Admin: pede confirmação antes (perde a gestão da org). */
-  const [selfDemote, setSelfDemote] = useState<{ member: Row; role: OrgRole; apps: AppRoleExceptions } | null>(null);
+  const [selfDemote, setSelfDemote] = useState<{ member: Row; role: OrgRole; apps: AppRoleExceptions; profileId: string | null } | null>(null);
   const [demoting, setDemoting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const form = useForm({
-    initialValues: { email: '', name: '', role: 'EDITOR' as OrgRole },
+    initialValues: { email: '', name: '', role: 'EDITOR' as OrgRole, profileId: '' },
     validate: { email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? null : 'Informe um e-mail válido') },
   });
 
-  const add = form.onSubmit(async ({ email, name, role }) => {
+  const add = form.onSubmit(async ({ email, name, role, profileId }) => {
     setAddError(null);
     setNotice(null);
     setAdding(true);
     try {
-      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), name: name.trim(), role, apps: {} });
+      const member = await api.setOrgMember(token, org.id, { email: email.trim().toLowerCase(), name: name.trim(), role, apps: {}, profileId: profileId || null });
       members.upsert({ ...member, id: member.email });
+      profiles.reload();
       form.reset();
       setNotice(member.pending ? `Convite enviado para ${member.email}.` : `${member.name} entrou na organização e recebeu um aviso.`);
     } catch (err) {
@@ -77,22 +81,23 @@ export function OrgMembersPage() {
     }
   });
 
-  /** Grava papel padrão e exceções. Quem muda o próprio papel recarrega as permissões (pode perder a gestão). */
-  const saveRoles = async (member: Row, role: OrgRole, apps: AppRoleExceptions) => {
-    const updated = await api.setOrgMember(token, org.id, { email: member.email, role, apps });
+  /** Grava papel, perfil e exceções. Quem muda o próprio acesso recarrega as permissões (pode perder a gestão). */
+  const saveRoles = async (member: Row, role: OrgRole, apps: AppRoleExceptions, profileId: string | null) => {
+    const updated = await api.setOrgMember(token, org.id, { email: member.email, role, apps, profileId });
     members.upsert({ ...updated, id: updated.email });
+    if (profileId !== member.profileId) profiles.reload();
     if (member.email === user.email) orgs.reload();
   };
 
   const isSelfDemote = (member: Row, role: OrgRole) => member.email === user.email && member.role === 'ADMIN' && role !== 'ADMIN';
 
   /** Salva pela janela de permissões; se for se rebaixar, fecha a janela e pede confirmação. */
-  const requestSave = async (member: Row, role: OrgRole, apps: AppRoleExceptions) => {
+  const requestSave = async (member: Row, role: OrgRole, apps: AppRoleExceptions, profileId: string | null) => {
     if (isSelfDemote(member, role)) {
-      setSelfDemote({ member, role, apps });
+      setSelfDemote({ member, role, apps, profileId });
       return;
     }
-    await saveRoles(member, role, apps);
+    await saveRoles(member, role, apps, profileId);
   };
 
   const confirmSelfDemote = async () => {
@@ -100,7 +105,7 @@ export function OrgMembersPage() {
     setDemoting(true);
     setRowError(null);
     try {
-      await saveRoles(selfDemote.member, selfDemote.role, selfDemote.apps);
+      await saveRoles(selfDemote.member, selfDemote.role, selfDemote.apps, selfDemote.profileId);
       setSelfDemote(null);
     } catch (err) {
       setSelfDemote(null);
@@ -112,13 +117,13 @@ export function OrgMembersPage() {
 
   const changeRole = async (member: Row, role: OrgRole) => {
     if (isSelfDemote(member, role)) {
-      setSelfDemote({ member, role, apps: member.apps });
+      setSelfDemote({ member, role, apps: member.apps, profileId: member.profileId });
       return;
     }
     setRowError(null);
     setBusy(member.email);
     try {
-      await saveRoles(member, role, member.apps);
+      await saveRoles(member, role, member.apps, member.profileId);
     } catch (err) {
       setRowError(errorMessage(err));
     } finally {
@@ -182,8 +187,8 @@ export function OrgMembersPage() {
         <div>
           <Title order={2}>Membros</Title>
           <Text c="dimmed" size="sm" mt={4}>
-            Cada pessoa tem um papel padrão nos apps (Editor ou Leitor) e, se precisar, um papel diferente em algum app. Admin da
-            org gerencia membros e apps e pode tudo em todos os apps.
+            Cada pessoa tem um papel (Editor ou Leitor) e, de preferência, um perfil de acesso (cargo) que diz quais apps ela
+            usa. Dá para abrir exceções por pessoa. Admin da org gerencia membros e apps e pode tudo em todos os apps.
           </Text>
         </div>
 
@@ -220,6 +225,15 @@ export function OrgMembersPage() {
                   w={{ base: 'calc(50% - 6px)', xs: 150 }}
                   {...form.getInputProps('role')}
                 />
+                {profileList.length > 0 && (
+                  <Select
+                    aria-label="Perfil de acesso"
+                    data={[{ value: '', label: 'Sem perfil' }, ...profileList.map((p) => ({ value: p.id, label: p.name }))]}
+                    allowDeselect={false}
+                    w={{ base: 'calc(50% - 6px)', xs: 180 }}
+                    {...form.getInputProps('profileId')}
+                  />
+                )}
                 <Button type="submit" loading={adding} leftSection={<IconUserPlus size={18} />} style={{ flex: '1 0 auto' }}>
                   Adicionar
                 </Button>
@@ -230,6 +244,8 @@ export function OrgMembersPage() {
             </Stack>
           </form>
         </Card>
+
+        <AccessProfiles orgId={org.id} installed={org.apps} profiles={profileList} onChange={() => profiles.reload()} />
 
         {notice && (
           <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => setNotice(null)}>
@@ -288,6 +304,11 @@ export function OrgMembersPage() {
                       {member.active && member.pending && (
                         <Badge size="xs" color="yellow" variant="light">
                           Convite pendente
+                        </Badge>
+                      )}
+                      {member.role !== 'ADMIN' && member.profileId && profileList.find((p) => p.id === member.profileId) && (
+                        <Badge size="xs" color="grape" variant="light">
+                          {profileList.find((p) => p.id === member.profileId)!.name}
                         </Badge>
                       )}
                       {member.role !== 'ADMIN' && Object.keys(member.apps).length > 0 && (
@@ -374,8 +395,9 @@ export function OrgMembersPage() {
       <MemberRolesModal
         member={editingRoles}
         apps={org.apps}
+        profiles={profileList}
         onClose={() => setEditingRoles(null)}
-        onSave={(role, apps) => requestSave(editingRoles!, role, apps)}
+        onSave={(role, apps, profileId) => requestSave(editingRoles!, role, apps, profileId)}
       />
       <Modal
         opened={!!selfDemote}

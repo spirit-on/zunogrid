@@ -10,6 +10,7 @@ import { AppIcon } from '../AppIcon';
 import { ChatList } from './ChatList';
 import { ChatContext, useChatState } from './useChat';
 import classes from './chat.module.css';
+import { canUseApp } from '../../orgs/useAppRole';
 
 /**
  * Rotas #/o/:orgKey/conversas/*: lista à esquerda e a conversa à direita (no celular, uma de cada vez). Cada coluna
@@ -26,7 +27,7 @@ export function ChatLayout() {
 function ChatArea() {
   const { org } = useOrg();
   const { token } = useSession();
-  const chat = useChatState(token, org.id, org.apps.includes('reunioes'));
+  const chat = useChatState(token, org.id, canUseApp(org, 'reunioes'));
   const { conversationId } = useParams();
   // No celular, a lista some quando algo está aberto à direita (uma conversa ou o Feed).
   const location = useLocation();

@@ -25,6 +25,7 @@ import { trashFile } from '../storage/files';
 import { chatMembersOf } from './keys';
 import { memberId, notifyOf, type ConversationContext } from './service';
 import { wantsPush } from '../notifications/prefs';
+import { canUseApp } from '../orgs/access';
 import { bump, purgeOldNotifications } from '../notifications/service';
 
 /**
@@ -135,7 +136,7 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
       stillInOrg(orgId, email),
       chatPushTable().where('email', email),
     ]);
-    if (!member || !inOrg) return;
+    if (!member || !inOrg || !(await canUseApp(orgId, email, 'conversas'))) return;
     const mode = notifyOf(row, member);
     if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) return;
     if (status?.data.nao_perturbe === 'SIM') return;

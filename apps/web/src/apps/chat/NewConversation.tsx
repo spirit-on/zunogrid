@@ -6,6 +6,7 @@ import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
 import { PersonAvatar, presenceLabel } from './bits';
 import { useChat } from './useChat';
+import { canUseApp } from '../../orgs/useAppRole';
 
 interface Props {
   opened: boolean;
@@ -28,7 +29,7 @@ export function NewChannelModal({ opened, onClose, onCreated }: Props) {
   const [isPrivate, setPrivate] = useState(false);
   const [voice, setVoice] = useState(false);
   // Canal de voz só com o app Reuniões (é ele que dá as chamadas).
-  const voiceAvailable = org.apps.includes('reunioes');
+  const voiceAvailable = canUseApp(org, 'reunioes');
   const [members, setMembers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

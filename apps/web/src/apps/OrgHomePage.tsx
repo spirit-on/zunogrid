@@ -12,6 +12,7 @@ import { AppIcon } from './AppIcon';
 import { SoonBadge } from './SoonBadge';
 import grid from '../entities/EntityGrid.module.css';
 import classes from './apps.module.css';
+import { canUseApp } from '../orgs/useAppRole';
 
 const readList = (key: string): AppId[] => {
   try {
@@ -36,10 +37,10 @@ export function OrgHomePage() {
   const recentKey = `smarthub.apps.recent.${org.id}`;
   const [favorites, setFavorites] = useState<AppId[]>(() => readList(favKey));
   const [query, setQuery] = useState('');
-  const installedApps = APPS.filter((app) => org.apps.includes(app.id));
+  const installedApps = APPS.filter((app) => canUseApp(org, app.id));
   const q = normalize(query.trim());
   const apps = installedApps.filter((app) => !q || normalize(`${app.name} ${app.description}`).includes(q));
-  const recent = readList(recentKey).filter((id) => org.apps.includes(id)).slice(0, 4);
+  const recent = readList(recentKey).filter((id) => canUseApp(org, id)).slice(0, 4);
   const open = (id: string) => {
     localStorage.setItem(recentKey, JSON.stringify([id, ...readList(recentKey).filter((x) => x !== id)].slice(0, 8)));
     navigate(`/o/${org.key}/${id}`);

@@ -19,6 +19,8 @@ import {
   type EntityInput,
   type OrgMember,
   type OrgRole,
+  type AccessProfile,
+  type AppAccessLevel,
   type AppId,
   type AppRole,
   type AppRoleExceptions,
@@ -72,7 +74,7 @@ const KEYS = {
 type StoredContact = Omit<Contact, 'companyName'>;
 
 /** `appsOn` = modelo novo (org nasce sem apps); sem ele, o antigo (`appsOff`, as orgs de exemplo). `removals`: app → quando apagar. */
-type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles' | 'appRemovals'> & {
+type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles' | 'appRemovals' | 'blockedApps'> & {
   appsOff?: string[];
   appsOn?: string[];
   removals?: Partial<Record<AppId, string>>;
@@ -80,13 +82,15 @@ type StoredOrg = Omit<Organization, 'myRole' | 'canManage' | 'apps' | 'appRoles'
 
 const installedOf = (org: StoredOrg) =>
   APPS.filter((a) => (org.appsOn ? org.appsOn.includes(a.id) : !(org.appsOff ?? []).includes(a.id))).map((a) => a.id);
-type StoredMember = { orgId: string; email: string; role: OrgRole | 'MEMBER'; apps?: AppRoleExceptions };
+type StoredMember = { orgId: string; email: string; role: OrgRole | 'MEMBER'; apps?: AppRoleExceptions; profileId?: string | null };
+type StoredProfile = Omit<AccessProfile, 'members'> & { orgId: string };
+const PROFILES_KEY = 'smarthub.mock.access-profiles';
 
 /** Vínculo da pessoa na org. E-mail com "leitor" é Leitor em toda org (para ver as telas sem botões no dev). */
-function memberOf(orgId: string, email: string): { role: OrgRole; apps: AppRoleExceptions } | null {
+function memberOf(orgId: string, email: string): { role: OrgRole; apps: AppRoleExceptions; profileId: string | null } | null {
   const m = load<StoredMember[]>(KEYS.members, []).find((x) => x.orgId === orgId && x.email === email);
-  if (m) return { role: m.role === 'MEMBER' ? 'EDITOR' : m.role, apps: m.apps ?? {} };
-  return email.includes('leitor') ? { role: 'VIEWER', apps: {} } : null;
+  if (m) return { role: m.role === 'MEMBER' ? 'EDITOR' : m.role, apps: m.apps ?? {}, profileId: m.profileId ?? null };
+  return email.includes('leitor') ? { role: 'VIEWER', apps: {}, profileId: null } : null;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -140,13 +144,18 @@ function view(session: AuthSession, org: StoredOrg): Organization | null {
   void _off;
   void _on;
   const all = global || member?.role === 'ADMIN';
+  // Como o servidor: exceção do membro > exceção do perfil > padrão do perfil > papel do membro.
+  const profile = member?.profileId ? load<StoredProfile[]>(PROFILES_KEY, []).find((p) => p.id === member.profileId) : undefined;
+  const levelOf = (id: AppId): AppAccessLevel => (all ? 'ADMIN' : (member!.apps[id] ?? profile?.apps[id] ?? profile?.defaultAccess ?? member!.role));
+  const installed = installedOf(org);
   return {
     ...data,
     myRole: member?.role ?? null,
     canManage: all,
-    apps: installedOf(org),
+    apps: installed,
     appRemovals: removals,
-    appRoles: Object.fromEntries(APP_IDS.map((id) => [id, all ? 'ADMIN' : (member!.apps[id] ?? member!.role)])) as Record<AppId, AppRole>,
+    appRoles: Object.fromEntries(APP_IDS.map((id) => [id, levelOf(id) === 'NONE' ? 'VIEWER' : levelOf(id)])) as Record<AppId, AppRole>,
+    blockedApps: installed.filter((id) => levelOf(id) === 'NONE'),
   };
 }
 
@@ -500,18 +509,43 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
         name: nameFromEmail(m.email),
         role: m.role === 'MEMBER' ? 'EDITOR' : m.role,
         apps: m.apps ?? {},
+        profileId: m.profileId ?? null,
         active: true,
         pending: m.email.includes('novo'),
       }))
       .sort(byName);
   },
-  setOrgMember(token, orgId, { email, role, apps }) {
+  listAccessProfiles(token, orgId) {
+    requireOrg(token, orgId, true);
+    const members = load<StoredMember[]>(KEYS.members, []).filter((m) => m.orgId === orgId);
+    return load<StoredProfile[]>(PROFILES_KEY, [])
+      .filter((p) => p.orgId === orgId)
+      .map(({ orgId: _o, ...p }) => ({ ...p, members: members.filter((m) => m.profileId === p.id).length }))
+      .sort(byName);
+  },
+  saveAccessProfile(token, orgId, input) {
+    requireOrg(token, orgId, true);
+    const name = input.name.trim();
+    if (name.length < 2) throw new Error('Nome do perfil de 2 a 60 caracteres.');
+    const all = load<StoredProfile[]>(PROFILES_KEY, []);
+    if (all.some((p) => p.orgId === orgId && p.name.toLowerCase() === name.toLowerCase() && p.id !== input.id)) throw new Error(`Já existe o perfil "${name}".`);
+    const profile: StoredProfile = { id: input.id ?? crypto.randomUUID(), orgId, name, description: input.description.trim(), defaultAccess: input.defaultAccess, apps: input.apps };
+    save(PROFILES_KEY, [...all.filter((p) => p.id !== profile.id), profile]);
+    const { orgId: _o, ...view } = profile;
+    return { ...view, members: load<StoredMember[]>(KEYS.members, []).filter((m) => m.profileId === profile.id).length };
+  },
+  deleteAccessProfile(token, orgId, profileId) {
+    requireOrg(token, orgId, true);
+    save(PROFILES_KEY, load<StoredProfile[]>(PROFILES_KEY, []).filter((p) => p.id !== profileId));
+    save(KEYS.members, load<StoredMember[]>(KEYS.members, []).map((m) => (m.profileId === profileId ? { ...m, profileId: null } : m)));
+  },
+  setOrgMember(token, orgId, { email, role, apps, profileId }) {
     requireOrg(token, orgId, true);
     const normalized = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) throw new Error('Informe um e-mail válido.');
     const others = load<StoredMember[]>(KEYS.members, []).filter((m) => !(m.orgId === orgId && m.email === normalized));
-    save(KEYS.members, [...others, { orgId, email: normalized, role, apps }]);
-    return { email: normalized, name: nameFromEmail(normalized), role, apps, active: true, pending: normalized.includes('novo') };
+    save(KEYS.members, [...others, { orgId, email: normalized, role, apps, profileId }]);
+    return { email: normalized, name: nameFromEmail(normalized), role, apps, profileId, active: true, pending: normalized.includes('novo') };
   },
   reinviteOrgMember(token, orgId) {
     requireOrg(token, orgId, true);

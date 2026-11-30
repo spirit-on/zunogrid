@@ -9,6 +9,7 @@ import { UserAvatar } from '../../components/UserAvatar';
 import { useOrg } from '../../orgs/OrgLayout';
 import { RatingBadge, RatingPicker, usePerf } from './bits';
 import classes from './performance.module.css';
+import { canUseApp } from '../../orgs/useAppRole';
 
 const empty = (): PerfEvaluation => ({ pillars: {}, goals: {}, strengths: '', improvements: '', overall: null, submitted: false, submittedAt: '' });
 
@@ -49,7 +50,7 @@ export function PerfReviewPage() {
               </Title>
               <Text size="sm" c="dimmed">
                 {review.cycleName} · etapa: {status.label}
-                {org.apps.includes('rh') && (
+                {canUseApp(org, 'rh') && (
                   <>
                     {' · '}
                     <Link to={`/o/${org.key}/rh/pessoas/${review.personId}`}>ficha no RH</Link>

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { NOTIFY_KINDS, NOTIFY_LIMITS, previousMonth, type AppNotification, type AuthSession, type NotificationPrefs, type NotificationsPage, type NotifyKind } from '@smarthub/shared';
+import { NOTIFY_KINDS, NOTIFY_LIMITS, previousMonth, type AppId, type AppNotification, type AuthSession, type NotificationPrefs, type NotificationsPage, type NotifyKind } from '@smarthub/shared';
 import { doNotDisturb, sendPushTo, stillInOrg, vapidKeys } from '../chat/notify';
 import { findOrgById, notificationsTable, type NotificationRow } from '../db';
 import { PublicError } from '../lib/errors';
@@ -7,6 +7,7 @@ import { uuid } from '../lib/ids';
 import { appUrl } from '../mail';
 import { platform } from '../platform/context';
 import { prefsOf, savePrefs, wantsPush } from './prefs';
+import { canUseApp } from '../orgs/access';
 
 /**
  * Notificações: `notify` grava na central de cada pessoa, troca a versão do canal dela (`live/notif.<chave>`, só o dono
@@ -35,8 +36,11 @@ export async function bump(email: string, last?: { title: string; body: string; 
   await platform().store.mergeLive(notifLiveKey(email), { dono: email, versao: uuid(), ...(last ? { ultimo: { ...last, id: uuid(), em: Date.now() } } : {}) });
 }
 
+/** App de cada tipo de aviso (quem está sem acesso ao app não recebe). */
+const APP_OF: Record<NotifyKind, AppId> = { conversas: 'conversas', feed: 'conversas', projetos: 'projetos', crm: 'crm', rh: 'rh', desempenho: 'desempenho', okrs: 'okrs', formularios: 'formularios' };
+
 async function deliver(orgId: string, email: string, notice: Notice): Promise<void> {
-  if (!(await stillInOrg(orgId, email))) return;
+  if (!(await stillInOrg(orgId, email)) || !(await canUseApp(orgId, email, APP_OF[notice.kind]))) return;
   const at = new Date().toISOString();
   await notificationsTable().insert({
     id: uuid(),
