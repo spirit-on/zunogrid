@@ -81,6 +81,12 @@ export function InstallPage() {
               computador liga, como o Discord: assim os avisos chegam como notificação do sistema mesmo sem a janela aberta.
               Se atualiza sozinho.
             </Text>
+            {(manifest === 'none' || manifest === null) && (
+              <Alert color="yellow" variant="light" mb="sm" title={manifest === null ? 'Procurando os instaladores…' : 'Em breve'}>
+                Os instaladores ainda não foram publicados. Assim que a primeira versão sair, os botões abaixo passam a baixar o
+                app. Enquanto isso, use o Zunogrid instalado pelo navegador (ao lado).
+              </Alert>
+            )}
             <Stack gap="xs">
               {download('windows', 'Windows (.exe)', <IconBrandWindows size={18} />, platform === 'windows')}
               {download('mac', 'macOS (.dmg)', <IconBrandApple size={18} />, platform === 'mac')}
@@ -88,10 +94,7 @@ export function InstallPage() {
               {download('linuxDeb', 'Linux (.deb, Ubuntu/Debian)', <IconBrandUbuntu size={18} />, false)}
             </Stack>
             <Text size="xs" c="dimmed" mt="sm">
-              {manifest === 'none' || manifest === null
-                ? 'Os instaladores ainda não foram publicados neste site.'
-                : `Versão ${manifest.version}.`}{' '}
-              No macOS, na primeira vez: clique com o botão direito no app → Abrir (até o app ser assinado pela Apple).
+              {manifest && manifest !== 'none' ? `Versão ${manifest.version}. ` : ''}No macOS, na primeira vez: clique com o botão direito no app → Abrir (até o app ser assinado pela Apple).
             </Text>
           </Card>
 
