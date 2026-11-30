@@ -1,7 +1,7 @@
-import { Alert, Anchor, Button, Group, Modal, PasswordInput, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Group, Modal, PasswordInput, SegmentedControl, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useState } from 'react';
-import { FLOW_CHANNEL_KINDS, type FlowChannel, type FlowChannelInput } from '@smarthub/shared';
+import { FLOW_CHANNEL_KINDS, FLOW_EMAIL_LIMITS, type FlowChannel, type FlowChannelInput } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
@@ -17,6 +17,9 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
     name: channel?.name ?? '',
     serverUrl: channel?.serverUrl ?? '',
     token: '',
+    senderName: channel?.senderName ?? '',
+    replyTo: channel?.replyTo ?? '',
+    signature: channel?.signature ?? '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +71,41 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
                 <Anchor href="https://docs.uazapi.com" target="_blank" rel="noopener noreferrer" size="sm">
                   Documentação da uazapi
                 </Anchor>
+              </Alert>
+            </>
+          )}
+          {!whatsapp && (
+            <>
+              <TextInput
+                label="Nome do remetente"
+                description="Como aparece na caixa de entrada de quem recebe (ex.: o nome da sua marca)."
+                placeholder={org.name}
+                value={input.senderName}
+                maxLength={FLOW_EMAIL_LIMITS.senderName}
+                onChange={(e) => set({ senderName: e.currentTarget.value })}
+              />
+              <TextInput
+                label="Responder para"
+                description="Para onde vão as respostas. Vazio = o e-mail de quem criou o fluxo."
+                placeholder="comercial@suamarca.com.br"
+                type="email"
+                value={input.replyTo}
+                onChange={(e) => set({ replyTo: e.currentTarget.value })}
+              />
+              <Textarea
+                label="Assinatura"
+                description="Vai no fim de cada e-mail. Vazio = o nome de quem criou o fluxo e o da organização."
+                placeholder={'Liandro Silva\nBloom Health\n(81) 99999-0000 · bloom.com.br'}
+                autosize
+                minRows={3}
+                maxLength={FLOW_EMAIL_LIMITS.signature}
+                value={input.signature}
+                onChange={(e) => set({ signature: e.currentTarget.value })}
+              />
+              <Alert variant="light" color="blue">
+                O e-mail sai simples, como escrito por uma pessoa: sem logo nem o layout do Zunogrid. O endereço de envio é o do
+                Zunogrid (no-reply@notifications.spiriton.com.br), mas aparece com o nome acima, e as respostas vão para o
+                &quot;Responder para&quot;.
               </Alert>
             </>
           )}

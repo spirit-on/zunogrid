@@ -10,7 +10,7 @@ export type FlowChannelKind = 'WHATSAPP_UAZAPI' | 'EMAIL';
 
 export const FLOW_CHANNEL_KINDS: { value: FlowChannelKind; label: string; description: string }[] = [
   { value: 'WHATSAPP_UAZAPI', label: 'WhatsApp (uazapi)', description: 'Número de WhatsApp conectado numa instância da uazapi (API não oficial).' },
-  { value: 'EMAIL', label: 'E-mail', description: 'Envio pelo e-mail do Zunogrid, com link para descadastrar; respostas vão para quem criou o fluxo.' },
+  { value: 'EMAIL', label: 'E-mail', description: 'E-mail simples, como escrito por uma pessoa, com o nome da sua marca como remetente, a sua assinatura e link para descadastrar.' },
 ];
 
 export interface FlowChannel {
@@ -30,6 +30,12 @@ export interface FlowChannel {
   /** Webhook configurado (as respostas chegam e param o follow-up). */
   webhook: boolean;
   createdAt: string;
+  /** E-mail: nome que aparece como remetente (vazio = o nome da organização). */
+  senderName: string;
+  /** E-mail: para onde vão as respostas (vazio = quem criou o fluxo). */
+  replyTo: string;
+  /** E-mail: assinatura no fim de cada mensagem (vazio = quem criou o fluxo e a organização). */
+  signature: string;
 }
 
 export interface FlowChannelInput {
@@ -39,7 +45,12 @@ export interface FlowChannelInput {
   serverUrl: string;
   /** Vazio ao editar = mantém o atual. */
   token: string;
+  senderName?: string;
+  replyTo?: string;
+  signature?: string;
 }
+
+export const FLOW_EMAIL_LIMITS = { senderName: 60, signature: 500 } as const;
 
 export type FlowStatus = 'DRAFT' | 'RUNNING' | 'PAUSED' | 'FINISHED';
 

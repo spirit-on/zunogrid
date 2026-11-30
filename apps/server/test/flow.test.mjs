@@ -202,7 +202,9 @@ describe('flow', () => {
     assert.equal((await env.gs.listFlowLeads(t(OWNER), flow.id, 'QUEUED')).length, 1, 'a pessoa volta para a fila');
 
     // E-mail.
-    const mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'EMAIL', name: 'E-mail', serverUrl: '', token: '' });
+    await assert.rejects(() => env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'EMAIL', name: 'E-mail', serverUrl: '', token: '', replyTo: 'nao-e-email' }), /Responder para/);
+    let mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'EMAIL', name: 'E-mail', serverUrl: '', token: '' });
+    assert.deepEqual([mail.senderName, mail.replyTo, mail.signature], ['', '', '']);
     await assert.rejects(() => env.gs.saveFlow(t(OWNER), org.id, { id: null, name: 'News', channelId: mail.id, steps, schedule: ALWAYS, notify: [] }), /assunto/);
     const news = await env.gs.saveFlow(t(OWNER), org.id, { id: null, name: 'News', channelId: mail.id, steps: [{ ...steps[0], subject: 'Novidade para {{empresa}}' }], schedule: ALWAYS, notify: [] });
     await env.gs.addFlowLeads(t(OWNER), news.id, { kind: 'LIST', text: 'Bia;bia@cliente.com;Cliente SA\nsem email;11900000000' });
@@ -210,7 +212,19 @@ describe('flow', () => {
     await tick();
     const email = env.state.outbox.find((m) => m.to === 'bia@cliente.com');
     assert.equal(email.subject, 'Novidade para Cliente SA');
+    // Sem configurar: remetente = a org, respostas para quem criou, assinatura = quem criou + a org; sem o layout do Zunogrid.
     assert.equal(email.replyTo, OWNER);
+    assert.equal(email.fromName, 'Acme');
+    assert.match(email.text, /\nAcme\n/);
+    assert.ok(!email.html.includes('Zunogrid'), 'sem a marca do Zunogrid');
+    // Configurado: nome da marca, responder para o comercial, assinatura própria.
+    mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: mail.id, kind: 'EMAIL', name: 'E-mail', serverUrl: '', token: '', senderName: 'Acme Saúde', replyTo: 'Comercial@Acme.com', signature: 'Equipe Acme\nacme.com' });
+    assert.deepEqual([mail.senderName, mail.replyTo, mail.signature], ['Acme Saúde', 'comercial@acme.com', 'Equipe Acme\nacme.com']);
+    await env.gs.sendFlowTest(t(OWNER), news.id, 'teste@acme.com');
+    const sample = env.state.outbox.at(-1);
+    assert.equal(sample.fromName, 'Acme Saúde');
+    assert.equal(sample.replyTo, 'comercial@acme.com');
+    assert.match(sample.html, /Equipe Acme<br>acme.com/);
     const leave = new URL(email.headers['List-Unsubscribe'].slice(1, -1)).pathname;
     const forged = leave.slice(0, -1) + (leave.endsWith('0') ? '1' : '0'); // sempre diferente da verdadeira
     assert.equal((await hook('GET', forged, null)).status, 404);

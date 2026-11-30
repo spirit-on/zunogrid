@@ -6,6 +6,7 @@ import {
   flowContactTag,
   type FlowActivity,
   type FlowCrmSettings,
+  FLOW_EMAIL_LIMITS,
   FLOW_LIMITS,
   FLOW_OPT_OUT,
   brazilClock,
@@ -51,7 +52,7 @@ import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
 import { getAuthSecret } from '../lib/secret';
-import { appUrl, emailHtml, sendEmail } from '../mail';
+import { appUrl, personalEmailHtml, sendEmail } from '../mail';
 import { notify } from '../notifications/service';
 import { activeMemberNames, enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 import { findOrgById } from '../db';
@@ -102,6 +103,9 @@ function toChannel(row: FlowChannelRow): FlowChannel {
     checkedAt: d.verificado_em || null,
     webhook: d.webhook === 'SIM',
     createdAt: d.criado_em,
+    senderName: d.remetente ?? '',
+    replyTo: d.responder_para ?? '',
+    signature: d.assinatura ?? '',
   };
 }
 
@@ -160,6 +164,13 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
     }
     if (!token) throw new PublicError('Informe o token da instância.');
   }
+  // E-mail: remetente com o nome da marca, respostas para onde a org quiser e a assinatura.
+  const senderName = kind === 'EMAIL' ? String(input.senderName ?? '').replace(/["<>\r\n]/g, '').trim().slice(0, FLOW_EMAIL_LIMITS.senderName) : '';
+  const replyTo = kind === 'EMAIL' ? String(input.replyTo ?? '').trim().toLowerCase() : '';
+  if (replyTo && !isFlowEmail(replyTo)) throw new PublicError('"Responder para" precisa ser um e-mail válido.');
+  const signature = kind === 'EMAIL' ? String(input.signature ?? '').replace(/\r/g, '').trim() : '';
+  if (signature.length > FLOW_EMAIL_LIMITS.signature) throw new PublicError(`A assinatura pode ter até ${FLOW_EMAIL_LIMITS.signature} caracteres.`);
+  const mail = { remetente: senderName, responder_para: replyTo, assinatura: signature };
   const id = current?.data.id ?? uuid();
   const secret = current?.data.segredo || randomBytes(24).toString('hex');
   // WhatsApp: confere a conexão e aponta o webhook ANTES de gravar; se falhar, nada muda (nem é criado).
@@ -176,9 +187,9 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
       throw error;
     }
   }
-  if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind, segredo: secret, ...conn });
+  if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind, segredo: secret, ...conn, ...mail });
   else
-    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, criado_em: now(), criado_por: ctx.email });
+    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, ...mail, criado_em: now(), criado_por: ctx.email });
   return toChannel((await flowChannels.byId(id))!);
 }
 
@@ -641,12 +652,15 @@ async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow
     const steps = stepsOf(flow);
     const subject = renderFlowText(step.subject || steps.find((s) => s.subject)?.subject || flow.data.nome, { name: lead.data.nome, company: lead.data.empresa });
     const leave = await unsubscribeUrl(lead);
+    const orgName = (await findOrgById(flow.data.org_id))?.data.nome ?? '';
+    const signature = channel.data.assinatura || [ownerName, orgName].filter(Boolean).join('\n');
     await sendEmail({
       to: lead.data.email,
       subject,
-      text: `${text}\n\n—\n${ownerName}\n\nNão quer mais receber? ${leave}`,
-      html: emailHtml({ title: subject, paragraphs: text.split(/\n{2,}/), footer: `Enviado por ${ownerName}. Não quer mais receber estes e-mails? Descadastre-se: ${leave}` }),
-      replyTo: flow.data.dono,
+      text: `${text}\n\n${signature}\n\n—\nNão quer mais receber? ${leave}`,
+      html: personalEmailHtml({ paragraphs: text.split(/\n{2,}/), signature, unsubscribe: leave }),
+      fromName: channel.data.remetente || orgName,
+      replyTo: channel.data.responder_para || flow.data.dono,
       headers: { 'List-Unsubscribe': `<${leave}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     });
     return { text: `${subject}\n${text}` };

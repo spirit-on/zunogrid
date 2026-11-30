@@ -57,7 +57,16 @@ function parseAudience(value: unknown): FlowAudience {
 
 function parseChannel(value: unknown): FlowChannelInput {
   const d = requireObject(value);
-  return { id: d.id ? str(d.id, 100) : null, kind: d.kind === 'EMAIL' ? 'EMAIL' : 'WHATSAPP_UAZAPI', name: str(d.name, 200), serverUrl: str(d.serverUrl, 300), token: str(d.token, 300) };
+  return {
+    id: d.id ? str(d.id, 100) : null,
+    kind: d.kind === 'EMAIL' ? 'EMAIL' : 'WHATSAPP_UAZAPI',
+    name: str(d.name, 200),
+    serverUrl: str(d.serverUrl, 300),
+    token: str(d.token, 300),
+    senderName: d.senderName ? str(d.senderName, 200) : '',
+    replyTo: d.replyTo ? str(d.replyTo, 300) : '',
+    signature: d.signature ? str(d.signature, 2000) : '',
+  };
 }
 
 type FlowApi =

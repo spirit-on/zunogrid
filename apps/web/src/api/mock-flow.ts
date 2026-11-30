@@ -243,6 +243,9 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         checkedAt: new Date().toISOString(),
         webhook: input.kind !== 'EMAIL',
         createdAt: current?.createdAt ?? new Date().toISOString(),
+        senderName: input.kind === 'EMAIL' ? (input.senderName ?? '').trim() : '',
+        replyTo: input.kind === 'EMAIL' ? (input.replyTo ?? '').trim().toLowerCase() : '',
+        signature: input.kind === 'EMAIL' ? (input.signature ?? '').trim() : '',
       };
       s.channels = [...s.channels.filter((x) => x.id !== c.id), c];
       save(s);

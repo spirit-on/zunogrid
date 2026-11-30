@@ -25,6 +25,14 @@ function mergePayload(data: Record<string, unknown>): Record<string, unknown> {
 /** Tudo é texto (como nas abas da planilha); o que vier diferente vira texto. */
 const asStrings = (data: Record<string, unknown>) => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v == null ? '' : String(v)]));
 
+/** Troca o nome do remetente mantendo o endereço (o domínio verificado no Resend). */
+function fromWithName(from: string, name?: string): string {
+  const clean = (name ?? '').replace(/["<>\r\n]/g, '').trim();
+  if (!clean) return from;
+  const address = from.match(/<([^>]+)>/)?.[1] ?? from.trim();
+  return `"${clean}" <${address}>`;
+}
+
 export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>): Platform {
   // Confere o app *padrão* pelo nome: o firebase-functions cria um app próprio ("__FIREBASE_FUNCTIONS_SDK__") ao
   // conferir o token, e "já existe algum app" faria pular o initializeApp() (erro app/no-app no getFirestore).
@@ -248,14 +256,14 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
   };
 
   const mailer: Mailer = {
-    async send({ to, subject, text, html, attachments, replyTo, headers }) {
+    async send({ to, subject, text, html, attachments, replyTo, headers, fromName }) {
       const apiKey = config('RESEND_API_KEY');
       if (!apiKey) throw new Error('RESEND_API_KEY não configurada: e-mail não enviado.');
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          from: config('MAIL_FROM') ?? 'Zunogrid <no-reply@notifications.spiriton.com.br>',
+          from: fromWithName(config('MAIL_FROM') ?? 'Zunogrid <no-reply@notifications.spiriton.com.br>', fromName),
           to: [to],
           reply_to: replyTo || (config('MAIL_REPLY_TO') ?? 'atendimento@spiriton.com.br'),
           ...(headers ? { headers } : {}),

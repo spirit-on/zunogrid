@@ -75,6 +75,8 @@ export interface Email {
   attachments?: { filename: string; content: string; contentType?: string }[];
   /** Responder para (padrão: MAIL_REPLY_TO). */
   replyTo?: string;
+  /** Nome do remetente (o endereço continua o de MAIL_FROM, do domínio verificado no Resend). */
+  fromName?: string;
   /** Cabeçalhos extras (ex.: List-Unsubscribe do Flow). */
   headers?: Record<string, string>;
 }
