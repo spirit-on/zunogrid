@@ -16,7 +16,7 @@ App de Windows, macOS e Linux (Electron, como o Discord) que abre o Zunogrid pub
   ele recarrega para reabrir a conexão ao vivo.
 - **Links `zunogrid://o/ACME/...`**, uma instância só.
 - **Compartilhar a tela** nas chamadas: escolhe a tela ou a janela (com o som do sistema no Windows).
-- **Atualização automática** pelo próprio site (`/downloads/latest*.yml`, `electron-updater`). No `.deb` não há
+- **Atualização automática** pelo site de downloads (`https://zunogrid-downloads.web.app/latest*.yml`, `electron-updater`). No `.deb` não há
   atualização automática (baixe de novo); no macOS ela exige o app assinado.
 
 ## Comandos
@@ -24,9 +24,9 @@ App de Windows, macOS e Linux (Electron, como o Discord) que abre o Zunogrid pub
 ```sh
 pnpm desktop                                     # abre apontando para o site publicado
 ZUNOGRID_URL=http://localhost:5173 pnpm desktop  # contra o pnpm dev
-pnpm desktop:dist                                # instaladores do sistema atual + copia para apps/web/public/downloads
-pnpm run deploy:web                              # publica o site com os instaladores
+pnpm desktop:dist                                # instaladores do sistema atual, juntados em dist/downloads
 ```
 
 O jeito normal de lançar é pela tag `desktop-v<versão>` (workflow `.github/workflows/desktop.yml`), que gera os três
-sistemas e publica no site. Os ícones (`build/`) saem do desenho do `apps/web/public/icons/icon.svg`.
+sistemas e publica no site de downloads (alvo `downloads` do Firebase Hosting, separado do Zunogrid para o deploy do
+site não apagar os instaladores). Os ícones (`build/`) saem do desenho do `apps/web/public/icons/icon.svg`.

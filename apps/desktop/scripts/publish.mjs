@@ -1,14 +1,14 @@
 /*
- * Põe os instaladores de dist/ no site: apps/web/public/downloads/ (fora do git), com os latest*.yml do atualizador e o
- * manifest.json que a página #/app lê. Rode depois do `dist` em cada sistema (os arquivos se somam) e faça o
- * `pnpm run deploy:web` (o build copia a pasta public para o site).
+ * Junta os instaladores de dist/ em <raiz>/dist/downloads/ (o site de downloads do Firebase Hosting, alvo `downloads`),
+ * com os latest*.yml do atualizador e o manifest.json que a página #/app lê. O workflow Desktop junta os três sistemas
+ * e publica (`firebase deploy --only hosting:downloads`); publicar daqui substitui tudo o que está lá.
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const here = new URL('..', import.meta.url).pathname;
 const dist = join(here, 'dist');
-const target = join(here, '..', 'web', 'public', 'downloads');
+const target = join(here, '..', '..', 'dist', 'downloads');
 const { version } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
 mkdirSync(target, { recursive: true });
 

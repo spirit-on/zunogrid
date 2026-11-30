@@ -9,4 +9,3 @@ dist/
 .firebase/
 firebase-debug.log*
 apps/desktop/dist/
-apps/web/public/downloads/

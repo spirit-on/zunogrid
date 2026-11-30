@@ -28,9 +28,11 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
 - `pnpm test` — testes do servidor (bundle real + plataforma em memória).
 - `pnpm build` — limpa `dist/`, builda web e server.
 - `pnpm desktop` — abre o app de desktop (Electron) apontando para o site (`ZUNOGRID_URL` para outro);
-  `pnpm desktop:dist` gera os instaladores do sistema atual e copia para `apps/web/public/downloads` (fora do git).
-  Versões saem pela tag `desktop-v<versão>` (`.github/workflows/desktop.yml`: Windows, macOS e Linux, publica em
-  `/downloads` do site, de onde a página `#/app` e o atualizador automático leem).
+  `pnpm desktop:dist` gera os instaladores do sistema atual em `dist/downloads`. Versões saem pela tag
+  `desktop-v<versão>` (`.github/workflows/desktop.yml`: Windows, macOS e Linux, publica no **site de downloads**,
+  `https://zunogrid-downloads.web.app`, alvo `downloads` do Hosting, de onde a página `#/app` e o atualizador
+  automático leem). O Hosting tem dois alvos (`.firebaserc`): `app` (o Zunogrid) e `downloads`; os deploys do site
+  usam sempre `hosting:app` (um deploy substitui o site inteiro: `--only hosting` apagaria os instaladores).
 - `pnpm run deploy` — build + deploy de tudo pelo `scripts/firebase-deploy.mjs` (força IPv4: no WSL o IPv6 quebrado
   derrubava o upload do Hosting; e tenta de novo, reenviando só o que faltou). O GitHub Actions (`deploy.yml`) publica
   o site a cada push na `main` quando o segredo `FIREBASE_SERVICE_ACCOUNT` existe. `deploy:web`, `deploy:functions` e `deploy:rules` fazem uma
@@ -431,8 +433,8 @@ O `viewport` é definido em `apps/web/index.html`.
   sistema (`lib/desktop.ts` ↔ `apps/desktop/src/preload.cjs`).
 - **Instalar** (`#/app`, "Instalar o app" no menu do avatar): PWA (`manifest.webmanifest` com ícones 192/512 e
   maskable, atalhos; o aviso `beforeinstallprompt` é guardado desde o início em `lib/install.ts` para o botão
-  "Instalar agora"; instruções para iPhone e Safari) e os downloads do desktop, listados em
-  `/downloads/manifest.json` (o Hosting responde o index.html para arquivo que não existe).
+  "Instalar agora"; instruções para iPhone e Safari) e os downloads do desktop, listados no `manifest.json` do site de
+  downloads (CORS liberado lá).
 - **Perfil** (`#/perfil`, "Meu perfil" no menu do avatar; `users/profile.ts`, `packages/shared/src/profile.ts`;
   coleções `perfis` e `perfis_pronuncia`, id = e-mail): nome público (é o `nome` de `usuarios`, então vale em todo o
   Zunogrid e na sessão), foto (data URL quadrada reduzida no navegador por `prepareLogo`, até 60 mil caracteres),

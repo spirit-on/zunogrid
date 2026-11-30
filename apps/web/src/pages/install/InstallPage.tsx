@@ -8,10 +8,11 @@ import { desktop } from '../../lib/desktop';
 import { installPlatform, isStandalone, useInstallPrompt } from '../../lib/install';
 
 /**
- * Downloads do app de desktop: `downloads/manifest.json` no próprio site (o Hosting devolve o index.html para arquivo
- * que não existe, então a lista diz o que foi publicado). Gerado por `apps/desktop/scripts/publish.mjs`.
+ * Downloads do app de desktop: site à parte do Firebase Hosting (alvo `downloads`, publicado só pelo workflow Desktop;
+ * o deploy do site principal não apaga os instaladores). `manifest.json` diz o que foi publicado
+ * (`apps/desktop/scripts/publish.mjs`).
  */
-const DOWNLOADS = (import.meta.env.VITE_DESKTOP_DOWNLOADS as string | undefined) ?? '/downloads';
+const DOWNLOADS = (import.meta.env.VITE_DESKTOP_DOWNLOADS as string | undefined) ?? 'https://zunogrid-downloads.web.app';
 interface DownloadManifest {
   version: string;
   files: Partial<Record<'windows' | 'mac' | 'linuxAppImage' | 'linuxDeb', string>>;

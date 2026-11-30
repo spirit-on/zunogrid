@@ -1,4 +1,5 @@
-# Publica o site (Firebase Hosting) a cada push na main, da rede do GitHub (o upload pela rede de casa/WSL às vezes cai).
+# Publica o site (Firebase Hosting, alvo `app`; os instaladores do desktop ficam no alvo `downloads`, que este
+# workflow não toca) a cada push na main, da rede do GitHub (o upload pela rede de casa/WSL às vezes cai).
 # Rodar à mão (Actions → Deploy → Run workflow) com "all" publica também Functions e regras.
 #
 # Segredos: FIREBASE_SERVICE_ACCOUNT (JSON de uma conta de serviço; para só o site: "Firebase Hosting Admin"; para
@@ -62,4 +63,4 @@ jobs:
           pnpm exec firebase deploy --only functions,firestore,storage --project zunogrid --non-interactive
       - name: Site
         if: ${{ env.HAS_FIREBASE == 'true' }}
-        run: node scripts/firebase-deploy.mjs hosting 5
+        run: node scripts/firebase-deploy.mjs hosting:app 5

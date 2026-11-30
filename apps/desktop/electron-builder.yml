@@ -15,10 +15,10 @@ files:
 protocols:
   - name: Zunogrid
     schemes: [zunogrid]
-# Atualização automática lida do próprio site (Firebase Hosting): /downloads/latest*.yml.
+# Atualização automática lida do site de downloads (Firebase Hosting, alvo downloads): latest*.yml.
 publish:
   - provider: generic
-    url: https://zunogrid.web.app/downloads
+    url: https://zunogrid-downloads.web.app
 win:
   target: [nsis]
   icon: build/icon.png

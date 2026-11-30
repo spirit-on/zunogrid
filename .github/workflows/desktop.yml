@@ -1,5 +1,6 @@
 # App de desktop (apps/desktop): gera os instaladores de Windows, macOS e Linux e publica no site
-# (https://zunogrid.web.app/downloads, onde a página #/app e o atualizador automático procuram).
+# (site à parte do Firebase Hosting, https://zunogrid-downloads.web.app: a página #/app e o atualizador automático
+# procuram lá; o deploy do site principal não apaga os instaladores).
 #
 # Como lançar uma versão: mude "version" em apps/desktop/package.json, faça o commit e crie a tag `desktop-v<versão>`
 # (ex.: git tag desktop-v1.0.1 && git push origin desktop-v1.0.1). Também dá para rodar à mão (Actions → Desktop).
@@ -83,13 +84,12 @@ jobs:
             apps/desktop/dist/*.dmg
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.deb
-      - name: No site (/downloads)
+      - name: No site de downloads
         if: ${{ env.HAS_FIREBASE == 'true' }}
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --filter smarthub
           node apps/desktop/scripts/publish.mjs
-          pnpm build
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" pnpm exec firebase deploy --only hosting --project zunogrid --non-interactive
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/firebase-deploy.mjs hosting:downloads 3

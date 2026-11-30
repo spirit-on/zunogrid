@@ -1,7 +1,7 @@
 {
   "name": "@smarthub/desktop",
   "productName": "Zunogrid",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zunogrid para Windows, macOS e Linux.",
   "author": "Spiriton",
   "license": "AGPL-3.0-only",
