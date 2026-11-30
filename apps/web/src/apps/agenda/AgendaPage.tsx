@@ -220,8 +220,8 @@ function AgendaArea() {
             <Loader />
           </Center>
         ) : view === 'week' ? (
-          <div className={classes.week}>
-            <div />
+          <div ref={scroller} className={`${classes.week} soft-scroll`}>
+            <div className={classes.corner} />
             {Array.from({ length: 7 }, (_, i) => {
               const d = addDays(range.start, i);
               return (
@@ -230,7 +230,7 @@ function AgendaArea() {
                 </div>
               );
             })}
-            <div style={{ borderBottom: '1px solid var(--mantine-color-default-border)', fontSize: 10, color: 'var(--mantine-color-dimmed)', padding: 4 }}>dia todo</div>
+            <div className={classes.cornerAllDay}>dia todo</div>
             {Array.from({ length: 7 }, (_, i) => {
               const key = dayKey(addDays(range.start, i));
               return (
@@ -239,7 +239,7 @@ function AgendaArea() {
                 </div>
               );
             })}
-            <div ref={scroller} className={`${classes.scroller} soft-scroll`}>
+            <>
               <div className={classes.hours}>
                 {Array.from({ length: 24 }, (_, h) => (
                   <div key={h} className={classes.hourLabel}>
@@ -297,7 +297,7 @@ function AgendaArea() {
                   </div>
                 );
               })}
-            </div>
+            </>
           </div>
         ) : view === 'month' ? (
           <div className={classes.month}>

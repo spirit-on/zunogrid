@@ -26,7 +26,19 @@
   border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-sm);
   background: var(--mantine-color-body);
-  overflow: hidden;
+  /* Uma rolagem só (cabeçalho preso no topo): a barra de rolagem não desalinha as colunas. */
+  height: calc(100dvh - 240px);
+  min-height: 420px;
+  overflow-y: auto;
+}
+
+.weekHead,
+.corner {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 32px;
+  background: var(--mantine-color-body);
 }
 
 .weekHead {
@@ -42,6 +54,25 @@
   font-weight: 700;
 }
 
+.allDay,
+.cornerAllDay {
+  position: sticky;
+  top: 32px;
+  z-index: 3;
+  background: var(--mantine-color-body);
+}
+
+.cornerAllDay {
+  padding: 4px;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.corner {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
 .allDay {
   min-height: 28px;
   padding: 2px;
@@ -50,15 +81,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.scroller {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
-  height: calc(100dvh - 300px);
-  min-height: 360px;
-  overflow-y: auto;
 }
 
 .hours {
