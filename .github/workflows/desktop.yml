@@ -37,7 +37,13 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @smarthub/desktop...
       - name: Instaladores
         working-directory: apps/desktop
-        run: pnpm dist
+        shell: bash
+        # Segredo que não existe chega vazio, e o electron-builder entende CSC_LINK vazio como "o certificado é esta
+        # pasta" (erro "not a file"). Sem certificado, tira as variáveis e gera sem assinar.
+        run: |
+          if [ -z "$CSC_LINK" ]; then unset CSC_LINK CSC_KEY_PASSWORD; export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          if [ -z "$APPLE_ID" ]; then unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; fi
+          pnpm dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -45,7 +51,6 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -61,6 +66,8 @@ jobs:
 
   publish:
     needs: build
+    # Publica o que deu certo, mesmo se um sistema falhar (os botões dos outros continuam valendo).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
