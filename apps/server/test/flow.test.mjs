@@ -165,6 +165,21 @@ describe('flow', () => {
     assert.equal(sent.at(-1).number, '5511911111111');
   });
 
+  test('público do CRM: oportunidade ligada a uma empresa usa o nome dela em {{empresa}}', async () => {
+    const { env, org, t } = await setup();
+    fakeUazapi(env);
+    const board = await env.gs.getCrmBoard(t(ANA), org.id);
+    const open = board.stages.find((s) => s.kind === 'OPEN');
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://x.uazapi.com', token: 'abcdefgh123' });
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Oi {{empresa}}'], subject: '' }];
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Clínicas', channelId: channel.id, steps, schedule: ALWAYS, notify: [] });
+    const clinic = await env.gs.createContact(t(ANA), org.id, { kind: 'COMPANY', name: 'Clínica Mundos', email: '', phone: '(81) 98223-3638', extraPhones: [], instagram: '', followers: null, companyId: null, jobTitle: '', document: '', stateRegistration: '', municipalRegistration: '', website: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', country: '', tags: [], notes: '', photo: null });
+    await env.gs.createDeal(t(ANA), org.id, { title: 'Mundos', priority: 0, stageId: open.id, contactId: clinic.id, expectedRevenue: null, probability: null, owners: [ANA], expectedClose: '', tags: [], description: '', campaign: '', medium: '', source: '', referredById: null });
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'CRM', stageIds: [open.id], tagIds: [] });
+    const [lead] = await env.gs.listFlowLeads(t(ANA), flow.id, 'QUEUED');
+    assert.equal(lead.company, 'Clínica Mundos');
+  });
+
   test('canal desconectado pausa o fluxo e avisa; e-mail com descadastro', async () => {
     const { env, org, t, tick, hook, later } = await setup();
     const opts = {};

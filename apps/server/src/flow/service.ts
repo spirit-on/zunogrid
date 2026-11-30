@@ -498,7 +498,9 @@ async function candidatesOf(ctx: Ctx, audience: FlowAudience): Promise<Candidate
       const contact = deal.data.contato_id ? await findContactById(deal.data.contato_id) : null;
       if (!contact || contact.data.org_id !== ctx.orgId) continue;
       const company = contact.data.empresa_id ? await findContactById(contact.data.empresa_id) : null;
-      out.push({ name: contact.data.nome, phone: contact.data.telefone, email: contact.data.email, company: company?.data.nome ?? '', source: 'CRM', sourceId: deal.data.id, contactId: contact.data.id, dealId: deal.data.id });
+      // Contato que é a própria empresa: {{empresa}} = o nome dela (como na origem Contatos).
+      const companyName = contact.data.tipo === 'EMPRESA' ? contact.data.nome : (company?.data.nome ?? '');
+      out.push({ name: contact.data.nome, phone: contact.data.telefone, email: contact.data.email, company: companyName, source: 'CRM', sourceId: deal.data.id, contactId: contact.data.id, dealId: deal.data.id });
     }
     return out;
   }

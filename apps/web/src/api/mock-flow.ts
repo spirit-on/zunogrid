@@ -195,7 +195,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
           .filter((d) => (!audience.stageIds.length || audience.stageIds.includes(d.stageId)) && (!audience.tagIds.length || d.tagIds.some((t) => audience.tagIds.includes(t))) && d.contactId)
           .map((d) => {
             const c = server().getContact(token, d.contactId!);
-            return { name: c.name, phone: c.phone, email: c.email, company: c.companyName ?? '', source: 'CRM', sourceId: d.id, contactId: c.id, dealId: d.id };
+            return { name: c.name, phone: c.phone, email: c.email, company: c.kind === 'COMPANY' ? c.name : (c.companyName ?? ''), source: 'CRM', sourceId: d.id, contactId: c.id, dealId: d.id };
           });
       }
       const result = { added: 0, duplicated: 0, invalid: 0, blocked: 0 };
