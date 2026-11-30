@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import {
+  FLOW_DEFAULT_CRM,
   FLOW_DEFAULT_SCHEDULE,
+  FLOW_RESULT_TAGS,
+  flowContactTag,
+  type FlowActivity,
+  type FlowCrmSettings,
   FLOW_LIMITS,
   FLOW_OPT_OUT,
   brazilClock,
@@ -28,8 +33,6 @@ import {
 } from '@smarthub/shared';
 import {
   crmDeals,
-  crmHistory,
-  crmStages,
   crmTags,
   findContactById,
   flowBlocks,
@@ -53,6 +56,8 @@ import { notify } from '../notifications/service';
 import { activeMemberNames, enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
 import { findOrgById } from '../db';
 import { ProviderError, cleanServerUrl, uazapi, type WhatsAppProvider } from './uazapi';
+import { automationCreateDeal, automationMoveDeal, automationStages } from '../crm/service';
+import { automationTagContact, automationUpsertContacts } from '../contacts/service';
 
 const APP = 'flow';
 const NOT_FOUND = 'Fluxo não encontrado.';
@@ -200,6 +205,15 @@ export async function deleteFlowChannel(session: AuthSession, channelId: string)
 
 /* ------------------------------------------------------------------------------------------------- fluxos */
 
+const crmOf = (row: FlowRow): FlowCrmSettings => ({ ...FLOW_DEFAULT_CRM, ...json<Partial<FlowCrmSettings>>(row.data.crm, {}) });
+
+/** Apps da org que a automação pode usar agora (instalados; o bloqueio por perfil vale para pessoas, não para o fluxo). */
+async function orgApps(orgId: string) {
+  const org = await findOrgById(orgId);
+  const apps = org ? enabledApps(org) : [];
+  return { org, contacts: apps.includes('contatos'), crm: apps.includes('crm') };
+}
+
 const scheduleOf = (row: FlowRow): FlowSchedule => ({ ...FLOW_DEFAULT_SCHEDULE, ...json<Partial<FlowSchedule>>(row.data.ritmo, {}) });
 const stepsOf = (row: FlowRow): FlowStep[] => json<FlowStep[]>(row.data.etapas, []);
 
@@ -240,6 +254,7 @@ async function toDefinition(row: FlowRow, ctx: Ctx): Promise<FlowDefinition> {
     stepsList: stepsOf(row),
     schedule: scheduleOf(row),
     notify: json<string[]>(row.data.avisar, []),
+    crm: crmOf(row),
   };
 }
 
@@ -323,8 +338,16 @@ export async function saveFlow(session: AuthSession, orgId: string, input: FlowI
   const current = input.id ? await flows.byId(input.id) : null;
   if (input.id && (!current || current.data.org_id !== orgId)) throw new PublicError(NOT_FOUND);
   if (current) requireEdit(current, ctx);
+  const crm: FlowCrmSettings = { saveContacts: input.crm?.saveContacts !== false, replyStageId: null, finishLost: input.crm?.finishLost === true };
+  if (input.crm?.replyStageId) {
+    const apps = enabledApps(ctx.org);
+    if (!apps.includes('crm')) throw new PublicError('Instale o app CRM para criar oportunidades nas respostas.');
+    const stage = (await automationStages(orgId)).find((st) => st.id === input.crm.replyStageId);
+    if (!stage || stage.kind === 'WON' || stage.kind === 'LOST') throw new PublicError('Escolha uma etapa em andamento do CRM.');
+    crm.replyStageId = stage.id;
+  }
   const id = current?.data.id ?? uuid();
-  const cols = { nome: name, canal_id: channel.data.id, etapas: JSON.stringify(steps), ritmo: JSON.stringify(schedule), avisar: JSON.stringify(notifyList), atualizado_em: now() };
+  const cols = { nome: name, canal_id: channel.data.id, etapas: JSON.stringify(steps), ritmo: JSON.stringify(schedule), avisar: JSON.stringify(notifyList), crm: JSON.stringify(crm), atualizado_em: now() };
   if (current) await flows.update(current, cols);
   else
     await flows.insert({
@@ -398,6 +421,8 @@ function toLead(row: FlowLeadRow): FlowLead {
     error: d.erro,
     source: (['LIST', 'CONTACT', 'CRM'].includes(d.origem) ? d.origem : 'LIST') as FlowLead['source'],
     sourceId: d.origem_id,
+    contactId: d.contato_id,
+    dealId: d.oportunidade_id,
     history: json<FlowLeadHistory[]>(d.historico, []),
   };
 }
@@ -418,12 +443,12 @@ export async function getFlowSources(session: AuthSession, orgId: string): Promi
   const crm = apps.includes('crm') && !ctx.blockedApps.includes('crm');
   const [tags, stages, dealTags] = await Promise.all([
     contacts ? listContactTagRows(orgId) : Promise.resolve(null),
-    crm ? crmStages.list(orgId) : Promise.resolve(null),
+    crm ? automationStages(orgId) : Promise.resolve(null),
     crm ? crmTags.list(orgId) : Promise.resolve(null),
   ]);
   return {
     contactTags: tags?.map((t) => ({ id: t.data.id, name: t.data.nome })) ?? null,
-    crmStages: stages?.sort((a, b) => Number(a.data.ordem) - Number(b.data.ordem)).map((s) => ({ id: s.data.id, name: s.data.nome })) ?? null,
+    crmStages: stages?.map((s) => ({ id: s.id, name: s.name, kind: s.kind })) ?? null,
     crmTags: dealTags?.map((t) => ({ id: t.data.id, name: t.data.nome })) ?? null,
   };
 }
@@ -435,6 +460,8 @@ interface Candidate {
   company: string;
   source: 'LIST' | 'CONTACT' | 'CRM';
   sourceId: string;
+  contactId?: string;
+  dealId?: string;
 }
 
 async function candidatesOf(ctx: Ctx, audience: FlowAudience): Promise<Candidate[]> {
@@ -457,6 +484,7 @@ async function candidatesOf(ctx: Ctx, audience: FlowAudience): Promise<Candidate
         company: r.data.tipo === 'EMPRESA' ? r.data.nome : (companies.get(r.data.empresa_id) ?? ''),
         source: 'CONTACT' as const,
         sourceId: r.data.id,
+        contactId: r.data.id,
       }));
   }
   if (audience?.kind === 'CRM') {
@@ -471,7 +499,7 @@ async function candidatesOf(ctx: Ctx, audience: FlowAudience): Promise<Candidate
       const contact = deal.data.contato_id ? await findContactById(deal.data.contato_id) : null;
       if (!contact || contact.data.org_id !== ctx.orgId) continue;
       const company = contact.data.empresa_id ? await findContactById(contact.data.empresa_id) : null;
-      out.push({ name: contact.data.nome, phone: contact.data.telefone, email: contact.data.email, company: company?.data.nome ?? '', source: 'CRM', sourceId: deal.data.id });
+      out.push({ name: contact.data.nome, phone: contact.data.telefone, email: contact.data.email, company: company?.data.nome ?? '', source: 'CRM', sourceId: deal.data.id, contactId: contact.data.id, dealId: deal.data.id });
     }
     return out;
   }
@@ -493,7 +521,7 @@ export async function addFlowLeads(session: AuthSession, flowId: string, audienc
     let total = Number(fresh.data.fila_total) || 0;
     if (existing.length + candidates.length > FLOW_LIMITS.leadsPerFlow) throw new PublicError(`Um fluxo tem até ${FLOW_LIMITS.leadsPerFlow} pessoas; crie outro fluxo.`);
     const blocks = new Set((await flowBlocks().where('org_id', ctx.orgId)).map((b) => b.data.contato));
-    const inserts: Promise<unknown>[] = [];
+    const accepted: (Candidate & { contact: string })[] = [];
     for (const c of candidates) {
       const contact = email ? (isFlowEmail(c.email) ? c.email.trim().toLowerCase() : '') : (normalizePhone(c.phone) ?? '');
       if (!contact) {
@@ -509,6 +537,23 @@ export async function addFlowLeads(session: AuthSession, flowId: string, audienc
         continue;
       }
       seen.add(contact);
+      accepted.push({ ...c, contact });
+      result.added++;
+    }
+    // Ligação com os Contatos: acha ou cria cada pessoa, com o marcador do fluxo.
+    const settings = crmOf(fresh);
+    const contactIds =
+      settings.saveContacts && enabledApps(ctx.org).includes('contatos') && accepted.length
+        ? await automationUpsertContacts(
+            ctx.orgId,
+            accepted.map((c) => ({ name: c.name, phone: email ? c.phone : c.contact, email: email ? c.contact : c.email, company: c.company, contactId: c.contactId })),
+            [flowContactTag(fresh.data.nome)],
+            ctx.email,
+          )
+        : accepted.map((c) => c.contactId ?? '');
+    const inserts: Promise<unknown>[] = [];
+    accepted.forEach((c, i) => {
+      const contact = c.contact;
       inserts.push(
         flowLeads.insert({
           id: leadId(flowId, total),
@@ -530,13 +575,14 @@ export async function addFlowLeads(session: AuthSession, flowId: string, audienc
           erro: '',
           origem: c.source,
           origem_id: c.sourceId,
+          contato_id: contactIds[i] ?? '',
+          oportunidade_id: c.dealId ?? '',
           historico: '[]',
           criado_em: now(),
         }),
       );
       total++;
-      result.added++;
-    }
+    });
     await Promise.all(inserts);
     await flows.update(fresh, { fila_total: String(total), ...(fresh.data.estado === 'FINISHED' && result.added ? { estado: 'PAUSED', aviso: 'Pessoas novas entraram: inicie de novo para continuar.' } : {}) });
   }, `flow.${flowId}`);
@@ -695,6 +741,7 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
     if (sent >= steps.length) {
       // Jornada acabou e o prazo de resposta venceu.
       await flowLeads.update(lead, { estado: 'FINISHED', proximo_em: '', historico: pushHistory(lead, { at: iso, kind: 'INFO', text: 'Encerrado sem resposta.' }) });
+      await onFinished(flow, lead, ownerName).catch((e) => console.error('[flow] fim sem resposta: CRM/Contatos falhou', e));
       followUp = await nextFollowUp(flow);
       continue;
     }
@@ -837,12 +884,7 @@ export async function handleFlowWebhook(channelId: string, secret: string, paylo
       path: `/o/${org?.data.chave ?? ''}/flow/${flow.data.id}?pessoa=${lead.data.id}`,
       tag: `flow.lead.${lead.data.id}`,
     });
-    if (lead.data.origem === 'CRM' && lead.data.origem_id) {
-      const deal = await crmDeals.byId(lead.data.origem_id);
-      if (deal && deal.data.org_id === orgId) {
-        await crmHistory.insert({ id: uuid(), org_id: orgId, oportunidade_id: deal.data.id, tipo: 'NOTE', texto: `💬 Respondeu no WhatsApp (Flow "${flow.data.nome}"): ${text}`, autor: flow.data.dono, criado_em: at });
-      }
-    }
+    await onReplied(flow, (await flowLeads.byId(lead.data.id))!, text, optOut).catch((e) => console.error('[flow] resposta: CRM/Contatos falhou', e));
   }
   return 200;
 }
@@ -854,6 +896,81 @@ export async function handleFlowUnsubscribe(leadIdValue: string, sig: string): P
   const expected = hmacHex(await getAuthSecret(), `flow-sair:${lead.data.id}`).slice(0, 32);
   if (!safeEqual(expected, sig)) return false;
   await addBlock(lead.data.org_id, lead.data.email || lead.data.telefone, 'Descadastrou-se pelo link do e-mail');
+  if (lead.data.contato_id && (await orgApps(lead.data.org_id)).contacts) await automationTagContact(lead.data.org_id, lead.data.contato_id, [FLOW_RESULT_TAGS.optOut], 'flow').catch(() => undefined);
   if (['ACTIVE', 'QUEUED'].includes(lead.data.estado)) await flowLeads.update(lead, { estado: 'OPTED_OUT', proximo_em: '', historico: pushHistory(lead, { at: now(), kind: 'INFO', text: 'Descadastrou-se pelo link do e-mail.' }) });
   return true;
+}
+
+/* ------------------------------------------------------------------------------------------- CRM e Contatos */
+
+async function ownerOf(flow: FlowRow): Promise<{ email: string; name: string }> {
+  const names = await activeMemberNames(flow.data.org_id);
+  return { email: flow.data.dono, name: names.get(flow.data.dono) ?? flow.data.dono };
+}
+
+/**
+ * Respondeu (ou pediu para sair): marcador do resultado no contato; com a etapa configurada, a oportunidade da pessoa
+ * vai para ela (com a resposta como nota) ou nasce lá, ligada ao contato, com quem criou o fluxo de responsável.
+ */
+async function onReplied(flow: FlowRow, lead: FlowLeadRow, text: string, optOut: boolean): Promise<void> {
+  const orgId = flow.data.org_id;
+  const apps = await orgApps(orgId);
+  const owner = await ownerOf(flow);
+  const channel = await flowChannels.byId(lead.data.canal_id);
+  const medium = channel?.data.tipo === 'EMAIL' ? 'E-mail' : 'WhatsApp';
+  if (apps.contacts && lead.data.contato_id) await automationTagContact(orgId, lead.data.contato_id, [optOut ? FLOW_RESULT_TAGS.optOut : FLOW_RESULT_TAGS.replied], owner.email);
+  if (!apps.crm) return;
+  const note = `💬 ${optOut ? 'Pediu para sair' : 'Respondeu'} no ${medium} (Flow "${flow.data.nome}"): ${text}`;
+  const settings = crmOf(flow);
+  if (lead.data.oportunidade_id) {
+    await automationMoveDeal(orgId, lead.data.oportunidade_id, optOut ? '' : (settings.replyStageId ?? ''), '', note, owner);
+    return;
+  }
+  if (optOut || !settings.replyStageId) return;
+  const title = [lead.data.nome || (lead.data.telefone ? `+${lead.data.telefone}` : lead.data.email), lead.data.empresa].filter(Boolean).join(' · ');
+  const dealId = await automationCreateDeal(
+    orgId,
+    { title, stageId: settings.replyStageId, contactId: apps.contacts ? lead.data.contato_id : '', owner: owner.email, source: `Flow: ${flow.data.nome}`.slice(0, 80), campaign: flow.data.nome, medium, note },
+    owner,
+  );
+  if (dealId) await flowLeads.update(lead, { oportunidade_id: dealId, historico: pushHistory(lead, { at: now(), kind: 'INFO', text: 'Oportunidade criada no CRM.' }) });
+}
+
+/** Sem resposta no fim da jornada: marcador no contato e, se configurado, a oportunidade vira perdida. */
+async function onFinished(flow: FlowRow, lead: FlowLeadRow, ownerName: string): Promise<void> {
+  const orgId = flow.data.org_id;
+  const apps = await orgApps(orgId);
+  const owner = { email: flow.data.dono, name: ownerName };
+  if (apps.contacts && lead.data.contato_id) await automationTagContact(orgId, lead.data.contato_id, [FLOW_RESULT_TAGS.noReply], owner.email);
+  if (!apps.crm || !crmOf(flow).finishLost || !lead.data.oportunidade_id) return;
+  const lost = (await automationStages(orgId)).find((st) => st.kind === 'LOST');
+  if (lost) await automationMoveDeal(orgId, lead.data.oportunidade_id, lost.id, `Sem resposta na prospecção (Flow "${flow.data.nome}")`, '', owner);
+}
+
+/** Bloco "Flow" na ficha do contato ou da oportunidade: em quais fluxos a pessoa está. Sem o app Flow: vazio. */
+export async function getFlowActivity(session: AuthSession, orgId: string, ref: { contactId?: string; dealId?: string }): Promise<FlowActivity[]> {
+  let ctx: Ctx;
+  try {
+    ctx = await context(session, orgId);
+  } catch {
+    return [];
+  }
+  const filter = ref.dealId ? { oportunidade_id: ref.dealId } : ref.contactId ? { contato_id: ref.contactId } : null;
+  if (!filter) return [];
+  const leads = (await flowLeads.listWhere(ctx.orgId, filter)).filter((l) => l.data.estado !== 'REMOVED');
+  const names = new Map<string, string>();
+  for (const id of new Set(leads.map((l) => l.data.fluxo_id))) names.set(id, (await flows.byId(id))?.data.nome ?? '');
+  return leads
+    .filter((l) => names.get(l.data.fluxo_id))
+    .map((l) => ({
+      flowId: l.data.fluxo_id,
+      flowName: names.get(l.data.fluxo_id)!,
+      leadId: l.data.id,
+      state: toLead(l).state,
+      sent: Number(l.data.passo) || 0,
+      lastSentAt: l.data.ultimo_envio || null,
+      reply: l.data.resposta,
+      repliedAt: l.data.respondeu_em || null,
+    }))
+    .sort((a, b) => (b.lastSentAt ?? '').localeCompare(a.lastSentAt ?? ''));
 }

@@ -12,7 +12,8 @@ import { orgRepository } from './repository';
  *   `dia`/`novos_dia`: quantas pessoas novas hoje (Brasília).
  * - `flow_leads`: cada pessoa num fluxo. `estado` QUEUED | ACTIVE | REPLIED | FINISHED | FAILED | OPTED_OUT | REMOVED;
  *   `passo` = mensagens enviadas; `proximo_em` = quando sai a próxima (ou o fim); `wa` = o número como o WhatsApp
- *   devolveu na conferência (casa a resposta do webhook); `historico` JSON (últimos 30).
+ *   devolveu na conferência (casa a resposta do webhook); `historico` JSON (últimos 30); `contato_id` e
+ *   `oportunidade_id`: a ligação com Contatos e CRM (`crm` do fluxo, JSON `FlowCrmSettings`).
  * - `flow_bloqueios` (id `<org>_<contato>`): "Não contatar" da org (telefone só dígitos ou e-mail).
  */
 export const flowChannels = orgRepository('flow_canais', [
@@ -42,6 +43,7 @@ const FLOW_COLUMNS = [
   'etapas',
   'ritmo',
   'avisar',
+  'crm',
   'dono',
   'proximo_envio',
   'proximo_seguimento',
@@ -78,6 +80,8 @@ export const flowLeads = orgRepository('flow_leads', [
   'erro',
   'origem',
   'origem_id',
+  'contato_id',
+  'oportunidade_id',
   'historico',
   'criado_em',
 ] as const);

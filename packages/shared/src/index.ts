@@ -52,7 +52,7 @@ import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOvervi
 import type { ProfileInput, UserProfile } from './profile';
 import type { NotificationPrefs, NotificationsPage } from './notifications';
 import type { AgendaConflict, AgendaEvent, AgendaEventInput, AgendaResponse, AgendaView } from './agenda';
-import type { FlowAudience, FlowBlock, FlowChannel, FlowChannelInput, FlowDefinition, FlowImportResult, FlowInput, FlowLead, FlowLeadState, FlowSources, FlowSummary } from './flow';
+import type { FlowActivity, FlowAudience, FlowBlock, FlowChannel, FlowChannelInput, FlowDefinition, FlowImportResult, FlowInput, FlowLead, FlowLeadState, FlowSources, FlowSummary } from './flow';
 import type { PerfCycleDetail, PerfCycleInput, PerfCycleStatus, PerfEvaluation, PerfFeedback, PerfFeedbackInput, PerfGoal, PerfHome, PerfPersonView, PerfRequest, PerfReview, PerfCycle } from './performance';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
@@ -904,6 +904,7 @@ export interface ServerApi {
   deleteFlowChannel(token: string, channelId: string): void;
   listFlowBlocks(token: string, orgId: string): FlowBlock[];
   removeFlowBlock(token: string, orgId: string, blockId: string): void;
+  getFlowActivity(token: string, orgId: string, ref: { contactId?: string; dealId?: string }): FlowActivity[];
   getMyProfile(token: string): UserProfile;
   saveMyProfile(token: string, input: ProfileInput): UserProfile;
   /** Data URL de áudio (null apaga). */

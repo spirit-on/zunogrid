@@ -74,6 +74,37 @@ export interface FlowSchedule {
   finishAfterDays: number;
 }
 
+/**
+ * Ligação com Contatos e CRM: as pessoas viram contatos (com o marcador `Flow: <nome do fluxo>`), quem responde ganha
+ * oportunidade na etapa escolhida (ou a dela anda para lá) e, no fim sem resposta, a oportunidade pode virar perdida.
+ * Os contatos também ganham os marcadores do resultado (`FLOW_RESULT_TAGS`).
+ */
+export interface FlowCrmSettings {
+  /** Salvar/achar cada pessoa nos Contatos (precisa do app Contatos). */
+  saveContacts: boolean;
+  /** Ao responder: etapa do CRM onde a oportunidade é criada (ou para onde a dela vai). null = não mexe no CRM. */
+  replyStageId: string | null;
+  /** Sem resposta no fim: a oportunidade (se houver) vira perdida. */
+  finishLost: boolean;
+}
+
+export const FLOW_DEFAULT_CRM: FlowCrmSettings = { saveContacts: true, replyStageId: null, finishLost: false };
+
+export const FLOW_RESULT_TAGS = { replied: 'Flow: respondeu', noReply: 'Flow: sem resposta', optOut: 'Flow: não contatar' } as const;
+export const flowContactTag = (flowName: string) => `Flow: ${flowName}`.slice(0, 40);
+
+/** Onde a pessoa está nos fluxos (bloco "Flow" na ficha do contato e da oportunidade). */
+export interface FlowActivity {
+  flowId: string;
+  flowName: string;
+  leadId: string;
+  state: FlowLeadState;
+  sent: number;
+  lastSentAt: string | null;
+  reply: string;
+  repliedAt: string | null;
+}
+
 export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 };
 
 export type FlowLeadState = 'QUEUED' | 'ACTIVE' | 'REPLIED' | 'FINISHED' | 'FAILED' | 'OPTED_OUT' | 'REMOVED';
@@ -112,6 +143,7 @@ export interface FlowDefinition extends FlowSummary {
   schedule: FlowSchedule;
   /** Além de quem criou, quem recebe o aviso quando alguém responde. */
   notify: string[];
+  crm: FlowCrmSettings;
 }
 
 export interface FlowInput {
@@ -121,6 +153,7 @@ export interface FlowInput {
   steps: FlowStep[];
   schedule: FlowSchedule;
   notify: string[];
+  crm: FlowCrmSettings;
 }
 
 export interface FlowLeadHistory {
@@ -146,6 +179,9 @@ export interface FlowLead {
   source: 'LIST' | 'CONTACT' | 'CRM';
   /** Contato ou oportunidade de origem. */
   sourceId: string;
+  /** Contato ligado (app Contatos) e oportunidade (CRM), se houver. */
+  contactId: string;
+  dealId: string;
   history: FlowLeadHistory[];
 }
 
@@ -167,7 +203,7 @@ export interface FlowImportResult {
 /** O que a tela de público precisa para escolher a origem. */
 export interface FlowSources {
   contactTags: { id: string; name: string }[] | null;
-  crmStages: { id: string; name: string }[] | null;
+  crmStages: { id: string; name: string; kind: string }[] | null;
   crmTags: { id: string; name: string }[] | null;
 }
 

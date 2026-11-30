@@ -16,6 +16,7 @@ import {
   Select,
   SimpleGrid,
   Stack,
+  Switch,
   Tabs,
   Text,
   TextInput,
@@ -31,6 +32,8 @@ import {
   FLOW_LEAD_STATES,
   FLOW_LIMITS,
   FLOW_PLACEHOLDERS,
+  FLOW_RESULT_TAGS,
+  flowContactTag,
   FLOW_STATUS,
   formatPhone,
   renderFlowText,
@@ -65,7 +68,7 @@ export function FlowPage() {
   );
 }
 
-const inputOf = (f: FlowDefinition): FlowInput => ({ id: f.id, name: f.name, channelId: f.channelId, steps: f.stepsList, schedule: f.schedule, notify: f.notify });
+const inputOf = (f: FlowDefinition): FlowInput => ({ id: f.id, name: f.name, channelId: f.channelId, steps: f.stepsList, schedule: f.schedule, notify: f.notify, crm: f.crm });
 
 function FlowArea() {
   const { org } = useOrg();
@@ -206,6 +209,7 @@ function FlowArea() {
           <Tabs.List mb="md">
             <Tabs.Tab value="journey">Jornada</Tabs.Tab>
             <Tabs.Tab value="schedule">Ritmo</Tabs.Tab>
+            <Tabs.Tab value="crm">CRM e Contatos</Tabs.Tab>
             <Tabs.Tab value="people">Público</Tabs.Tab>
           </Tabs.List>
           <fieldset disabled={!flow.canEdit} className={flow.canEdit ? undefined : 'read-only-set'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -214,6 +218,9 @@ function FlowArea() {
             </Tabs.Panel>
             <Tabs.Panel value="schedule">
               <Schedule draft={draft} channels={channels} people={people} onChange={setDraft} flowId={flowId} dirty={dirty} />
+            </Tabs.Panel>
+            <Tabs.Panel value="crm">
+              <CrmSettings draft={draft} onChange={setDraft} />
             </Tabs.Panel>
           </fieldset>
           <Tabs.Panel value="people">
@@ -421,6 +428,79 @@ function Schedule({
         {testState.message && (
           <Text size="sm" c={testState.ok ? 'green' : 'red'} mt={6}>
             {testState.message}
+          </Text>
+        )}
+      </Card>
+    </Stack>
+  );
+}
+
+function CrmSettings({ draft, onChange }: { draft: FlowInput; onChange(d: FlowInput): void }) {
+  const { org } = useOrg();
+  const { token } = useSession();
+  const [sources, setSources] = useState<FlowSources | null>(null);
+  useEffect(() => {
+    api.getFlowSources(token, org.id).then(setSources, () => setSources({ contactTags: null, crmStages: null, crmTags: null }));
+  }, [token, org.id]);
+  const set = (patch: Partial<FlowInput['crm']>) => onChange({ ...draft, crm: { ...draft.crm, ...patch } });
+  if (!sources) return <Loader />;
+  const hasContacts = !!sources.contactTags;
+  const hasCrm = !!sources.crmStages;
+  const openStages = (sources.crmStages ?? []).filter((s) => s.kind !== 'WON' && s.kind !== 'LOST');
+  return (
+    <Stack gap="md">
+      <Card withBorder radius="sm" padding="md">
+        <Text fw={700} mb={4}>
+          Contatos
+        </Text>
+        {hasContacts ? (
+          <Stack gap="xs">
+            <Switch
+              label="Salvar as pessoas nos Contatos"
+              description={`Ao entrar no fluxo, cada pessoa é ligada ao contato com o mesmo telefone/e-mail (ou vira contato novo, com a empresa) e ganha o marcador “${flowContactTag(draft.name)}”.`}
+              checked={draft.crm.saveContacts}
+              onChange={(e) => set({ saveContacts: e.currentTarget.checked })}
+            />
+            <Text size="sm" c="dimmed">
+              No resultado, o contato ganha também “{FLOW_RESULT_TAGS.replied}”, “{FLOW_RESULT_TAGS.noReply}” ou “{FLOW_RESULT_TAGS.optOut}”, para filtrar nos Contatos e usar como
+              público de outros fluxos.
+            </Text>
+          </Stack>
+        ) : (
+          <Text size="sm" c="dimmed">
+            Instale o app Contatos para guardar as pessoas do fluxo como contatos.
+          </Text>
+        )}
+      </Card>
+      <Card withBorder radius="sm" padding="md">
+        <Text fw={700} mb={4}>
+          CRM
+        </Text>
+        {hasCrm ? (
+          <Stack gap="sm">
+            <Select
+              label="Quando alguém responder"
+              description="Quem não tem oportunidade ganha uma nessa etapa (ligada ao contato, com quem criou o fluxo de responsável e origem “Flow”). Quem já tem (veio do CRM) anda para ela. A resposta entra como nota."
+              data={[{ value: '', label: 'Não mexer no CRM (só a nota, se já tiver oportunidade)' }, ...openStages.map((s) => ({ value: s.id, label: `Criar/mover para: ${s.name}` }))]}
+              value={draft.crm.replyStageId ?? ''}
+              onChange={(v) => set({ replyStageId: v || null })}
+              allowDeselect={false}
+            />
+            <Switch
+              label="Sem resposta no fim: marcar a oportunidade como perdida"
+              description="Vale para quem tem oportunidade (veio do CRM). Motivo: “Sem resposta na prospecção”."
+              checked={draft.crm.finishLost}
+              onChange={(e) => set({ finishLost: e.currentTarget.checked })}
+            />
+            {draft.crm.replyStageId && !hasContacts && (
+              <Text size="xs" c="orange">
+                Sem o app Contatos, a oportunidade nasce sem contato ligado.
+              </Text>
+            )}
+          </Stack>
+        ) : (
+          <Text size="sm" c="dimmed">
+            Instale o app CRM para criar oportunidades quando as pessoas responderem.
           </Text>
         )}
       </Card>

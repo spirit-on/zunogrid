@@ -167,4 +167,66 @@ describe('flow', () => {
     await tick();
     assert.equal((await env.gs.getFlow(t(OWNER), news.id)).status, 'FINISHED');
   });
+
+  test('Contatos e CRM: pessoa vira contato com marcador; resposta cria a oportunidade; sem resposta no fim = perdida', async () => {
+    const { env, org, t, tick, hook, later } = await setup();
+    const sent = fakeUazapi(env);
+    const board = await env.gs.getCrmBoard(t(ANA), org.id);
+    const open = board.stages.filter((s) => s.kind === 'OPEN');
+    const [first, second] = [open[0], open[1]];
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://x.uazapi.com', token: 'abcdefgh123' });
+    const lost = board.stages.find((s) => s.kind === 'LOST');
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}'], subject: '' }];
+    const base = { id: null, name: 'Clínicas', channelId: channel.id, steps, schedule: { ...ALWAYS, finishAfterDays: 1 }, notify: [] };
+    await assert.rejects(() => env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: lost.id, finishLost: true } }), /etapa em andamento/);
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: second.id, finishLost: true } });
+    assert.deepEqual(flow.crm, { saveContacts: true, replyStageId: second.id, finishLost: true });
+
+    // Uma pessoa já é contato com oportunidade (vem do CRM); outra vem da lista.
+    const existing = await env.gs.createContact(t(ANA), org.id, { kind: 'PERSON', name: 'Bia Lima', email: '', phone: '(81) 97777-0000', extraPhones: [], instagram: '', followers: null, companyId: null, jobTitle: '', document: '', stateRegistration: '', municipalRegistration: '', website: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', country: '', tags: [], notes: '', photo: null });
+    const dealB = await env.gs.createDeal(t(ANA), org.id, { title: 'Bia', priority: 0, stageId: first.id, contactId: existing.id, expectedRevenue: null, probability: null, owners: [ANA], expectedClose: '', tags: [], description: '', campaign: '', medium: '', source: '', referredById: null });
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'LIST', text: 'Carla Dias; 11966666666; Clínica Sorriso' });
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'CRM', stageIds: [first.id], tagIds: [] });
+    const contacts = await env.gs.listContacts(t(ANA), org.id);
+    let tags = await env.gs.listContactTags(t(ANA), org.id);
+    const tagName = (id) => tags.find((x) => x.id === id)?.name;
+    const refreshTags = async () => (tags = await env.gs.listContactTags(t(ANA), org.id));
+    const carla = contacts.find((c) => c.name === 'Carla Dias');
+    assert.equal(carla.phone, '5511966666666');
+    assert.equal(carla.companyName, 'Clínica Sorriso', 'empresa vira contato EMPRESA');
+    assert.deepEqual(carla.tagIds.map(tagName), ['Flow: Clínicas']);
+    assert.deepEqual(contacts.find((c) => c.id === existing.id).tagIds.map(tagName), ['Flow: Clínicas'], 'contato existente reaproveitado');
+    assert.equal(contacts.filter((c) => c.name === 'Bia Lima').length, 1);
+
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+    await tick();
+    later(3);
+    await tick();
+    assert.equal(sent.length, 2);
+    const hookPath = new URL(env.state.http.requests.find((r) => r.url.endsWith('/webhook')).body.url).pathname;
+
+    // Carla responde: nasce a oportunidade na etapa escolhida, ligada ao contato, com a Ana responsável.
+    await hook('POST', hookPath, reply('5511966666666', 'Quero saber o preço'));
+    const after = await env.gs.getCrmBoard(t(ANA), org.id);
+    const created = after.deals.find((d) => d.contactId === carla.id);
+    assert.ok(created, 'oportunidade criada');
+    assert.equal(created.stageId, second.id);
+    assert.deepEqual(created.owners, [ANA]);
+    const full = await env.gs.getDeal(t(ANA), created.id);
+    assert.equal(full.source, 'Flow: Clínicas');
+    assert.ok(full.history.some((h) => /Quero saber o preço/.test(h.text)));
+    await refreshTags();
+    assert.ok((await env.gs.listContacts(t(ANA), org.id)).find((c) => c.id === carla.id).tagIds.map(tagName).includes('Flow: respondeu'));
+    const activity = await env.gs.getFlowActivity(t(ANA), org.id, { dealId: created.id });
+    assert.deepEqual(activity.map((a) => [a.flowName, a.state, a.reply]), [['Clínicas', 'REPLIED', 'Quero saber o preço']]);
+
+    // Bia não responde: no fim, a oportunidade dela vira perdida e o contato ganha "sem resposta".
+    later(26 * 60);
+    await tick();
+    const bia = (await env.gs.getCrmBoard(t(ANA), org.id)).deals.find((d) => d.id === dealB.id);
+    assert.equal(bia.stageId, lost.id);
+    await refreshTags();
+    assert.ok((await env.gs.listContacts(t(ANA), org.id)).find((c) => c.id === existing.id).tagIds.map(tagName).includes('Flow: sem resposta'));
+    assert.equal((await env.gs.getFlowActivity(t(ANA), org.id, { contactId: existing.id }))[0].state, 'FINISHED');
+  });
 });

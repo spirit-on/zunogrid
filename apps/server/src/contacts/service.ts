@@ -1,6 +1,7 @@
 import {
   TAG_COLORS,
   isTagColor,
+  normalizePhone,
   type AppRole,
   type AuthSession,
   type Contact,
@@ -290,4 +291,88 @@ export async function deleteContactTag(session: AuthSession, id: string): Promis
     }
     await deleteContactTagRows([row]);
   });
+}
+
+/* ------------------------------------------------------------- Automações (app Flow) */
+
+const digitsKey = (phone: string) => normalizePhone(phone) ?? '';
+
+/**
+ * Acha cada pessoa nos Contatos pelo telefone (comparado com DDI) ou pelo e-mail; quem não existe é criado (com a
+ * empresa como contato EMPRESA, achada pelo nome ou criada). Todos ganham os `tags` (marcadores, criados se faltarem).
+ * Devolve os ids na mesma ordem. Sem conferir papel: quem configurou a automação já tinha acesso.
+ */
+export async function automationUpsertContacts(
+  orgId: string,
+  people: { name: string; phone: string; email: string; company: string; contactId?: string }[],
+  tags: string[],
+  actor: string,
+): Promise<string[]> {
+  return withScriptLock(async () => {
+    const rows = await listContactRows(orgId);
+    const byPhone = new Map<string, ContactRow>();
+    const byEmail = new Map<string, ContactRow>();
+    const byId = new Map(rows.map((r) => [r.data.id, r] as const));
+    const companies = new Map<string, string>();
+    for (const r of rows) {
+      const p = digitsKey(r.data.telefone);
+      if (p && !byPhone.has(p)) byPhone.set(p, r);
+      const e = r.data.email.trim().toLowerCase();
+      if (e && !byEmail.has(e)) byEmail.set(e, r);
+      if (r.data.tipo.toUpperCase() === 'EMPRESA') companies.set(r.data.nome.trim().toLowerCase(), r.data.id);
+    }
+    const tagIds = tags.length ? await resolveTags(orgId, tags) : [];
+    const at = now();
+    const blank = Object.fromEntries(
+      ['telefones', 'instagram', 'seguidores', 'cargo', 'documento', 'ie', 'im', 'site', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'pais', 'notas', 'foto'].map((k) => [k, '']),
+    );
+    const insert = async (data: Partial<Record<ContactColumn, string>>): Promise<ContactRow> => {
+      const id = uuid();
+      await insertContact({ ...blank, ...data, id, org_id: orgId, criado_em: at, criado_por: actor, atualizado_em: at, atualizado_por: actor } as Record<ContactColumn, string>);
+      const row = (await findContactById(id))!;
+      byId.set(id, row);
+      return row;
+    };
+    const ids: string[] = [];
+    for (const person of people) {
+      const phone = digitsKey(person.phone);
+      const email = person.email.trim().toLowerCase();
+      let row = (person.contactId && byId.get(person.contactId)) || (phone && byPhone.get(phone)) || (email && byEmail.get(email)) || null;
+      if (!row) {
+        let companyId = '';
+        const companyName = person.company.trim();
+        if (companyName) {
+          companyId = companies.get(companyName.toLowerCase()) ?? '';
+          if (!companyId) {
+            companyId = (await insert({ tipo: 'EMPRESA', nome: companyName.slice(0, 120), email: '', telefone: '', empresa_id: '', marcadores: '' })).data.id;
+            companies.set(companyName.toLowerCase(), companyId);
+          }
+        }
+        row = await insert({ tipo: 'PESSOA', nome: (person.name.trim() || (phone ? `+${phone}` : email)).slice(0, 120), email, telefone: phone, empresa_id: companyId, marcadores: tagIds.join(',') });
+        if (phone) byPhone.set(phone, row);
+        if (email) byEmail.set(email, row);
+      } else if (tagIds.length) {
+        const current = row.data.marcadores.split(',').filter(Boolean);
+        const merged = [...new Set([...current, ...tagIds])];
+        if (merged.length !== current.length) {
+          await updateContactRow(row, { marcadores: merged.join(','), atualizado_em: at, atualizado_por: actor });
+          row.data.marcadores = merged.join(',');
+        }
+      }
+      ids.push(row.data.id);
+    }
+    return ids;
+  }, `org.${orgId}`);
+}
+
+/** Põe marcadores num contato (automação), criando os marcadores que faltam. Contato de outra org é ignorado. */
+export async function automationTagContact(orgId: string, contactId: string, tags: string[], actor: string): Promise<void> {
+  if (!contactId || !tags.length) return;
+  await withScriptLock(async () => {
+    const row = await findContactById(contactId);
+    if (!row || row.data.org_id !== orgId) return;
+    const current = row.data.marcadores.split(',').filter(Boolean);
+    const merged = [...new Set([...current, ...(await resolveTags(orgId, tags))])];
+    if (merged.length !== current.length) await updateContactRow(row, { marcadores: merged.join(','), atualizado_em: now(), atualizado_por: actor });
+  }, `org.${orgId}`);
 }

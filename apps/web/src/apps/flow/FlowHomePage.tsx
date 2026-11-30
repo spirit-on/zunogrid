@@ -185,6 +185,9 @@ function NewFlowModal({ channels, onClose, onCreated }: { channels: FlowChannel[
     setBusy(true);
     setError(null);
     try {
+      // Com o CRM, quem responder já vira oportunidade na 1ª etapa em andamento (troca na aba "CRM e Contatos").
+      const sources = await api.getFlowSources(token, org.id).catch(() => null);
+      const replyStageId = sources?.crmStages?.find((s) => s.kind === 'OPEN')?.id ?? null;
       const flow = await api.saveFlow(token, org.id, {
         id: null,
         name,
@@ -201,6 +204,7 @@ function NewFlowModal({ channels, onClose, onCreated }: { channels: FlowChannel[
         ],
         schedule: { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 },
         notify: [],
+        crm: { saveContacts: true, replyStageId, finishLost: false },
       });
       onCreated(flow.id);
     } catch (e) {
@@ -220,7 +224,8 @@ function NewFlowModal({ channels, onClose, onCreated }: { channels: FlowChannel[
           <TextInput label="Nome" placeholder="Prospecção clínicas SP" value={name} onChange={(e) => setName(e.currentTarget.value)} required data-autofocus />
           <Select label="Canal" data={channels.map((c) => ({ value: c.id, label: c.name }))} value={channelId} onChange={setChannelId} allowDeselect={false} />
           <Text size="xs" c="dimmed">
-            Já vem com uma jornada de exemplo (1ª mensagem e dois follow-ups) e o ritmo de 10 pessoas novas por dia, uma a cada 2 minutos, em horário comercial. Ajuste tudo na próxima tela.
+            Já vem com uma jornada de exemplo (1ª mensagem e dois follow-ups), o ritmo de 10 pessoas novas por dia, uma a cada 2 minutos, em horário comercial, e, com o CRM,
+            quem responder vira oportunidade. Ajuste tudo na próxima tela.
           </Text>
           {error && (
             <Text size="sm" c="red">

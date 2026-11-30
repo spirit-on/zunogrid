@@ -252,7 +252,17 @@ O `viewport` é definido em `apps/web/index.html`.
   vira "Respondeu" (sai da jornada), avisa (`notify`, tipo `flow`) quem criou e a lista do fluxo e, se veio do CRM,
   vira nota na oportunidade; "sair"/"parar" (`FLOW_OPT_OUT`) → `flow_bloqueios` da org. Papéis: Leitor vê; Editor
   cria fluxos e mexe nos seus; Administrador mexe em todos, nos canais e no "Não contatar". "Enviar teste" manda a 1ª
-  mensagem para um número/e-mail sem mexer no fluxo. Mock: `api/mock-flow.ts` (não manda nada; iniciar "envia" na hora).
+  mensagem para um número/e-mail sem mexer no fluxo. Mock: `api/mock-flow.ts` (não manda nada; iniciar "envia" na hora;
+  o teste avisa que é demonstração — para testar de verdade: Functions publicadas e `VITE_FIREBASE=1 pnpm dev`).
+  **Contatos e CRM** (`crm` do fluxo, `FlowCrmSettings`; aba "CRM e Contatos"): `saveContacts` liga cada pessoa a um
+  contato (`automationUpsertContacts` em `contacts/service.ts`: acha pelo telefone com DDI ou e-mail, senão cria, com a
+  empresa como contato EMPRESA) com o marcador `Flow: <nome>` (`flowContactTag`); o resultado põe "Flow: respondeu",
+  "Flow: sem resposta" ou "Flow: não contatar" (`FLOW_RESULT_TAGS`). `replyStageId`: ao responder, cria a oportunidade
+  nessa etapa (`automationCreateDeal` em `crm/service.ts`: contato, responsável = quem criou o fluxo, origem
+  `Flow: <nome>`, meio WhatsApp/E-mail, roteiro da etapa) ou move a que a pessoa já tem (`automationMoveDeal`; fechada
+  não reabre), com a resposta como nota; fluxo novo já vem com a 1ª etapa em andamento. `finishLost`: sem resposta no
+  fim, a oportunidade vira perdida. Lead guarda `contato_id`/`oportunidade_id`; o bloco "Flow" na ficha do contato e
+  da oportunidade vem de `getFlowActivity` (`apps/flow/FlowActivityCard`).
 - **App Agenda** (`apps/web/src/apps/agenda`, `apps/server/src/agenda`, `packages/shared/src/agenda.ts`; coleções
   `agenda_eventos` e `agenda_convites`; id do app `agenda`): eventos com horário (ISO) ou dia inteiro (AAAA-MM-DD, fim
   inclusivo), local, descrição, lembrete (`AGENDA_REMINDERS`), privado e, opcional, uma sala das Reuniões criada junto

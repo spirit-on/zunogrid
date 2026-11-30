@@ -35,7 +35,16 @@ function parseFlow(value: unknown): FlowInput {
     endHour: Number(sc.endHour),
     finishAfterDays: Number(sc.finishAfterDays),
   } as FlowSchedule;
-  return { id: d.id ? str(d.id, 100) : null, name: str(d.name, 500), channelId: str(d.channelId, 100), steps, schedule, notify: strings(d.notify, 20, 254) };
+  const crm = requireObject(d.crm ?? {});
+  return {
+    id: d.id ? str(d.id, 100) : null,
+    name: str(d.name, 500),
+    channelId: str(d.channelId, 100),
+    steps,
+    schedule,
+    notify: strings(d.notify, 20, 254),
+    crm: { saveContacts: crm.saveContacts !== false, replyStageId: crm.replyStageId ? str(crm.replyStageId, 100) : null, finishLost: crm.finishLost === true },
+  };
 }
 
 function parseAudience(value: unknown): FlowAudience {
@@ -66,7 +75,8 @@ type FlowApi =
   | 'checkFlowChannel'
   | 'deleteFlowChannel'
   | 'listFlowBlocks'
-  | 'removeFlowBlock';
+  | 'removeFlowBlock'
+  | 'getFlowActivity';
 
 /** App Flow. */
 export const flowApi: Pick<ServerImpl, FlowApi> = {
@@ -90,5 +100,9 @@ export const flowApi: Pick<ServerImpl, FlowApi> = {
   checkFlowChannel: expose('checkFlowChannel', async (token, cid) => flow.checkFlowChannel(await requireSession(token), id(cid, 'Canal não encontrado.'))),
   deleteFlowChannel: expose('deleteFlowChannel', async (token, cid) => flow.deleteFlowChannel(await requireSession(token), id(cid, 'Canal não encontrado.'))),
   listFlowBlocks: expose('listFlowBlocks', async (token, org) => flow.listFlowBlocks(await requireSession(token), orgId(org))),
+  getFlowActivity: expose('getFlowActivity', async (token, org, ref) => {
+    const r = requireObject(ref);
+    return flow.getFlowActivity(await requireSession(token), orgId(org), { contactId: r.contactId ? str(r.contactId, 100) : undefined, dealId: r.dealId ? str(r.dealId, 100) : undefined });
+  }),
   removeFlowBlock: expose('removeFlowBlock', async (token, org, bid) => flow.removeFlowBlock(await requireSession(token), orgId(org), id(bid, 'Registro não encontrado.'))),
 };

@@ -24,6 +24,7 @@ import { useForm } from '@mantine/form';
 import { IconAt, IconBrandInstagram, IconMapPin, IconPhone, IconPlus, IconTrash, IconUserPlus, IconWorld, IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { FlowActivityCard } from '../flow/FlowActivityCard';
 import {
   BRAZIL_STATES,
   CONTACT_LIMITS,
@@ -492,6 +493,8 @@ function ContactForm({ contact }: { contact: Contact | null }) {
             </Stack>
           </Card>
           </fieldset>
+
+          {editing && contact && <FlowActivityCard contactId={contact.id} card />}
 
           {editing && !isPerson && (
             <Card withBorder radius="sm" p={{ base: 'md', sm: 'xl' }}>

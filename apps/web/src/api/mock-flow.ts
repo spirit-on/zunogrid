@@ -1,4 +1,5 @@
 import {
+  FLOW_DEFAULT_CRM,
   FLOW_DEFAULT_SCHEDULE,
   isFlowEmail,
   normalizePhone,
@@ -43,6 +44,7 @@ type FlowMock = Pick<
   | 'deleteFlowChannel'
   | 'listFlowBlocks'
   | 'removeFlowBlock'
+  | 'getFlowActivity'
 >;
 
 /** `server`: o resto do servidor falso (Contatos e CRM, para o público). */
@@ -118,6 +120,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         stepsList: input.steps.map((st, i) => ({ ...st, id: st.id || crypto.randomUUID(), waitDays: i ? st.waitDays : 0, variants: st.variants.filter((v) => v.trim()) })),
         schedule: { ...FLOW_DEFAULT_SCHEDULE, ...input.schedule },
         notify: input.notify,
+        crm: { ...FLOW_DEFAULT_CRM, ...input.crm },
       };
       s.flows = [...s.flows.filter((x) => x.id !== f.id), f];
       save(s);
@@ -169,7 +172,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
       const board = attempt(() => server().getCrmBoard(token, orgId));
       return {
         contactTags: tags?.map((t) => ({ id: t.id, name: t.name })) ?? null,
-        crmStages: board?.stages.map((s) => ({ id: s.id, name: s.name })) ?? null,
+        crmStages: board?.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind })) ?? null,
         crmTags: board?.tags.map((t) => ({ id: t.id, name: t.name })) ?? null,
       };
     },
@@ -177,7 +180,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
       const { s, f, me, role } = findFlow(token, id);
       requireEdit(f, me, role);
       const email = s.channels.find((c) => c.id === f.channelId)?.kind === 'EMAIL';
-      type Person = { name: string; phone: string; email: string; company: string; source: 'LIST' | 'CONTACT' | 'CRM'; sourceId: string };
+      type Person = { name: string; phone: string; email: string; company: string; source: 'LIST' | 'CONTACT' | 'CRM'; sourceId: string; contactId?: string; dealId?: string };
       let people: Person[];
       if (audience.kind === 'LIST') people = parseFlowList(audience.text).map((p) => ({ ...p, source: 'LIST', sourceId: '' }));
       else if (audience.kind === 'CONTACT') {
@@ -185,14 +188,14 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         people = server()
           .listContacts(token, f.orgId)
           .filter((c) => c.tagIds.some((t) => audience.tagIds.includes(t)))
-          .map((c) => ({ name: c.name, phone: c.phone, email: c.email, company: c.kind === 'COMPANY' ? c.name : (c.companyName ?? ''), source: 'CONTACT', sourceId: c.id }));
+          .map((c) => ({ name: c.name, phone: c.phone, email: c.email, company: c.kind === 'COMPANY' ? c.name : (c.companyName ?? ''), source: 'CONTACT', sourceId: c.id, contactId: c.id }));
       } else {
         const board = server().getCrmBoard(token, f.orgId);
         people = board.deals
           .filter((d) => (!audience.stageIds.length || audience.stageIds.includes(d.stageId)) && (!audience.tagIds.length || d.tagIds.some((t) => audience.tagIds.includes(t))) && d.contactId)
           .map((d) => {
             const c = server().getContact(token, d.contactId!);
-            return { name: c.name, phone: c.phone, email: c.email, company: c.companyName ?? '', source: 'CRM', sourceId: d.id };
+            return { name: c.name, phone: c.phone, email: c.email, company: c.companyName ?? '', source: 'CRM', sourceId: d.id, contactId: c.id, dealId: d.id };
           });
       }
       const result = { added: 0, duplicated: 0, invalid: 0, blocked: 0 };
@@ -206,7 +209,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         else {
           seen.add(contact);
           result.added++;
-          s.leads.push({ id: crypto.randomUUID(), flowId: id, name: p.name, phone: email ? '' : contact, email: email ? contact : p.email, company: p.company, state: 'QUEUED' as FlowLeadState, sent: 0, nextAt: null, lastSentAt: null, repliedAt: null, reply: '', error: '', source: p.source, sourceId: p.sourceId, history: [] });
+          s.leads.push({ id: crypto.randomUUID(), flowId: id, name: p.name, phone: email ? '' : contact, email: email ? contact : p.email, company: p.company, state: 'QUEUED' as FlowLeadState, sent: 0, nextAt: null, lastSentAt: null, repliedAt: null, reply: '', error: '', source: p.source, sourceId: p.sourceId, contactId: p.contactId ?? '', dealId: p.dealId ?? '', history: [] });
         }
       }
       save(s);
@@ -262,6 +265,18 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
       if (s.flows.some((f) => f.channelId === id && f.status !== 'FINISHED')) throw new Error('O canal está em uso num fluxo.');
       s.channels = s.channels.filter((x) => x.id !== id);
       save(s);
+    },
+    getFlowActivity(token, orgId, ref) {
+      try {
+        access(token, orgId);
+      } catch {
+        return [];
+      }
+      const s = load();
+      return s.leads
+        .filter((l) => (ref.dealId ? l.dealId === ref.dealId : !!ref.contactId && l.contactId === ref.contactId) && l.state !== 'REMOVED')
+        .map((l) => ({ flowId: l.flowId, flowName: s.flows.find((f) => f.id === l.flowId)?.name ?? '', leadId: l.id, state: l.state, sent: l.sent, lastSentAt: l.lastSentAt, reply: l.reply, repliedAt: l.repliedAt }))
+        .filter((a) => a.flowName);
     },
     listFlowBlocks(token, orgId) {
       access(token, orgId);

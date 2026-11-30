@@ -566,6 +566,92 @@ async function applyStageTasks(orgId: string, dealId: string, stage: CrmStage, o
   }
 }
 
+/* ---------------------------------------------------------------- Automações (app Flow) */
+
+/** Quem a automação representa (quem criou o fluxo): os registros e as tarefas saem no nome dele. */
+const actorSession = (actor: { email: string; name: string }) => ({ user: { email: actor.email, name: actor.name } }) as unknown as AuthSession;
+
+/** Etapas do funil da org (cria o padrão se faltar), para as automações escolherem. */
+export async function automationStages(orgId: string): Promise<CrmStage[]> {
+  return ensureStages(orgId);
+}
+
+/**
+ * Cria a oportunidade sem conferir papel (quem configurou a automação já tinha acesso): etapa em andamento, contato,
+ * responsável e origem. Registra no histórico, aplica o roteiro da etapa e avisa o responsável. Devolve o id.
+ */
+export async function automationCreateDeal(
+  orgId: string,
+  input: { title: string; stageId: string; contactId: string; owner: string; source: string; campaign: string; medium: string; note: string },
+  actor: { email: string; name: string },
+): Promise<string | null> {
+  const stages = await ensureStages(orgId);
+  const stage = stages.find((s) => s.id === input.stageId);
+  if (!stage || stage.kind === 'WON' || stage.kind === 'LOST') return null;
+  const session = actorSession(actor);
+  const id = uuid();
+  await withScriptLock(async () => {
+    const at = now();
+    await crmDeals.insert({
+      id,
+      org_id: orgId,
+      titulo: input.title.slice(0, 120),
+      prioridade: '0',
+      etapa_id: stage.id,
+      contato_id: input.contactId,
+      receita_centavos: '',
+      probabilidade: '',
+      responsaveis: input.owner,
+      fechamento_previsto: '',
+      marcadores: '',
+      descricao: '',
+      campanha: input.campaign.slice(0, 80),
+      meio: input.medium.slice(0, 80),
+      origem: input.source.slice(0, 80),
+      indicado_por: '',
+      motivo_perda: '',
+      etapa_desde: at,
+      ganho_em: '',
+      perdido_em: '',
+      criado_em: at,
+      criado_por: actor.email,
+      atualizado_em: at,
+      atualizado_por: actor.email,
+    });
+    await addHistory(orgId, id, 'CREATED', `Criou a oportunidade em ${stage.name} (${input.source}).`, actor.email);
+    if (input.note) await addHistory(orgId, id, 'NOTE', input.note, actor.email);
+    await applyStageTasks(orgId, id, stage, [input.owner], session);
+  }, `crm.${orgId}`);
+  return id;
+}
+
+/** Move a oportunidade (automação): mesma regra do moveDeal (histórico, ganho/perda, roteiro), sem conferir papel. */
+export async function automationMoveDeal(orgId: string, dealId: string, stageId: string, lostReason: string, note: string, actor: { email: string; name: string }): Promise<void> {
+  const stages = await ensureStages(orgId);
+  const target = stages.find((s) => s.id === stageId);
+  const row = await crmDeals.byId(dealId);
+  if (!row || row.data.org_id !== orgId) return;
+  if (note) await addHistory(orgId, dealId, 'NOTE', note, actor.email);
+  if (!target || row.data.etapa_id === target.id) return;
+  const from = stages.find((s) => s.id === row.data.etapa_id);
+  // Oportunidade já fechada (ganha/perdida) não é reaberta por automação.
+  if (from?.kind === 'WON' || from?.kind === 'LOST') return;
+  const at = now();
+  await crmDeals.update(row, {
+    etapa_id: target.id,
+    etapa_desde: at,
+    motivo_perda: target.kind === 'LOST' ? lostReason.slice(0, 200) : '',
+    ganho_em: target.kind === 'WON' ? at : '',
+    perdido_em: target.kind === 'LOST' ? at : '',
+    atualizado_em: at,
+    atualizado_por: actor.email,
+  });
+  const [kind, text]: [DealHistoryKind, string] =
+    target.kind === 'WON' ? ['WON', 'Marcou como ganha.'] : target.kind === 'LOST' ? ['LOST', `Marcou como perdida. Motivo: ${lostReason}`] : ['STAGE', `Moveu de ${from?.name ?? '—'} para ${target.name}.`];
+  await addHistory(orgId, dealId, kind, text, actor.email);
+  await applyStageTasks(orgId, dealId, target, splitList(row.data.responsaveis), actorSession(actor));
+}
+
 export async function deleteDeal(session: AuthSession, id: string): Promise<void> {
   const { row, access } = await requireDeal(session, id);
   requireAppRole(access, 'ADMIN', 'Só administradores deste app podem excluir oportunidades.');

@@ -64,6 +64,7 @@ import { useAppRole } from '../../orgs/useAppRole';
 import { useCrm } from './CrmLayout';
 import { isClosed, toSummary } from './crm-utils';
 import { DealHistory } from './DealHistory';
+import { FlowActivityCard } from '../flow/FlowActivityCard';
 import { DealTasks } from './DealTasks';
 import { DealForms } from './DealForms';
 import { OpenTasksModal } from './OpenTasksModal';
@@ -586,6 +587,7 @@ function DealForm({ initial }: { initial: Deal | null }) {
             <Card withBorder radius="sm" p={{ base: 'md', sm: 'lg' }} className={`${classes.chatter} soft-scroll`} component="aside" aria-label="Tarefas e histórico">
               {deal ? (
                 <Stack gap="lg">
+                  <FlowActivityCard dealId={deal.id} />
                   <DealTasks deal={deal} onChange={applyDeal} />
                   <Divider />
                   <div>

@@ -437,6 +437,7 @@ export const api: AsyncApi = {
   deleteFlowChannel: (token, id) => call('deleteFlowChannel', token, id),
   listFlowBlocks: (token, orgId) => call('listFlowBlocks', token, orgId),
   removeFlowBlock: (token, orgId, id) => call('removeFlowBlock', token, orgId, id),
+  getFlowActivity: (token, orgId, ref) => call('getFlowActivity', token, orgId, ref),
   getMyProfile: (token) => call('getMyProfile', token),
   saveMyProfile: (token, input) => call('saveMyProfile', token, input),
   setMyPronunciation: (token, audio) => call('setMyPronunciation', token, audio),
