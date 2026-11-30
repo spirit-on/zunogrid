@@ -1,12 +1,14 @@
 import { ActionIcon, Group, Loader, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconMaximize, IconMicrophone, IconMicrophoneOff, IconPhoneOff, IconVideo, IconVideoOff } from '@tabler/icons-react';
-import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useMediaQuery } from '@mantine/hooks';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { MeetingJoin } from '@smarthub/shared';
 import { api } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import type { CallActions } from '../meet/CallView';
 import type { CallControls, CallEnd, LocalMedia } from '../meet/useCall';
+import { DocPipView, documentPip, pipSubject, prepareDocPip, startVideoPip, stopVideoPip, trackOf, updateVideoPip, videoPipOpen } from './CallPip';
 import classes from './chat.module.css';
 
 /**
@@ -38,6 +40,10 @@ interface ActiveCallValue {
   /** Entra direto na voz de uma conversa (só microfone, sem prévia): canais de voz. */
   quickJoin(conversationId: string, title: string, path: string): Promise<void>;
   end(reason: CallEnd): void;
+  /** Encerra para todos (o servidor apaga a sala; cada um cai com "a reunião terminou"). Só com `join.canEnd`. */
+  endForAll(): Promise<void>;
+  /** Abre o Picture-in-Picture da chamada (chamar no clique: o navegador exige o gesto). */
+  openPip(): void;
   lastEnd: { callId: string; reason: CallEnd; at: number } | null;
 }
 
@@ -73,8 +79,11 @@ const stopMedia = (media: LocalMedia) => {
 export function ActiveCallProvider({ children }: { children: ReactNode }) {
   const { token } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
   const [current, setCurrent] = useState<ActiveCall | null>(null);
   const [lastEnd, setLastEnd] = useState<ActiveCallValue['lastEnd']>(null);
+  const [pipWin, setPipWin] = useState<Window | null>(null);
+  const live = useCallControls();
 
   const start = useCallback((call: Omit<ActiveCall, 'key' | 'startedAt'>) => {
     setCurrent((old) => {
@@ -126,17 +135,111 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
     [token, start],
   );
 
-  const value = useMemo(() => ({ current, start, quickJoin, end, lastEnd }), [current, start, quickJoin, end, lastEnd]);
+  const endForAll = useCallback(async () => {
+    const call = current;
+    if (!call) return;
+    const [kind, id] = [call.callId.slice(0, call.callId.indexOf(':')), call.callId.slice(call.callId.indexOf(':') + 1)];
+    if (kind === 'meet') await api.endMeeting(token, id);
+    else await api.endChatCall(token, id);
+    // O LiveKit derruba todos (inclusive eu, com "a reunião terminou"); se a queda não chegar, saio assim mesmo.
+    window.setTimeout(() => {
+      if (controls && !controls.ended) void controls.leave();
+    }, 4000);
+  }, [current, token]);
+
+  const pipOpenRef = useRef(false);
+  pipOpenRef.current = !!pipWin;
+  const openPip = useCallback(() => {
+    if (pipOpenRef.current || videoPipOpen()) return;
+    const doc = documentPip();
+    if (doc) {
+      if (doc.window) return;
+      // Pedido já no clique (sem await antes): o navegador só abre com o gesto da pessoa.
+      doc.requestWindow({ width: 380, height: 280 }).then(
+        (win) => {
+          prepareDocPip(win);
+          win.addEventListener('pagehide', () => setPipWin(null), { once: true });
+          setPipWin(win);
+        },
+        (err: unknown) => console.warn('[chamada] PiP', err),
+      );
+      return;
+    }
+    const track = controls ? trackOf(pipSubject(controls.people, controls.lastSpeaker)) : null;
+    if (track) void startVideoPip(track);
+  }, []);
+
+  const closePip = useCallback(() => {
+    pipWin?.close();
+    setPipWin(null);
+    stopVideoPip();
+  }, [pipWin]);
+
+  // Sem chamada ou de volta à tela da chamada: a janelinha fecha.
+  const onCallScreen = !!current && location.pathname === current.screenPath;
+  useEffect(() => {
+    if (!current || onCallScreen) closePip();
+  }, [current, onCallScreen, closePip]);
+
+  // PiP de vídeo aberto: acompanha quem está em destaque.
+  const subjectTrack = live ? trackOf(pipSubject(live.people, live.lastSpeaker)) : null;
+  useEffect(() => updateVideoPip(subjectTrack), [subjectTrack]);
+
+  // Chrome/Edge: ao trocar de aba ou de janela durante a chamada, o navegador abre o PiP sozinho.
+  useEffect(() => {
+    if (!current || !documentPip() || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.setActionHandler('enterpictureinpicture' as MediaSessionAction, () => openPip());
+    } catch {
+      return; // navegador sem essa ação
+    }
+    return () => {
+      try {
+        navigator.mediaSession.setActionHandler('enterpictureinpicture' as MediaSessionAction, null);
+      } catch {
+        // ignora
+      }
+    };
+  }, [current, openPip]);
+
+  const value = useMemo(() => ({ current, start, quickJoin, end, endForAll, openPip, lastEnd }), [current, start, quickJoin, end, endForAll, openPip, lastEnd]);
   return (
     <Ctx.Provider value={value}>
       {children}
+      <FloatingVoiceDock />
       {current && (
         <Suspense fallback={null}>
           <CallHost key={current.key} call={current} onEnd={end} />
         </Suspense>
       )}
+      {current && pipWin && (
+        <DocPipView
+          win={pipWin}
+          call={live}
+          title={current.title}
+          onOpen={() => {
+            window.focus();
+            navigate(current.screenPath);
+            closePip();
+          }}
+        />
+      )}
     </Ctx.Provider>
   );
+}
+
+/**
+ * Painel da voz fora da lista das Conversas: flutuando no canto (computador) ou embaixo (celular). Dentro das Conversas
+ * no computador ele fica no pé da lista (menos no Feed, que esconde a lista); no celular, dentro das Conversas, fica logo
+ * acima do campo de mensagem. Vale em qualquer tela logada (o provedor fica acima das orgs).
+ */
+function FloatingVoiceDock() {
+  const location = useLocation();
+  const desktop = useMediaQuery('(min-width: 36em)');
+  const inChat = /\/conversas(\/|$)/.test(location.pathname);
+  const listVisible = inChat && desktop && !/\/conversas\/feed(\/|$)/.test(location.pathname);
+  if (listVisible) return null;
+  return <VoiceDock floating top={inChat && !desktop} />;
 }
 
 /**

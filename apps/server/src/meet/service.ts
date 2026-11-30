@@ -282,6 +282,7 @@ export async function joinMeeting(session: AuthSession, id: string): Promise<Mee
     orgName: ctx.access.org.data.nome,
     member: true,
     canManage: canManageRoom(ctx),
+    canEnd: canManageRoom(ctx),
     liveKey: meetLiveKey(id),
     startedAt,
     serverNow,
@@ -329,6 +330,19 @@ export async function removeMeetingParticipant(session: AuthSession, id: string,
     await platform().meet.removeParticipant(meetRoomName(id), identity);
   } catch (error) {
     console.error('[reunioes] remover participante', error);
+    throw new PublicError('O servidor de chamadas não respondeu. Tente de novo em instantes.');
+  }
+}
+
+/** Encerra a reunião para todos (quem gerencia a sala): o LiveKit apaga a sala e cada tela mostra "a reunião terminou". */
+export async function endMeeting(session: AuthSession, id: string): Promise<void> {
+  const ctx = await requireRoom(session, id);
+  requireManage(ctx);
+  requireConfigured();
+  try {
+    await platform().meet.deleteRoom(meetRoomName(id));
+  } catch (error) {
+    console.error('[reunioes] encerrar', error);
     throw new PublicError('O servidor de chamadas não respondeu. Tente de novo em instantes.');
   }
 }

@@ -141,6 +141,8 @@ export interface MeetServer {
   listParticipants(room: string): Promise<{ identity: string; name: string }[]>;
   /** Tira alguém da sala (já fora: nada acontece). */
   removeParticipant(room: string, identity: string): Promise<void>;
+  /** Encerra a sala para todos (cada um cai com "a reunião terminou"; já encerrada: nada acontece). */
+  deleteRoom(room: string): Promise<void>;
 }
 
 export interface HttpRequest {

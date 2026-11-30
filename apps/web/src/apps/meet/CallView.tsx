@@ -12,6 +12,7 @@ import {
   IconMicrophoneOff,
   IconMoodSmile,
   IconPhone,
+  IconPhoneOff,
   IconPhoto,
   IconPin,
   IconScreenShare,
@@ -30,6 +31,7 @@ import { ConnectionState } from 'livekit-client';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { MEET_CHAT_MAX, MEET_LIMITS, MEET_REACTIONS, type MeetingJoin, type MeetingWaiting } from '@smarthub/shared';
 import { errorMessage, watchMeet } from '../../api';
+import { useActiveCall } from '../chat/activeCall';
 import { BackgroundPicker } from './BackgroundPicker';
 import { CallElapsed, TimerModal, TimerPill } from './CallTimer';
 import { saveChoice } from './background';
@@ -247,6 +249,21 @@ export function CallScreen({
   const [reactOpen, setReactOpen] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const [seenChat, setSeenChat] = useState(0);
+  const active = useActiveCall();
+  const canEndAll = !!join.canEnd && !!active?.current;
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState<string | null>(null);
+
+  async function endForAll() {
+    setEnding(true);
+    setEndError(null);
+    try {
+      await active!.endForAll();
+    } catch (err) {
+      setEndError(errorMessage(err));
+      setEnding(false);
+    }
+  }
 
   useEffect(() => {
     if (call.ended) onEnd(call.ended);
@@ -327,7 +344,7 @@ export function CallScreen({
           <Text fw={600} truncate>
             {join.meetingName}
           </Text>
-          <Text size="xs" c="gray.5" truncate>
+          <Text size="xs" c="gray.5" truncate className={classes.topSub}>
             {join.orgName}
             {call.state === ConnectionState.Reconnecting || call.state === ConnectionState.SignalReconnecting ? ' · reconectando…' : ''}
             {hiddenCount > 0 ? ` · ${hiddenCount} sem câmera fora da tela` : ''}
@@ -582,12 +599,35 @@ export function CallScreen({
             )}
           </Menu.Dropdown>
         </Menu>
-        <Tooltip label="Sair">
-          <ActionIcon className={classes.ctl} radius="xl" size={48} variant="filled" color="red" onClick={() => void call.leave()} aria-label="Sair da chamada">
-            <IconPhone size={22} style={{ transform: 'rotate(135deg)' }} />
-          </ActionIcon>
-        </Tooltip>
+        {canEndAll ? (
+          <Menu position="top-end" withinPortal zIndex={300}>
+            <Menu.Target>
+              <ActionIcon className={classes.ctl} radius="xl" size={48} variant="filled" color="red" loading={ending} aria-label="Sair ou encerrar a chamada">
+                <IconPhone size={22} style={{ transform: 'rotate(135deg)' }} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconPhone size={16} style={{ transform: 'rotate(135deg)' }} />} onClick={() => void call.leave()}>
+                Sair (a chamada continua para os outros)
+              </Menu.Item>
+              <Menu.Item color="red" leftSection={<IconPhoneOff size={16} />} onClick={() => void endForAll()}>
+                Encerrar para todos
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        ) : (
+          <Tooltip label="Sair">
+            <ActionIcon className={classes.ctl} radius="xl" size={48} variant="filled" color="red" onClick={() => void call.leave()} aria-label="Sair da chamada">
+              <IconPhone size={22} style={{ transform: 'rotate(135deg)' }} />
+            </ActionIcon>
+          </Tooltip>
+        )}
       </div>
+      {endError && (
+        <Text size="sm" c="red.4" ta="center" pb="xs">
+          {endError}
+        </Text>
+      )}
 
       {join.member && <TimerModal key={timerOpen ? 'open' : 'closed'} opened={timerOpen} onClose={() => setTimerOpen(false)} timer={call.timer} myName={join.name} onChange={call.setTimer} />}
 

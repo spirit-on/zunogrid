@@ -84,6 +84,7 @@ type MeetMock = Pick<
   | 'joinMeeting'
   | 'admitMeetingGuest'
   | 'removeMeetingParticipant'
+  | 'endMeeting'
   | 'resolveMeetingCode'
   | 'getMeetingInvite'
   | 'joinMeetingAsGuest'
@@ -231,7 +232,7 @@ export function createMeetMock(ctx: MockContext): MeetMock {
       room.lastUsedAt = new Date().toISOString();
       save(state);
       const identity = `m${hex(10)}`;
-      return token(room, identity, session.user.name, false, org.name, { canManage: manage, liveKey: liveKey(id) }) as unknown as MeetingJoin;
+      return token(room, identity, session.user.name, false, org.name, { canManage: manage, canEnd: manage, liveKey: liveKey(id) }) as unknown as MeetingJoin;
     },
     admitMeetingGuest(tok, id, key, accept) {
       const { state } = requireRoom(tok, id);
@@ -252,6 +253,11 @@ export function createMeetMock(ctx: MockContext): MeetMock {
         writeMockPublic(guest.pubId, { status: 'removed' });
       } else requireManage(manage);
       // O mock não fala com a API de salas do LiveKit: quem foi removido sai pela própria tela (status "removed").
+    },
+    endMeeting(tok, id) {
+      const { manage } = requireRoom(tok, id);
+      requireManage(manage);
+      // Sem a API de salas do LiveKit no mock: só quem encerrou sai (os outros continuam na sala local).
     },
     resolveMeetingCode(tok, code) {
       const state = load();

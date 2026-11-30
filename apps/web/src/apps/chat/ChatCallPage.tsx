@@ -77,7 +77,7 @@ export function ChatCallPage() {
       </header>
       {inThisCall && controls ? (
         <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <CallScreen call={controls} join={active.current!.join} media={active.current!.media} actions={null} onEnd={active.end} onMinimize={() => navigate(back)} hideChat />
+          <CallScreen call={controls} join={active.current!.join} media={active.current!.media} actions={null} onEnd={active.end} onMinimize={() => { active.openPip(); navigate(back); }} hideChat />
         </Box>
       ) : (
         <ScrollArea style={{ flex: 1 }} p="md">

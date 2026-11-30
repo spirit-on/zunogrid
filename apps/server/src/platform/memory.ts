@@ -179,6 +179,7 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     rooms: new Map<string, { max: number; people: Set<string>; startedAt: number }>(),
     tokens: [] as MeetGrant[],
     removed: [] as { room: string; identity: string }[],
+    deleted: [] as string[],
   };
   const meet: MeetServer = {
     url: () => (meetState.configured ? (config.LIVEKIT_URL ?? 'wss://livekit.test') : null),
@@ -204,6 +205,10 @@ export function memoryPlatform(config: Partial<Record<ConfigKey, string>> = {}) 
     async removeParticipant(room, identity) {
       meetState.removed.push({ room, identity });
       meetState.rooms.get(room)?.people.delete(identity);
+    },
+    async deleteRoom(room) {
+      meetState.deleted.push(room);
+      meetState.rooms.delete(room);
     },
   };
 

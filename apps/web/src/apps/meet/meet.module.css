@@ -9,6 +9,13 @@
   background: #121016;
   color: #f4f2f7;
   height: 100dvh;
+  /* Celular deitado: o entalhe e os cantos arredondados não cobrem o vídeo nem os botões. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.topSub {
+  display: block;
 }
 
 .top {
@@ -543,4 +550,44 @@
   height: 8px;
   border-radius: 50%;
   background: var(--mantine-color-red-6);
+}
+
+/*
+ * Celular deitado (tela larga e baixa): sobra pouca altura, então o topo e os botões encolhem, a tela compartilhada
+ * fica ao lado da fila de pessoas (não em cima) e a grade usa mais colunas.
+ */
+@media (orientation: landscape) and (max-height: 31.25em) {
+  .top {
+    min-height: 0;
+    padding: 4px 12px;
+  }
+  .topSub {
+    display: none;
+  }
+  .grid {
+    grid-template-columns: repeat(var(--cols-sm, 2), minmax(0, 1fr));
+  }
+  .screenStage {
+    flex-direction: row;
+  }
+  .strip {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    width: 150px;
+    height: auto;
+  }
+  .strip > * {
+    flex: 0 0 88px;
+  }
+  .controls {
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .ctl {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

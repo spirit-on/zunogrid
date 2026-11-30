@@ -408,7 +408,11 @@ O `viewport` é definido em `apps/web/index.html`.
   com `CreateRoom`, até 16 pessoas); identidade **opaca** (membro: `m` + HMAC do e-mail por sala, convidado:
   `g<id>`): e-mail nunca vai para o LiveKit. Salas fixas e "Reunião agora" (avulsa). Leitor entra; Editor cria; quem
   criou ou o Administrador do app renomeia, liga o link, troca a sala de espera e exclui; qualquer membro na chamada
-  aceita/recusa/tira **convidados**; tirar **membro** é de quem gerencia a sala.
+  aceita/recusa/tira **convidados**; tirar **membro** é de quem gerencia a sala. **Encerrar para todos** (`endMeeting`;
+nas Conversas `endChatCall`: direta = quem está nela, canal = quem gerencia; `MeetingJoin.canEnd`): `DeleteRoom` no
+LiveKit, cada tela cai com "a reunião terminou"; na tela, o botão vermelho vira menu Sair / Encerrar para todos.
+**Qualidade**: câmera 720p até 2,5 Mbps (camadas 180p/360p), tela 1080p/15 qps até 4 Mbps com `contentHint: 'detail'`
+e `maintain-resolution`, `adaptiveStream` com `pixelDensity: 2` (`useCall`).
   **Convidados**: link `<APP_URL>/r/<código>` (10 letras, `convite` de 64 hex por trás; desligar e religar troca os
   dois e tira quem estava). O Hosting reescreve `/r/**` para a Function `meetLink` (`meet/link.ts`): HTML com
   `og:*`/`twitter:*` (imagem fixa `public/og/reuniao.png`), texto escapado, código inválido = página genérica, e
@@ -446,7 +450,8 @@ O `viewport` é definido em `apps/web/index.html`.
   `chat:<id>`; `host` = quem gerencia o canal). Exige o app Reuniões instalado e o LiveKit configurado: sem isso o
   botão some (`getChatCall.available`) e `joinChatCall` recusa. Entrar com a sala vazia grava a mensagem "📞 iniciou
   uma chamada" (coluna `chamada` em `chat_mensagens`, cartão com "Entrar"; push como mensagem; uma vez a cada 2 min).
-  **Chamada ativa acima das telas, como no Discord** (`apps/chat/activeCall.tsx`, montado no `OrgLayout`; vale também
+  **Chamada ativa acima das telas, como no Discord** (`apps/chat/activeCall.tsx`, montado no `router.tsx` acima das orgs:
+perfil, notificações e outra org não derrubam a chamada; vale também
   para as **Reuniões**: `MeetRoomPage` entra por ela, `callId` = `chat:<id>` ou `meet:<id>`, com `screenPath` e
   `homePath`; a chamada das Conversas não mostra o chat próprio da chamada, `hideChat`; sons de entrar/sair no
   `sounds.ts`, `join`/`leave`): a conexão
@@ -454,7 +459,10 @@ O `viewport` é definido em `apps/web/index.html`.
   `useCallControls`), então voltar para a conversa, abrir outra ou ir para outro app não derruba a voz. Painel "Voz
   conectada" (`VoiceDock`: microfone, câmera, abrir, sair) no pé da lista das Conversas (≥ 36em) e flutuando fora delas
   (no celular, dentro das Conversas, acima do campo de mensagem). A tela da chamada (`CallScreen`, a mesma das
-  Reuniões sobre a conexão já aberta) tem "Minimizar". Canais de voz entram **direto** ("Entrar na voz" na barra do
+  Reuniões sobre a conexão já aberta) tem "Minimizar", que abre o **Picture-in-Picture** (`apps/chat/CallPip.tsx`):
+  no Chrome/Edge a Document PiP (janelinha com o vídeo em destaque, microfone, câmera, voltar e sair; também abre
+  sozinha ao trocar de aba, `mediaSession` `enterpictureinpicture`), nos outros o PiP de um `<video>`; voltar à tela da
+  chamada fecha. Celular deitado: topo e botões compactos, tela compartilhada ao lado da fila (`meet.module.css`). Canais de voz entram **direto** ("Entrar na voz" na barra do
   canal ou o fone na lista: só microfone, sem prévia; a câmera liga depois, `toggleCam` cria a faixa). A lista separa
   Canais de texto, **Canais de voz** (com quem está na sala embaixo) e Mensagens diretas. Uma chamada por vez: entrar
   em outra sai da anterior. **Excluir canal** (`deleteChatChannel`, quem criou ou o Administrador do app): mensagens,

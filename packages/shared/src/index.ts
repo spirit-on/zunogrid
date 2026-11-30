@@ -957,6 +957,8 @@ export interface ServerApi {
   joinChatCall(token: string, conversationId: string, video: boolean): MeetingJoin;
   /** Recusar (ou parar o toque de) uma chamada: some o toque e quem ligou fica sabendo. */
   declineChatCall(token: string, conversationId: string): void;
+  /** Encerra a chamada da conversa para todos (direta: quem está nela; canal: quem gerencia). */
+  endChatCall(token: string, conversationId: string): void;
   /*
    * Feed das Conversas (toda a org). Todo membro com o app publica, comenta e reage; quem escreveu edita e apaga; o
    * Administrador do app fixa e apaga de qualquer um. `before` null = do mês atual para trás.
@@ -1104,6 +1106,8 @@ export interface ServerApi {
   admitMeetingGuest(token: string, meetingId: string, guestKey: string, accept: boolean): void;
   /** Tira alguém da chamada: convidado, qualquer membro; membro, só quem gerencia a sala. */
   removeMeetingParticipant(token: string, meetingId: string, identity: string): void;
+  /** Encerra a reunião para todos (quem gerencia a sala). */
+  endMeeting(token: string, meetingId: string): void;
   /** Quem tem conta abriu o link: a sala dentro da org (se for membro), senão erro (entra como convidado). */
   resolveMeetingCode(token: string, code: string): { orgKey: string; meetingId: string };
   /** O que o link mostra antes de entrar. Público. */

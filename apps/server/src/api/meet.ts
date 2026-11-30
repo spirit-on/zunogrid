@@ -23,6 +23,7 @@ type MeetApi = Pick<
   | 'joinMeeting'
   | 'admitMeetingGuest'
   | 'removeMeetingParticipant'
+  | 'endMeeting'
   | 'resolveMeetingCode'
   | 'getMeetingInvite'
   | 'joinMeetingAsGuest'
@@ -53,6 +54,7 @@ export const meetApi: MeetApi = {
   removeMeetingParticipant: expose('removeMeetingParticipant', async (token, meetingId, who) =>
     meet.removeMeetingParticipant(await requireSession(token), id(meetingId), identity(who)),
   ),
+  endMeeting: expose('endMeeting', async (token, meetingId) => meet.endMeeting(await requireSession(token), id(meetingId))),
   resolveMeetingCode: expose('resolveMeetingCode', async (token, c) => meet.resolveMeetingCode(await requireSession(token), code(c))),
   getMeetingInvite: expose('getMeetingInvite', async (c) => meet.getMeetingInvite(code(c))),
   joinMeetingAsGuest: expose('joinMeetingAsGuest', async (c, name) => meet.joinMeetingAsGuest(code(c), typeof name === 'string' ? name.slice(0, 200) : '')),

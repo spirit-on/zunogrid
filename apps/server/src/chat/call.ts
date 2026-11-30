@@ -98,7 +98,27 @@ export async function joinChatCall(session: AuthSession, conversationId: string,
     await Promise.all([postCallMessage(ctx), ...others.map((e) => platform().store.mergeLive(chatInboxKey(orgId, e), { org: orgId, dono: e, toque: ring }))]);
   }
   await mine;
-  return { ...call, identity, name, meetingId: conversationId, meetingName: title, orgName: ctx.who.org.data.nome, member: true, canManage: false, liveKey: null };
+  return { ...call, identity, name, meetingId: conversationId, meetingName: title, orgName: ctx.who.org.data.nome, member: true, canManage: false, canEnd: canEndCall(ctx), liveKey: null };
+}
+
+/** Direta: quem está nela encerra; canal: quem gerencia o canal. */
+const canEndCall = (ctx: ConversationContext) => ctx.row.data.tipo === 'DIRETA' || canManage(ctx.row, ctx.who);
+
+/** Encerra a chamada da conversa para todos (apaga a sala no LiveKit; o toque da direta para). */
+export async function endChatCall(session: AuthSession, conversationId: string): Promise<void> {
+  const ctx = await callContext(session, conversationId);
+  if (!canEndCall(ctx)) throw new PublicError('Só quem gerencia o canal encerra a chamada para todos.');
+  requireConfigured();
+  try {
+    await platform().meet.deleteRoom(chatCallRoomName(conversationId));
+  } catch (error) {
+    console.error('[conversas] encerrar chamada', error);
+    throw new PublicError('O servidor de chamadas não respondeu. Tente de novo em instantes.');
+  }
+  if (ctx.row.data.tipo === 'DIRETA') {
+    const orgId = ctx.row.data.org_id;
+    await Promise.all(chatMembersOf(ctx.row).filter((e) => e !== ctx.who.email).map((e) => platform().store.mergeLive(chatInboxKey(orgId, e), { org: orgId, dono: e, toque: null })));
+  }
 }
 
 export async function declineChatCall(session: AuthSession, conversationId: string): Promise<void> {

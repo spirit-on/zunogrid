@@ -1,13 +1,11 @@
 import { Button, Center, Loader, Stack, Text, Title } from '@mantine/core';
 import { createContext, useContext, useEffect } from 'react';
-import { Link, Outlet, useLocation, useParams } from 'react-router';
-import { useMediaQuery } from '@mantine/hooks';
+import { Link, Outlet, useParams } from 'react-router';
 import { isGlobalManager, type Organization, type Project } from '@smarthub/shared';
 import { api } from '../api';
 import { useSession } from '../auth/useAuth';
 import { useList } from '../entities/useList';
 import { loadOrgAvatars } from '../lib/avatars';
-import { ActiveCallProvider, VoiceDock } from '../apps/chat/activeCall';
 import { OrgChat } from '../apps/chat/OrgChat';
 import { useOrganizations } from './OrganizationsProvider';
 
@@ -56,27 +54,12 @@ function OrgScope({ org, hasOrgSwitch }: { org: Organization; hasOrgSwitch: bool
   useEffect(() => loadOrgAvatars(token, org.id), [token, org.id]);
   return (
     <OrgContext.Provider value={{ org, projects, hasOrgSwitch }}>
-      {/* Chamada das Conversas acima das telas: navegar não derruba a voz (como no Discord). */}
-      <ActiveCallProvider>
-        <OrgChat>
-          <Outlet />
-          <FloatingVoiceDock />
-        </OrgChat>
-      </ActiveCallProvider>
+      {/* A chamada ativa fica acima das orgs (router: ActiveCallProvider); navegar não derruba a voz. */}
+      <OrgChat>
+        <Outlet />
+      </OrgChat>
     </OrgContext.Provider>
   );
-}
-
-/**
- * Painel da voz fora da lista das Conversas: flutuando no canto (computador) ou embaixo (celular). Dentro das Conversas
- * no computador ele fica no pé da lista; no celular, dentro das Conversas, fica logo acima do campo de mensagem.
- */
-function FloatingVoiceDock() {
-  const location = useLocation();
-  const desktop = useMediaQuery('(min-width: 36em)');
-  const inChat = /\/conversas(\/|$)/.test(location.pathname);
-  if (inChat && desktop) return null;
-  return <VoiceDock floating top={inChat} />;
 }
 
 export function FullScreenLoader() {

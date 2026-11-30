@@ -6,6 +6,7 @@ import { OrgHomePage } from './apps/OrgHomePage';
 import { GuestOnly, RequireAuth } from './auth/guards';
 import { OrganizationsProvider } from './orgs/OrganizationsProvider';
 import { OrgLayout } from './orgs/OrgLayout';
+import { ActiveCallProvider } from './apps/chat/activeCall';
 import { AuthLayout } from './pages/auth/AuthLayout';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -60,7 +61,10 @@ export const router = createHashRouter([
         element: (
           <NotificationsProvider>
             <OrganizationsProvider>
-              <Outlet />
+              {/* Chamada ativa acima de todas as telas logadas: ir ao perfil, às notificações ou a outra org não derruba. */}
+              <ActiveCallProvider>
+                <Outlet />
+              </ActiveCallProvider>
             </OrganizationsProvider>
           </NotificationsProvider>
         ),

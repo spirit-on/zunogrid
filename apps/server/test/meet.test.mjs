@@ -94,6 +94,13 @@ describe('reuniões: salas e entrada de membros', () => {
     await assert.rejects(() => env.gs.removeMeetingParticipant(t(VIEWER), m.id, bia.identity), /Só quem criou/);
     await env.gs.removeMeetingParticipant(t(ANA), m.id, bia.identity);
     assert.deepEqual(env.state.meet.removed.at(-1), { room: `zg_${m.id}`, identity: bia.identity });
+    // Encerrar para todos: só quem gerencia; o LiveKit apaga a sala.
+    assert.equal(bia.canEnd, false);
+    assert.equal((await env.gs.joinMeeting(t(ANA), m.id)).canEnd, true);
+    await assert.rejects(() => env.gs.endMeeting(t(BIA), m.id), /Só quem criou/);
+    await env.gs.endMeeting(t(ANA), m.id);
+    assert.equal(env.state.meet.deleted.at(-1), `zg_${m.id}`);
+    assert.ok(!env.state.meet.rooms.has(`zg_${m.id}`));
     await assert.rejects(() => env.gs.deleteMeeting(t(BIA), m.id), /Só quem criou/);
     await env.gs.deleteMeeting(t(ANA), m.id);
     await assert.rejects(() => env.gs.joinMeeting(t(ANA), m.id), NOT_FOUND);

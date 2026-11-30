@@ -96,7 +96,10 @@ export function MeetRoomPage() {
               media={active.current!.media}
               actions={active.current!.actions ?? null}
               onEnd={active.end}
-              onMinimize={() => navigate(back)}
+              onMinimize={() => {
+                active.openPip();
+                navigate(back);
+              }}
             />
           ) : (
             <>

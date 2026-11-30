@@ -6,6 +6,7 @@ import {
   Participant,
   Room,
   RoomEvent,
+  ScreenSharePresets,
   Track,
   VideoPresets,
   type TrackPublication,
@@ -173,10 +174,20 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
 
   useEffect(() => {
     const room = new Room({
-      adaptiveStream: true,
+      // Pede a camada pelo dobro do tamanho do quadro na tela: em tela comum o padrão (1×) pegava a camada baixa e o
+      // vídeo ficava borrado.
+      adaptiveStream: { pixelDensity: 2 },
       dynacast: true,
       videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
-      publishDefaults: { simulcast: true, videoCodec: 'vp8' },
+      publishDefaults: {
+        simulcast: true,
+        videoCodec: 'vp8',
+        // Câmera em 720p com mais folga (o padrão do LiveKit é 1,7 Mbps) e camadas de 180p/360p para quem está mal de rede.
+        videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+        videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+        // Tela: 1080p a 15 qps com até 4 Mbps (o padrão é 2,5 Mbps).
+        screenShareEncoding: { maxBitrate: 4_000_000, maxFramerate: 15 },
+      },
     });
     roomRef.current = room;
     const events = [
@@ -329,12 +340,19 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
     if (!room) return;
     try {
       // Com o som do que é compartilhado (aba no Chrome/Edge; sistema inteiro no Windows); sem eco da própria aba.
-      await room.localParticipant.setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled, {
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        systemAudio: 'include',
-        suppressLocalAudioPlayback: true,
-        selfBrowserSurface: 'exclude',
-      });
+      await room.localParticipant.setScreenShareEnabled(
+        !room.localParticipant.isScreenShareEnabled,
+        {
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          systemAudio: 'include',
+          suppressLocalAudioPlayback: true,
+          selfBrowserSurface: 'exclude',
+          resolution: ScreenSharePresets.h1080fps15.resolution,
+          // Texto nítido: o navegador prioriza a resolução (não a fluidez) ao codificar a tela.
+          contentHint: 'detail',
+        },
+        { screenShareEncoding: { maxBitrate: 4_000_000, maxFramerate: 15 }, degradationPreference: 'maintain-resolution' },
+      );
     } catch (err) {
       // Cancelar a escolha da tela também cai aqui.
       if (!(err instanceof Error && /Permission|NotAllowed|cancel/i.test(err.name + err.message))) console.error('[reunioes] tela', err);

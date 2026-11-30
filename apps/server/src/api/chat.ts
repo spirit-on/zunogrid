@@ -95,6 +95,7 @@ type ChatApi = Pick<
   | 'joinChatCall'
   | 'listChatCalls'
   | 'declineChatCall'
+  | 'endChatCall'
   | 'getFeed'
   | 'startFeedUpload'
   | 'createFeedPost'
@@ -179,6 +180,7 @@ export const chatApi: ChatApi = {
   deleteFeedComment: expose('deleteFeedComment', async (token, cid) => feed.deleteFeedComment(await requireSession(token), id(cid, 'Comentário'))),
   getFeedMediaUrl: expose('getFeedMediaUrl', async (token, pid, index) => feed.getFeedMediaUrl(await requireSession(token), id(pid, 'Publicação'), int(index, 0))),
   declineChatCall: expose('declineChatCall', async (token, cid) => call.declineChatCall(await requireSession(token), id(cid))),
+  endChatCall: expose('endChatCall', async (token, cid) => call.endChatCall(await requireSession(token), id(cid))),
   getChatMediaUrl: expose('getChatMediaUrl', async (token, cid, seq, index) => media.getChatMediaUrl(await requireSession(token), id(cid), int(seq, 1), int(index, 0))),
   setChatPresence: expose('setChatPresence', async (token, org, state) => {
     if (!STATES.includes(state as ChatPresenceState)) throw new PublicError('Requisição inválida.');

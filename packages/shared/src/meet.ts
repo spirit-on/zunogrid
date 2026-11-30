@@ -79,6 +79,8 @@ export interface MeetingJoin {
   member: boolean;
   /** Pode remover membros (convidados, qualquer membro remove). */
   canManage: boolean;
+  /** Pode encerrar a chamada para todos (Reuniões: quem gerencia a sala; Conversas: direta = quem está nela, canal = quem gerencia). */
+  canEnd?: boolean;
   /** Canal da sala de espera (só membros). */
   liveKey: string | null;
   /** Quando a chamada começou (a sala no LiveKit; ISO), para o tempo decorrido; null = não informado. */

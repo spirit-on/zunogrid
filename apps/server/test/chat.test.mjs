@@ -393,6 +393,14 @@ describe('conversas: chamadas', () => {
     await assert.rejects(() => env.gs.joinChatCall(t(VIEWER), priv.id), NOT_FOUND);
     const pub = await channel(ANA, { name: 'geral' });
     await assert.rejects(() => env.gs.joinChatCall(t(VIEWER), pub.id), /Entre no canal/);
+
+    // Encerrar para todos: no canal, só quem gerencia.
+    assert.equal(join.canEnd, true);
+    assert.equal((await env.gs.joinChatCall(t(BIA), priv.id)).canEnd, false);
+    await assert.rejects(() => env.gs.endChatCall(t(BIA), priv.id), /Só quem gerencia/);
+    await env.gs.endChatCall(t(ANA), priv.id);
+    assert.equal(env.state.meet.deleted.at(-1), `zg_chat_${priv.id}`);
+    assert.deepEqual(await env.gs.getChatCall(t(BIA), priv.id), { available: true, people: 0, names: [] });
   });
 
   test('sem o app Reuniões ou sem LiveKit: indisponível', async () => {

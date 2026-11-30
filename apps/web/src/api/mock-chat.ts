@@ -100,6 +100,7 @@ type ChatMock = Pick<
   | 'joinChatCall'
   | 'listChatCalls'
   | 'declineChatCall'
+  | 'endChatCall'
   | 'getFeed'
   | 'startFeedUpload'
   | 'createFeedPost'
@@ -240,7 +241,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
       video: { room: chatCallRoomName(c.id), roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true },
     });
     const title = c.kind === 'CHANNEL' ? `#${c.name}` : c.members.filter((e) => e !== me).map(ctx.nameFromEmail).join(', ') || 'Chamada';
-    return { url: LIVEKIT_URL, token: jwt, identity, name: session.user.name, meetingId: c.id, meetingName: title, orgName: org.name, member: true, canManage: false, liveKey: null, startedAt: null, serverNow: now() };
+    return { url: LIVEKIT_URL, token: jwt, identity, name: session.user.name, meetingId: c.id, meetingName: title, orgName: org.name, member: true, canManage: false, canEnd: c.kind !== 'CHANNEL' || c.createdBy === me, liveKey: null, startedAt: null, serverNow: now() };
   }
 
   function feedAccess(token: string, orgId: string) {
@@ -641,6 +642,10 @@ export function createChatMock(ctx: MockContext): ChatMock {
     },
     // Sem LiveKit para perguntar quem está nas salas: nenhuma chamada aparece na lista.
     listChatCalls: () => ({}),
+    // Sem a API de salas do LiveKit no mock: só quem encerrou sai.
+    endChatCall(token, id) {
+      find(token, id);
+    },
     declineChatCall(token, id) {
       const { state, c, me } = find(token, id);
       const mine = inboxKey(c.orgId, me);
