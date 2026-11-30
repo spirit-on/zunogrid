@@ -8,6 +8,8 @@ import {
   type FlowCrmSettings,
   FLOW_EMAIL_DEFAULT_COLOR,
   FLOW_WA_LABELS,
+  FLOW_CHANNEL_DAILY,
+  inHumanRoutine,
   FLOW_EMAIL_FOOTER_MAX,
   FLOW_EMAIL_LIMITS,
   FLOW_EMAIL_LOGO_MAX_CHARS,
@@ -119,8 +121,12 @@ function toChannel(row: FlowChannelRow): FlowChannel {
     logo: d.logo ?? '',
     footer: d.rodape ?? '',
     signatureImage: d.assinatura_img ?? '',
+    dailyLimit: channelDailyLimit(row),
+    sentToday: d.dia === brazilClock().date ? Number(d.enviados_dia) || 0 : 0,
   };
 }
+
+const channelDailyLimit = (row: FlowChannelRow) => Number(row.data.limite_dia) || FLOW_CHANNEL_DAILY.default;
 
 export type EmailImage = 'logo' | 'assinatura';
 const imageOf = (row: FlowChannelRow, which: EmailImage) => (which === 'logo' ? row.data.logo : row.data.assinatura_img) ?? '';
@@ -208,7 +214,10 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
   const signatureImage = kind === 'EMAIL' ? String(input.signatureImage ?? '') : '';
   if (signatureImage && (signatureImage.length > FLOW_EMAIL_SIGNATURE_IMAGE_MAX_CHARS || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(signatureImage)))
     throw new PublicError('Imagem da assinatura inválida: use PNG ou JPEG (a tela já reduz a imagem).');
-  const mail = { remetente: senderName, responder_para: replyTo, assinatura: signature, layout, cor: color, logo, rodape: footer, assinatura_img: signatureImage };
+  const dailyRaw = input.dailyLimit === undefined ? (current ? channelDailyLimit(current) : FLOW_CHANNEL_DAILY.default) : Math.round(Number(input.dailyLimit));
+  if (kind === 'WHATSAPP_UAZAPI' && (!Number.isFinite(dailyRaw) || dailyRaw < 1 || dailyRaw > FLOW_CHANNEL_DAILY.max))
+    throw new PublicError(`Limite por dia do número: de 1 a ${FLOW_CHANNEL_DAILY.max} mensagens.`);
+  const mail = { limite_dia: kind === 'WHATSAPP_UAZAPI' ? String(dailyRaw) : '', remetente: senderName, responder_para: replyTo, assinatura: signature, layout, cor: color, logo, rodape: footer, assinatura_img: signatureImage };
   const id = current?.data.id ?? uuid();
   const secret = current?.data.segredo || randomBytes(24).toString('hex');
   // WhatsApp: confere a conexão e aponta o webhook ANTES de gravar; se falhar, nada muda (nem é criado).
@@ -227,7 +236,7 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
   }
   if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind, segredo: secret, ...conn, ...mail });
   else
-    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, ...mail, proximo_envio: '', criado_em: now(), criado_por: ctx.email });
+    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, ...mail, proximo_envio: '', dia: '', enviados_dia: '', criado_em: now(), criado_por: ctx.email });
   return toChannel((await flowChannels.byId(id))!);
 }
 
@@ -370,6 +379,7 @@ function cleanSchedule(input: FlowSchedule): FlowSchedule {
     finishAfterDays: int(input?.finishAfterDays, 0, 30, d.finishAfterDays),
     saveToPhone: input?.saveToPhone !== false,
     waLabels: input?.waLabels !== false,
+    humanRoutine: input?.humanRoutine !== false,
   };
 }
 
@@ -785,6 +795,11 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
   const whatsapp = channel.data.tipo !== 'EMAIL';
   // Um número, uma mensagem por vez: o intervalo vale somando os fluxos que usam o mesmo WhatsApp.
   if (whatsapp && channel.data.proximo_envio && channel.data.proximo_envio > iso) return;
+  // Rotina de gente: começa e para em horas um pouco diferentes a cada dia, almoça (a mesma para os fluxos do número).
+  if (whatsapp && schedule.humanRoutine && !inHumanRoutine(channel.data.id, schedule, at)) return;
+  // Limite do número por dia, somando todos os fluxos dele.
+  const channelSentToday = channel.data.dia === brazilClock(at).date ? Number(channel.data.enviados_dia) || 0 : 0;
+  if (whatsapp && channelSentToday >= channelDailyLimit(channel)) return;
   const steps = stepsOf(flow);
   const today = brazilClock(at).date;
   let newToday = flow.data.dia === today ? Number(flow.data.novos_dia) || 0 : 0;
@@ -876,9 +891,15 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
       followUp = !followUp || next < followUp ? next : followUp;
       if (sent) followUp = await nextFollowUp(flow);
       // Intervalo com ±20% de variação (parece gente; e não manda tudo no mesmo segundo).
-      const gap = schedule.intervalMinutes * 60_000 * (0.8 + Math.random() * 0.4);
+      // De vez em quando (1 em 7), uma pausa bem maior: alguém que levantou para um café ou atendeu outra coisa.
+      const coffee = whatsapp && schedule.humanRoutine && Math.random() < 1 / 7 ? 2 + Math.random() * 1.5 : 1;
+      const gap = schedule.intervalMinutes * 60_000 * (0.8 + Math.random() * 0.4) * coffee;
       const nextSend = new Date(at.getTime() + gap).toISOString();
-      if (whatsapp) await flowChannels.update(channel, { proximo_envio: nextSend });
+      if (whatsapp) {
+        const fresh = (await flowChannels.byId(channel.data.id)) ?? channel;
+        const count = fresh.data.dia === today ? Number(fresh.data.enviados_dia) || 0 : 0;
+        await flowChannels.update(fresh, { proximo_envio: nextSend, dia: today, enviados_dia: String(count + 1) });
+      }
       await save({ proximo_envio: nextSend });
       return;
     } catch (error) {

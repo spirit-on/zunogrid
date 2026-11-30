@@ -36,6 +36,7 @@ function parseFlow(value: unknown): FlowInput {
     finishAfterDays: Number(sc.finishAfterDays),
     saveToPhone: sc.saveToPhone !== false,
     waLabels: sc.waLabels !== false,
+    humanRoutine: sc.humanRoutine !== false,
   } as FlowSchedule;
   const crm = requireObject(d.crm ?? {});
   return {
@@ -73,6 +74,7 @@ function parseChannel(value: unknown): FlowChannelInput {
     logo: d.logo ? str(d.logo, 80_000) : '',
     footer: d.footer ? str(d.footer, 2000) : '',
     signatureImage: d.signatureImage ? str(d.signatureImage, 400_000) : '',
+    dailyLimit: d.dailyLimit === undefined || d.dailyLimit === null ? undefined : Number(d.dailyLimit),
   };
 }
 

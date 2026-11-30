@@ -326,6 +326,7 @@ function Channels({ home, onEdit, onChange }: { home: Home; onEdit(c: FlowChanne
               <Text size="sm" c="dimmed" mt="xs">
                 {c.phone ? formatPhone(c.phone) : 'Número não informado'}
                 {c.profileName ? ` · ${c.profileName}` : ''}
+                {` · hoje ${c.sentToday ?? 0} de ${c.dailyLimit ?? 25} mensagens`}
               </Text>
             )}
             {c.kind !== 'EMAIL' && (

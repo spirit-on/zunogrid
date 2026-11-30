@@ -6,7 +6,7 @@ import { loggedIn, withApps } from './helpers.mjs';
 const OWNER = 'dona@exemplo.com';
 const ANA = 'ana@exemplo.com';
 const LEITOR = 'leitor@exemplo.com';
-const ALWAYS = { newPerDay: 2, intervalMinutes: 2, days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24, finishAfterDays: 3 };
+const ALWAYS = { newPerDay: 2, intervalMinutes: 2, days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24, finishAfterDays: 3, humanRoutine: false };
 
 /** uazapi falsa: guarda o que foi enviado; `sem` = números sem WhatsApp. */
 function fakeUazapi(env, opts = {}) {
@@ -264,6 +264,50 @@ describe('flow', () => {
     later(8);
     await tick();
     assert.equal(sent.length, 2);
+  });
+
+  test('limite do número por dia (somando os fluxos) e rotina de gente (almoço)', async () => {
+    const { env, org, t, tick, later } = await setup();
+    const sent = fakeUazapi(env);
+    await assert.rejects(
+      () => env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://lim.uazapi.com', token: 'limite-123', dailyLimit: 0 }),
+      /Limite por dia do número/,
+    );
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://lim.uazapi.com', token: 'limite-123', dailyLimit: 2 });
+    assert.equal(channel.dailyLimit, 2);
+    const steps = [{ id: 'a', waitDays: 0, variants: ['Oi'], subject: '' }];
+    const schedule = { ...ALWAYS, newPerDay: 10, intervalMinutes: 1 };
+    const a = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'A', channelId: channel.id, steps, schedule, notify: [] });
+    const b = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'B', channelId: channel.id, steps, schedule, notify: [] });
+    await env.gs.addFlowLeads(t(ANA), a.id, { kind: 'LIST', text: '11911111111\n11922222222' });
+    await env.gs.addFlowLeads(t(ANA), b.id, { kind: 'LIST', text: '11933333333\n11944444444' });
+    await env.gs.setFlowStatus(t(ANA), a.id, 'RUNNING');
+    await env.gs.setFlowStatus(t(ANA), b.id, 'RUNNING');
+    for (let i = 0; i < 4; i++) {
+      await tick();
+      later(2);
+    }
+    assert.equal(sent.length, 2, 'o número para no limite do dia');
+    assert.equal((await env.gs.getFlowHome(t(OWNER), org.id)).channels[0].sentToday, 2);
+    later(24 * 60);
+    await tick();
+    assert.equal(sent.length, 3, 'no dia seguinte volta');
+
+    // Rotina de gente: 12h40 de Brasília é sempre almoço (começa entre 11h45 e 12h29 e dura pelo menos 1 h); 15h, nunca.
+    await env.gs.saveFlow(t(ANA), org.id, { id: b.id, name: 'B', channelId: channel.id, steps, schedule: { ...schedule, humanRoutine: true }, notify: [] });
+    await env.gs.setFlowStatus(t(ANA), a.id, 'PAUSED');
+    const at = (h, m) => {
+      const now = new Date(Date.now() + env.state.clockOffset);
+      const target = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, h + 3, m);
+      env.state.clockOffset += target - now.getTime();
+    };
+    at(12, 40);
+    await tick();
+    const before = sent.length;
+    assert.equal(sent.length, before, 'no almoço não manda');
+    at(15, 0);
+    await tick();
+    assert.equal(sent.length, before + 1, 'à tarde manda');
   });
 
   test('público do CRM: oportunidade ligada a uma empresa usa o nome dela em {{empresa}}', async () => {

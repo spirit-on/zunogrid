@@ -248,6 +248,8 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         signature: input.kind === 'EMAIL' ? (input.signature ?? '').trim() : '',
         layout: input.kind === 'EMAIL' && input.layout === 'BRAND' ? 'BRAND' : 'SIMPLE',
         color: input.color || '#6a2bbd',
+        dailyLimit: input.dailyLimit ?? current?.dailyLimit ?? 25,
+        sentToday: current?.sentToday ?? 0,
         logo: input.kind === 'EMAIL' ? (input.logo ?? '') : '',
         footer: input.kind === 'EMAIL' ? (input.footer ?? '').trim() : '',
         signatureImage: input.kind === 'EMAIL' ? (input.signatureImage ?? '') : '',

@@ -446,6 +446,12 @@ function Schedule({
               label={`Etiquetas do WhatsApp Business: “${FLOW_WA_LABELS.sent}” ao enviar e “${FLOW_WA_LABELS.replied}” quando responder`}
               description="Criadas no número se não existirem. Em WhatsApp comum (sem etiquetas), o envio segue sem elas."
             />
+            <Switch
+              checked={s.humanRoutine}
+              onChange={(e) => set({ humanRoutine: e.currentTarget.checked })}
+              label="Rotina de gente"
+              description="Cada dia começa até 45 min depois e para até 30 min antes do horário, pausa 1h–1h30 para o almoço (perto do meio-dia) e, de vez em quando, espera 2 a 3 vezes o intervalo. A mesma rotina vale para todos os fluxos do número."
+            />
           </Stack>
         </Card>
       )}

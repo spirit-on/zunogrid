@@ -1,7 +1,8 @@
-import { Alert, Anchor, Button, ColorInput, FileButton, Group, Image, Modal, PasswordInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { Alert, Anchor, Button, ColorInput, FileButton, Group, Image, Modal, NumberInput, PasswordInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useMemo, useState } from 'react';
 import {
+  FLOW_CHANNEL_DAILY,
   FLOW_CHANNEL_KINDS,
   FLOW_EMAIL_COLORS,
   FLOW_EMAIL_DEFAULT_COLOR,
@@ -46,6 +47,7 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
     logo: channel?.logo ?? '',
     footer: channel?.footer ?? '',
     signatureImage: channel?.signatureImage ?? '',
+    dailyLimit: channel?.dailyLimit ?? FLOW_CHANNEL_DAILY.default,
   });
   const [logoError, setLogoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -127,6 +129,14 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
                 onChange={(e) => set({ token: e.currentTarget.value })}
                 required={!channel}
                 autoComplete="off"
+              />
+              <NumberInput
+                label="Limite de mensagens por dia neste número"
+                description="Somando todos os fluxos que usam este WhatsApp (1ª mensagem, follow-ups e despedidas). Número novo: 20–30."
+                min={1}
+                max={FLOW_CHANNEL_DAILY.max}
+                value={input.dailyLimit}
+                onChange={(v) => set({ dailyLimit: Number(v) || 1 })}
               />
               <Alert variant="light" color="blue">
                 No painel da uazapi, abra a instância (já conectada ao WhatsApp pelo QR code) e copie o endereço do servidor e o token.

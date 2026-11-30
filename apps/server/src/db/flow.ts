@@ -5,7 +5,8 @@ import { orgRepository } from './repository';
  * App Flow (ver packages/shared/src/flow.ts).
  * - `flow_canais`: conexões. `tipo` WHATSAPP_UAZAPI | EMAIL; `servidor` e `token` da uazapi (o token só no
  *   servidor; as regras do Firestore negam tudo ao navegador); `segredo` vai no endereço do webhook. `proximo_envio`
- *   (WhatsApp): o número não manda nada antes disso, somando todos os fluxos dele.
+ *   (WhatsApp): o número não manda nada antes disso, somando todos os fluxos dele; `limite_dia` (vazio = o padrão de
+ *   `FLOW_CHANNEL_DAILY`), `dia`/`enviados_dia`: quantas mensagens o número mandou hoje (Brasília).
  * - `flow_fluxos`: `etapas` e `ritmo` em JSON; `estado` DRAFT | RUNNING | PAUSED | FINISHED. A fila anda por número:
  *   `fila_pos` é o próximo `ordem` a tentar e `fila_total` quantos já entraram (o id da pessoa é
  *   `<fluxo>_<ordem com 6 dígitos>`, então pegar a próxima é uma leitura só). `proximo_envio`: não envia antes disso
@@ -40,6 +41,9 @@ export const flowChannels = orgRepository('flow_canais', [
   'rodape',
   'assinatura_img',
   'proximo_envio',
+  'limite_dia',
+  'dia',
+  'enviados_dia',
   'criado_em',
   'criado_por',
 ] as const);

@@ -45,7 +45,14 @@ export interface FlowChannel {
   footer: string;
   /** E-mail: imagem da assinatura (data URL PNG/JPEG) ou ''. */
   signatureImage: string;
+  /** WhatsApp: no máximo tantas mensagens por dia no número, somando todos os fluxos (`FLOW_CHANNEL_DAILY`). */
+  dailyLimit: number;
+  /** WhatsApp: mensagens que o número já mandou hoje (Brasília). */
+  sentToday: number;
 }
+
+/** Limite diário do número (WhatsApp): padrão e máximo. */
+export const FLOW_CHANNEL_DAILY = { default: 25, max: 300 } as const;
 
 export interface FlowChannelInput {
   id: string | null;
@@ -62,6 +69,7 @@ export interface FlowChannelInput {
   logo?: string;
   footer?: string;
   signatureImage?: string;
+  dailyLimit?: number;
 }
 
 export const FLOW_EMAIL_LIMITS = { senderName: 60, signature: 500 } as const;
@@ -101,6 +109,11 @@ export interface FlowSchedule {
   saveToPhone: boolean;
   /** Só WhatsApp Business: etiqueta "Prospecção" ao enviar e "Respondeu" quando a pessoa responde (`FLOW_WA_LABELS`). */
   waLabels: boolean;
+  /**
+   * Só WhatsApp: rotina de gente (`flowHumanDay`): cada dia começa um pouco depois e para um pouco antes do horário,
+   * pausa para o almoço e, de vez em quando, o intervalo entre envios é bem maior.
+   */
+  humanRoutine: boolean;
 }
 
 /** Etiquetas do WhatsApp Business postas pelo Flow (criadas no número se não existirem). */
@@ -143,7 +156,7 @@ export interface FlowActivity {
   repliedAt: string | null;
 }
 
-export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3, saveToPhone: true, waLabels: true };
+export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3, saveToPhone: true, waLabels: true, humanRoutine: true };
 
 export type FlowLeadState = 'QUEUED' | 'ACTIVE' | 'REPLIED' | 'FINISHED' | 'FAILED' | 'OPTED_OUT' | 'REMOVED';
 
@@ -354,11 +367,46 @@ export function parseFlowList(text: string): { name: string; phone: string; emai
 }
 
 /** Dia da semana e hora em Brasília. */
-export function brazilClock(now: Date = new Date()): { day: number; hour: number; date: string } {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+export function brazilClock(now: Date = new Date()): { day: number; hour: number; minute: number; date: string } {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
   const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
-  return { day, hour: Number(get('hour')) % 24, date: `${get('year')}-${get('month')}-${get('day')}` };
+  return { day, hour: Number(get('hour')) % 24, minute: Number(get('minute')) || 0, date: `${get('year')}-${get('month')}-${get('day')}` };
+}
+
+/** Sorteio repetível (mesma semente = mesma sequência): a rotina do dia não muda a cada rodada. */
+function seededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Rotina de um dia do número (em minutos desde 0h de Brasília), sorteada pela semente (o canal) e pela data: começa
+ * até 45 min depois do início, para até 30 min antes do fim e, se o horário cobre o meio do dia, almoça (começa entre
+ * 11h45 e 12h30, dura de 60 a 90 min).
+ */
+export function flowHumanDay(seed: string, date: string, schedule: Pick<FlowSchedule, 'startHour' | 'endHour'>): { start: number; end: number; lunch: [number, number] | null } {
+  const r = seededRandom(`${seed}|${date}`);
+  const start = schedule.startHour * 60 + Math.floor(r() * 45);
+  const end = Math.max(start + 30, schedule.endHour * 60 - Math.floor(r() * 30));
+  const lunchStart = 11 * 60 + 45 + Math.floor(r() * 45);
+  const lunchEnd = lunchStart + 60 + Math.floor(r() * 30);
+  const lunch: [number, number] | null = schedule.startHour * 60 < lunchStart && schedule.endHour * 60 > lunchEnd ? [lunchStart, lunchEnd] : null;
+  return { start, end, lunch };
+}
+
+/** Dentro da rotina de gente do dia (além de `inFlowWindow`). */
+export function inHumanRoutine(seed: string, schedule: Pick<FlowSchedule, 'startHour' | 'endHour'>, now: Date = new Date()): boolean {
+  const { hour, minute, date } = brazilClock(now);
+  const m = hour * 60 + minute;
+  const day = flowHumanDay(seed, date, schedule);
+  return m >= day.start && m < day.end && !(day.lunch && m >= day.lunch[0] && m < day.lunch[1]);
 }
 
 export function inFlowWindow(schedule: FlowSchedule, now: Date = new Date()): boolean {
