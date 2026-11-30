@@ -139,7 +139,7 @@ O `viewport` é definido em `apps/web/index.html`.
 
 ## Organizações > Apps (estilo Odoo)
 
-- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Desempenho, Documentos, Conversas, Reuniões, OKRs, Assinar).
+- Hierarquia: **Organização > Apps** (Kanban, Contatos, CRM, Formulários, Roleta, Retrospectiva, Planning Poker, Quiz, Produtos, Financeiro, RH, Desempenho, Agenda, Documentos, Conversas, Reuniões, OKRs, Assinar).
   Fluxo: `#/organizacoes` → `#/o/:orgKey` (lançador de apps da org) → `#/o/:orgKey/<app>`. O app Kanban (id
   `projetos`) lista os projetos (`#/o/:orgKey/projetos`) e abre o quadro de cada um em `#/o/:orgKey/projetos/:projectKey`;
   criar e editar projetos é do Administrador do app.
@@ -230,6 +230,25 @@ O `viewport` é definido em `apps/web/index.html`.
   responde uma vez ou dispensa). Telas: `desempenho` (o que falta fazer, pedidos para mim), `desempenho/ciclos`,
   `…/ciclos/:id` (etapas, andamento, distribuição dos conceitos), `…/avaliacoes/:id`, `…/feedbacks`; e a aba
   Desempenho na ficha do RH (`getPerfPerson`).
+- **App Agenda** (`apps/web/src/apps/agenda`, `apps/server/src/agenda`, `packages/shared/src/agenda.ts`; coleções
+  `agenda_eventos` e `agenda_convites`; id do app `agenda`): eventos com horário (ISO) ou dia inteiro (AAAA-MM-DD, fim
+  inclusivo), local, descrição, lembrete (`AGENDA_REMINDERS`), privado e, opcional, uma sala das Reuniões criada junto
+  (`withMeeting`, avulsa). **Participantes** (JSON `participantes`): da org (pelo cadastro) ou **de fora** (e-mail),
+  cada um **obrigatório ou opcional**, com resposta (`PENDING | ACCEPTED | TENTATIVE | DECLINED`), recado e
+  **sugestão de horário** (`proposeAgendaTime`; quem organiza aplica com "Usar este horário"). Mudar o horário volta as
+  respostas para "sem resposta" e soma `sequencia` (o `SEQUENCE` do .ics). **Índice** `agenda_convites` (id
+  `<evento>_<chave>_<mês>`): uma linha por pessoa da org (quem organiza e convidados) por mês que o evento toca, para
+  achar a agenda de alguém só por igualdade (`org_id`, `email`, `mes`), refeito a cada gravação; a linha do 1º mês leva
+  o `lembrete` (janela de 10 min em UTC) e a `chatTasks` manda o push (`runAgendaReminders`, tipo `agenda`; quem
+  recusou não recebe). **Conflito**: `checkAgendaConflicts` antes de salvar (eu + convidados da org; quem recusou não
+  conta); a tela mostra e deixa "Marcar mesmo assim". **Ver a agenda de outra pessoa** da org (seletor "Agenda de");
+  privado aparece como "Ocupado" (`busyOnly`, sem detalhes) para quem não participa (o Administrador do app vê).
+  Avisos: convite, mudança de horário e cancelamento para os convidados da org (central + push); respostas e
+  sugestões para quem organiza; **externos** recebem e-mail com o `.ics` anexado (`method=REQUEST`/`CANCEL`,
+  `buildIcs` no shared; anexos do e-mail em `Email.attachments`). Na tela: "Baixar .ics" (PUBLISH) e link do Google
+  Agenda (`googleCalendarUrl`). Papéis: Leitor vê e responde aos convites; Editor cria; quem organiza ou o
+  Administrador do app edita e cancela. Telas: semana (≥ 62em), mês e lista (padrão no celular); `?evento=<id>` abre o
+  evento (link das notificações).
 - **App Contatos** (`apps/web/src/apps/contacts`, `apps/server/src/contacts`): pessoas e empresas da org (coleções
   `contatos` e `marcadores_contato`). Qualquer membro lê, cria e edita; excluir contato e renomear/excluir marcador
   é de quem gerencia. A listagem não traz foto nem notas (pesam); a ficha busca o contato completo

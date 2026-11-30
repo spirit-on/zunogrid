@@ -207,6 +207,8 @@ describe('superfície', () => {
 
   test('coleções declaradas', () => {
     assert.deepEqual([...declaredTables.keys()].sort(), [
+      'agenda_convites',
+      'agenda_eventos',
       'anexos',
       'bloqueios_login',
       'chat_avisos',

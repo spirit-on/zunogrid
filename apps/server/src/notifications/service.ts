@@ -37,7 +37,7 @@ export async function bump(email: string, last?: { title: string; body: string; 
 }
 
 /** App de cada tipo de aviso (quem está sem acesso ao app não recebe). */
-const APP_OF: Record<NotifyKind, AppId> = { conversas: 'conversas', feed: 'conversas', projetos: 'projetos', crm: 'crm', rh: 'rh', desempenho: 'desempenho', okrs: 'okrs', formularios: 'formularios' };
+const APP_OF: Record<NotifyKind, AppId> = { conversas: 'conversas', feed: 'conversas', projetos: 'projetos', crm: 'crm', rh: 'rh', desempenho: 'desempenho', okrs: 'okrs', formularios: 'formularios', agenda: 'agenda' };
 
 async function deliver(orgId: string, email: string, notice: Notice): Promise<void> {
   if (!(await stillInOrg(orgId, email)) || !(await canUseApp(orgId, email, APP_OF[notice.kind]))) return;

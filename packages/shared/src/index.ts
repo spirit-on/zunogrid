@@ -51,6 +51,7 @@ import type { Meeting, MeetingGuestEntry, MeetingInput, MeetingInvite, MeetingJo
 import type { HrAbsence, HrAbsenceInput, HrCatalogInput, HrCatalogItem, HrOverview, HrPerson, HrPersonDetail, HrPersonInput, HrSelfInput } from './hr';
 import type { ProfileInput, UserProfile } from './profile';
 import type { NotificationPrefs, NotificationsPage } from './notifications';
+import type { AgendaConflict, AgendaEvent, AgendaEventInput, AgendaResponse, AgendaView } from './agenda';
 import type { PerfCycleDetail, PerfCycleInput, PerfCycleStatus, PerfEvaluation, PerfFeedback, PerfFeedbackInput, PerfGoal, PerfHome, PerfPersonView, PerfRequest, PerfReview, PerfCycle } from './performance';
 import type { FeedComment, FeedPage, FeedPost, FeedPostInput } from './feed';
 import type { OkrCheckInInput, OkrCycle, OkrKeyResultInput, OkrObjective, OkrObjectiveDetail, OkrObjectiveInput, OkrOverview } from './okrs';
@@ -153,7 +154,7 @@ export interface EntityInput {
  * Apps (módulos) de cada organização, como no Odoo. O catálogo vive aqui; a organização guarda só quais
  * estão desligados (coluna `apps_desligados`), então um app novo nasce ligado em todas as orgs.
  */
-export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'desempenho', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
+export const APP_IDS = ['projetos', 'contatos', 'crm', 'formularios', 'produtos', 'financeiro', 'rh', 'desempenho', 'agenda', 'documentos', 'conversas', 'reunioes', 'okrs', 'assinar', 'roleta', 'retro', 'poker', 'quiz'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 /** Categorias da loja de aplicativos, na ordem da barra lateral. */
@@ -293,6 +294,23 @@ export const APPS: readonly AppDefinition[] = [
       'Resultado liberado ao encerrar o ciclo',
       'Feedback contínuo e pedidos de feedback',
       'Client input na ficha da pessoa',
+    ],
+    status: 'ready',
+  },
+  {
+    id: 'agenda',
+    name: 'Agenda',
+    description: 'Eventos e reuniões com convite, conflito de agenda e lembrete.',
+    category: 'produtividade',
+    details:
+      'A agenda da organização: marque eventos com gente da org e de fora (obrigatórios ou opcionais), veja os conflitos de horário antes de marcar, receba as respostas (vai, talvez, não vai ou outro horário), crie a sala de reunião junto, veja a agenda dos colegas e abra tudo no seu calendário (Google, Outlook, Apple) pelo arquivo .ics.',
+    features: [
+      'Convites com resposta e sugestão de outro horário',
+      'Aviso de conflito de agenda',
+      'Participantes obrigatórios, opcionais e de fora da org',
+      'Lembrete por notificação no celular e no computador',
+      'Arquivo .ics e link para o Google Agenda',
+      'Agenda dos colegas (evento privado aparece como "Ocupado")',
     ],
     status: 'ready',
   },
@@ -490,6 +508,7 @@ export const APP_DATA_SUMMARY: Partial<Record<AppId, string>> = {
   projetos: 'os projetos e os quadros (itens, comentários, histórico e anexos)',
   okrs: 'os ciclos, objetivos, resultados-chave e check-ins',
   desempenho: 'os ciclos, as avaliações, os feedbacks e os pedidos de feedback',
+  agenda: 'os eventos e os convites',
   rh: 'as fichas das pessoas (com currículos), a estrutura (departamentos, filiais e skills) e as ausências',
   contatos: 'os contatos e marcadores',
   crm: 'o funil, as oportunidades, tarefas, histórico, anexos e os formulários enviados pelas oportunidades',
@@ -620,6 +639,7 @@ export * from './feed';
 export * from './hr';
 export * from './profile';
 export * from './notifications';
+export * from './agenda';
 export * from './performance';
 
 /**
@@ -837,6 +857,17 @@ export interface ServerApi {
   setNotificationPrefs(token: string, prefs: NotificationPrefs): NotificationPrefs;
   /** Manda um push de teste para os meus aparelhos (quantos receberam). */
   sendTestNotification(token: string): number;
+  /*
+   * App Agenda. `person` null = a minha; outro e-mail da org = a agenda dele (privado vira "Ocupado"). Meses AAAA-MM.
+   */
+  getAgenda(token: string, orgId: string, from: string, to: string, person: string | null): AgendaView;
+  getAgendaEvent(token: string, eventId: string): AgendaEvent;
+  /** Quem já tem compromisso no horário (aviso; dá para marcar mesmo assim). */
+  checkAgendaConflicts(token: string, orgId: string, input: AgendaEventInput): AgendaConflict[];
+  saveAgendaEvent(token: string, orgId: string, input: AgendaEventInput): AgendaEvent;
+  cancelAgendaEvent(token: string, eventId: string): void;
+  respondAgendaEvent(token: string, eventId: string, response: AgendaResponse, note: string): AgendaEvent;
+  proposeAgendaTime(token: string, eventId: string, start: string, end: string, note: string): AgendaEvent;
   getMyProfile(token: string): UserProfile;
   saveMyProfile(token: string, input: ProfileInput): UserProfile;
   /** Data URL de áudio (null apaga). */

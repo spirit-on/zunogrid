@@ -87,6 +87,20 @@ const ICONS: Record<AppId, ReactNode> = {
       <path d="M48.5 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill={C.dourado} />
     </>
   ),
+  // Folha de calendário com a argola e o dia marcado.
+  agenda: (
+    <>
+      <rect x="8" y="12" width="48" height="44" rx="8" fill={C.roxo} />
+      <rect x="8" y="12" width="48" height="13" rx="6" fill={C.coral} />
+      <rect x="18" y="6" width="6" height="12" rx="3" fill={C.profundo} />
+      <rect x="40" y="6" width="6" height="12" rx="3" fill={C.profundo} />
+      <rect x="17" y="32" width="9" height="8" rx="2" fill="#fff" opacity="0.55" />
+      <rect x="30" y="32" width="9" height="8" rx="2" fill={C.dourado} />
+      <rect x="43" y="32" width="5" height="8" rx="2" fill="#fff" opacity="0.55" />
+      <rect x="17" y="44" width="9" height="7" rx="2" fill="#fff" opacity="0.55" />
+      <rect x="30" y="44" width="9" height="7" rx="2" fill="#fff" opacity="0.55" />
+    </>
+  ),
   // Folhas empilhadas.
   documentos: (
     <>

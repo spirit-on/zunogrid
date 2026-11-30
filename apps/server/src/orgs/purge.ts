@@ -82,6 +82,7 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
   ],
   rh: [attachmentRows('rh'), plain('rh_ausencias'), plain('rh_pessoas'), plain('rh_catalogo'), attachmentFiles('rh')],
   desempenho: [plain('desempenho_pedidos'), plain('desempenho_feedbacks'), plain('desempenho_avaliacoes'), plain('desempenho_ciclos')],
+  agenda: [plain('agenda_convites'), plain('agenda_eventos')],
   okrs: [plain('okr_checkins'), plain('okr_krs'), plain('okr_objetivos'), plain('okr_ciclos')],
   contatos: [plain('contatos'), plain('marcadores_contato')],
   crm: [

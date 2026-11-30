@@ -1,0 +1,233 @@
+/* Agenda: celular primeiro (lista); semana e mês a partir de 62em. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.period {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-weight: 700;
+}
+
+/* Só a primeira letra maiúscula ("Seg., 23 de nov."). */
+.period::first-letter,
+.weekHead::first-letter,
+.listDay::first-letter {
+  text-transform: uppercase;
+}
+
+/* Semana: horas à esquerda, um dia por coluna. */
+.week {
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  overflow: hidden;
+}
+
+.weekHead {
+  padding: 6px 4px;
+  text-align: center;
+  font-size: var(--mantine-font-size-xs);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-left: 1px solid var(--mantine-color-default-border);
+}
+
+.weekHead[data-today] {
+  color: var(--mantine-color-brand-6);
+  font-weight: 700;
+}
+
+.allDay {
+  min-height: 28px;
+  padding: 2px;
+  border-left: 1px solid var(--mantine-color-default-border);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scroller {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  height: calc(100dvh - 300px);
+  min-height: 360px;
+  overflow-y: auto;
+}
+
+.hours {
+  position: relative;
+}
+
+.hourLabel {
+  height: 48px;
+  padding-right: 6px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+  transform: translateY(-7px);
+}
+
+.dayCol {
+  position: relative;
+  border-left: 1px solid var(--mantine-color-default-border);
+  background-image: linear-gradient(var(--mantine-color-default-border) 1px, transparent 1px);
+  background-size: 100% 48px;
+  cursor: pointer;
+}
+
+.dayCol[data-today] {
+  background-color: light-dark(rgba(106, 43, 189, 0.04), rgba(106, 43, 189, 0.08));
+}
+
+.now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px solid var(--mantine-color-red-6);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.event {
+  position: absolute;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--mantine-radius-xs);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  color: #fff;
+  background: var(--mantine-color-brand-6);
+  border: 1px solid var(--mantine-color-brand-7);
+  cursor: pointer;
+  z-index: 1;
+}
+
+.chip {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 2px 6px;
+  border-radius: var(--mantine-radius-xs);
+  font-size: 12px;
+  text-align: left;
+  color: #fff;
+  background: var(--mantine-color-brand-6);
+  border: 1px solid var(--mantine-color-brand-7);
+  cursor: pointer;
+}
+
+/* Sem resposta: tracejado; talvez: listrado; recusado/cancelado: riscado; de outra pessoa (ocupado): cinza. */
+.event[data-state='pending'],
+.chip[data-state='pending'] {
+  color: var(--mantine-color-brand-7);
+  background: var(--mantine-color-body);
+  border-style: dashed;
+}
+
+.event[data-state='tentative'],
+.chip[data-state='tentative'] {
+  background: repeating-linear-gradient(45deg, var(--mantine-color-brand-6), var(--mantine-color-brand-6) 6px, var(--mantine-color-brand-5) 6px, var(--mantine-color-brand-5) 12px);
+}
+
+.event[data-state='declined'],
+.chip[data-state='declined'],
+.event[data-state='canceled'],
+.chip[data-state='canceled'] {
+  color: var(--mantine-color-dimmed);
+  background: var(--mantine-color-default-hover);
+  border-color: var(--mantine-color-default-border);
+  text-decoration: line-through;
+}
+
+.event[data-state='busy'],
+.chip[data-state='busy'] {
+  color: var(--mantine-color-text);
+  background: var(--mantine-color-gray-3);
+  border-color: var(--mantine-color-gray-4);
+}
+
+/* Mês. */
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  background: var(--mantine-color-body);
+}
+
+.monthCell {
+  min-height: 104px;
+  padding: 4px;
+  border-left: 1px solid var(--mantine-color-default-border);
+  border-top: 1px solid var(--mantine-color-default-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.monthCell[data-out] {
+  opacity: 0.45;
+}
+
+.monthDay {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.monthDay[data-today] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--mantine-color-brand-6);
+}
+
+/* Lista (celular). */
+.listDay {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 700;
+  padding: 8px 0 4px;
+}
+
+.listItem {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-left: 4px solid var(--mantine-color-brand-6);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+  text-align: left;
+}
+
+.listItem[data-state='pending'] {
+  border-left-style: dashed;
+}
+
+.listItem[data-state='declined'],
+.listItem[data-state='canceled'] {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.listItem[data-state='busy'] {
+  border-left-color: var(--mantine-color-gray-5);
+}

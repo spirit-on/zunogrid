@@ -248,7 +248,7 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
   };
 
   const mailer: Mailer = {
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, attachments }) {
       const apiKey = config('RESEND_API_KEY');
       if (!apiKey) throw new Error('RESEND_API_KEY não configurada: e-mail não enviado.');
       const response = await fetch('https://api.resend.com/emails', {
@@ -261,6 +261,7 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
           subject,
           text,
           html,
+          ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, content_type: a.contentType })) } : {}),
         }),
       });
       // O corpo do erro do Resend explica o motivo (ex.: domínio não verificado); vai para o log.

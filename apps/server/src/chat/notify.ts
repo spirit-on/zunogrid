@@ -27,6 +27,7 @@ import { memberId, notifyOf, type ConversationContext } from './service';
 import { wantsPush } from '../notifications/prefs';
 import { canUseApp } from '../orgs/access';
 import { bump, purgeOldNotifications } from '../notifications/service';
+import { runAgendaReminders } from '../agenda/service';
 
 /**
  * Avisos do Conversas. Push (Web Push com VAPID; as chaves nascem no servidor e ficam em `_config/push`) para quem tem
@@ -204,6 +205,7 @@ export async function doNotDisturb(orgId: string, email: string): Promise<boolea
  */
 export async function runChatTasks(): Promise<void> {
   await purgeOldNotifications().catch((e) => console.warn('[notify] limpeza falhou', e));
+  await runAgendaReminders().catch((e) => console.warn('[agenda] lembretes falharam', e));
   const at = Date.now();
   const notices = (await allChatRows('chat_avisos')).filter((n) => Date.parse(n.data.vence_em) <= at);
   const byEmail = new Map<string, typeof notices>();

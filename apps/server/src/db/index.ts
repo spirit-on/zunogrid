@@ -13,6 +13,7 @@ export * from './kanban';
 export * from './okrs';
 export * from './hr';
 export * from './performance';
+export * from './agenda';
 export * from './profiles';
 export * from './notifications';
 export * from './forms';

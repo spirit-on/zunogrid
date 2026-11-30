@@ -111,6 +111,12 @@ export function PrivacyPolicy() {
               acima dela e o Administrador do app.
             </>,
             <>
+              <b>Agenda:</b> os eventos (título, horário, local, descrição), quem foi convidado (inclusive e-mails de
+              pessoas de fora da organização, que recebem o convite por e-mail com o arquivo .ics) e as respostas e
+              sugestões de horário de cada um. Membros da organização veem a agenda uns dos outros; evento privado
+              aparece para os outros só como "Ocupado".
+            </>,
+            <>
               <b>Notificações:</b> os avisos da central (o sino: o que aconteceu nos apps, com o título e um trecho, guardados
               por cerca de 3 meses), as suas preferências de push e, se você ativar, o endereço de notificação do seu
               navegador ou celular, usado só para mandar esses avisos.

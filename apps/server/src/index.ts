@@ -26,6 +26,7 @@ import { hrApi } from './api/hr';
 import { profileApi } from './api/profile';
 import { performanceApi } from './api/performance';
 import { notificationsApi } from './api/notifications';
+import { agendaApi } from './api/agenda';
 
 // Garante em tempo de compilação que o server implementa o contrato do front.
 export const handlers: ServerImpl = {
@@ -45,6 +46,7 @@ export const handlers: ServerImpl = {
   ...profileApi,
   ...performanceApi,
   ...notificationsApi,
+  ...agendaApi,
   ...retroApi,
   ...pokerApi,
   ...quizApi,

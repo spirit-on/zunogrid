@@ -71,6 +71,8 @@ export interface Email {
   subject: string;
   text: string;
   html: string;
+  /** Anexos (conteúdo em base64), ex.: o convite .ics da Agenda. */
+  attachments?: { filename: string; content: string; contentType?: string }[];
 }
 
 export interface Mailer {
