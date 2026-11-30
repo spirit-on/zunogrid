@@ -260,8 +260,8 @@ O `viewport` é definido em `apps/web/index.html`.
   "Flow: sem resposta" ou "Flow: não contatar" (`FLOW_RESULT_TAGS`). `replyStageId`: ao responder, cria a oportunidade
   nessa etapa (`automationCreateDeal` em `crm/service.ts`: contato, responsável = quem criou o fluxo, origem
   `Flow: <nome>`, meio WhatsApp/E-mail, roteiro da etapa) ou move a que a pessoa já tem (`automationMoveDeal`; fechada
-  não reabre), com a resposta como nota; fluxo novo já vem com a 1ª etapa em andamento. `finishLost`: sem resposta no
-  fim, a oportunidade vira perdida. Lead guarda `contato_id`/`oportunidade_id`; o bloco "Flow" na ficha do contato e
+  não reabre), com a resposta como nota; fluxo novo já vem com a 1ª etapa em andamento. `finishAction`: sem resposta no
+  fim, a oportunidade vai para os Adormecidos (padrão), vira perdida ou fica (fluxo antigo com `finishLost` = perdida). Lead guarda `contato_id`/`oportunidade_id`; o bloco "Flow" na ficha do contato e
   da oportunidade vem de `getFlowActivity` (`apps/flow/FlowActivityCard`).
 - **App Agenda** (`apps/web/src/apps/agenda`, `apps/server/src/agenda`, `packages/shared/src/agenda.ts`; coleções
   `agenda_eventos` e `agenda_convites`; id do app `agenda`): eventos com horário (ISO) ou dia inteiro (AAAA-MM-DD, fim

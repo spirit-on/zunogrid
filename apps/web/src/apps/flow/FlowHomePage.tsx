@@ -204,7 +204,7 @@ function NewFlowModal({ channels, onClose, onCreated }: { channels: FlowChannel[
         ],
         schedule: { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 },
         notify: [],
-        crm: { saveContacts: true, replyStageId, finishLost: false },
+        crm: { saveContacts: true, replyStageId, finishAction: 'SLEEPING' },
       });
       onCreated(flow.id);
     } catch (e) {

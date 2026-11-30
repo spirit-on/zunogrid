@@ -1,4 +1,4 @@
-import type { FlowAudience, FlowChannelInput, FlowInput, FlowLeadState, FlowSchedule, FlowStep, ServerImpl } from '@smarthub/shared';
+import { FLOW_FINISH_ACTIONS, type FlowAudience, type FlowChannelInput, type FlowFinishAction, type FlowInput, type FlowLeadState, type FlowSchedule, type FlowStep, type ServerImpl } from '@smarthub/shared';
 import { requireSession } from '../auth/guard';
 import * as flow from '../flow/service';
 import { PublicError } from '../lib/errors';
@@ -43,7 +43,7 @@ function parseFlow(value: unknown): FlowInput {
     steps,
     schedule,
     notify: strings(d.notify, 20, 254),
-    crm: { saveContacts: crm.saveContacts !== false, replyStageId: crm.replyStageId ? str(crm.replyStageId, 100) : null, finishLost: crm.finishLost === true },
+    crm: { saveContacts: crm.saveContacts !== false, replyStageId: crm.replyStageId ? str(crm.replyStageId, 100) : null, finishAction: FLOW_FINISH_ACTIONS.includes(crm.finishAction as FlowFinishAction) ? (crm.finishAction as FlowFinishAction) : crm.finishLost === true ? 'LOST' : 'SLEEPING' },
   };
 }
 

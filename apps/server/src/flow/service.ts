@@ -198,7 +198,12 @@ export async function deleteFlowChannel(session: AuthSession, channelId: string)
 
 /* ------------------------------------------------------------------------------------------------- fluxos */
 
-const crmOf = (row: FlowRow): FlowCrmSettings => ({ ...FLOW_DEFAULT_CRM, ...json<Partial<FlowCrmSettings>>(row.data.crm, {}) });
+function crmOf(row: FlowRow): FlowCrmSettings {
+  const saved = json<Partial<FlowCrmSettings> & { finishLost?: boolean }>(row.data.crm, {});
+  // Fluxos gravados antes de `finishAction` tinham só `finishLost` (ligado = perdida; desligado = não mexe).
+  const finishAction = saved.finishAction ?? (saved.finishLost === undefined ? FLOW_DEFAULT_CRM.finishAction : saved.finishLost ? 'LOST' : 'NONE');
+  return { saveContacts: saved.saveContacts ?? FLOW_DEFAULT_CRM.saveContacts, replyStageId: saved.replyStageId ?? null, finishAction };
+}
 
 /** Apps da org que a automação pode usar agora (instalados; o bloqueio por perfil vale para pessoas, não para o fluxo). */
 async function orgApps(orgId: string) {
@@ -331,7 +336,7 @@ export async function saveFlow(session: AuthSession, orgId: string, input: FlowI
   const current = input.id ? await flows.byId(input.id) : null;
   if (input.id && (!current || current.data.org_id !== orgId)) throw new PublicError(NOT_FOUND);
   if (current) requireEdit(current, ctx);
-  const crm: FlowCrmSettings = { saveContacts: input.crm?.saveContacts !== false, replyStageId: null, finishLost: input.crm?.finishLost === true };
+  const crm: FlowCrmSettings = { saveContacts: input.crm?.saveContacts !== false, replyStageId: null, finishAction: input.crm?.finishAction ?? FLOW_DEFAULT_CRM.finishAction };
   if (input.crm?.replyStageId) {
     const apps = enabledApps(ctx.org);
     if (!apps.includes('crm')) throw new PublicError('Instale o app CRM para criar oportunidades nas respostas.');
@@ -929,15 +934,17 @@ async function onReplied(flow: FlowRow, lead: FlowLeadRow, text: string, optOut:
   if (dealId) await flowLeads.update(lead, { oportunidade_id: dealId, historico: pushHistory(lead, { at: now(), kind: 'INFO', text: 'Oportunidade criada no CRM.' }) });
 }
 
-/** Sem resposta no fim da jornada: marcador no contato e, se configurado, a oportunidade vira perdida. */
+/** Sem resposta no fim da jornada: marcador no contato e, se configurado, a oportunidade vai para os Adormecidos ou vira perdida. */
 async function onFinished(flow: FlowRow, lead: FlowLeadRow, ownerName: string): Promise<void> {
   const orgId = flow.data.org_id;
   const apps = await orgApps(orgId);
   const owner = { email: flow.data.dono, name: ownerName };
   if (apps.contacts && lead.data.contato_id) await automationTagContact(orgId, lead.data.contato_id, [FLOW_RESULT_TAGS.noReply], owner.email);
-  if (!apps.crm || !crmOf(flow).finishLost || !lead.data.oportunidade_id) return;
-  const lost = (await automationStages(orgId)).find((st) => st.kind === 'LOST');
-  if (lost) await automationMoveDeal(orgId, lead.data.oportunidade_id, lost.id, `Sem resposta na prospecção (Flow "${flow.data.nome}")`, '', owner);
+  const action = crmOf(flow).finishAction;
+  if (!apps.crm || action === 'NONE' || !lead.data.oportunidade_id) return;
+  const reason = `Sem resposta na prospecção (Flow "${flow.data.nome}")`;
+  const target = (await automationStages(orgId)).find((st) => st.kind === action);
+  if (target) await automationMoveDeal(orgId, lead.data.oportunidade_id, target.id, action === 'LOST' ? reason : '', action === 'SLEEPING' ? `${reason}.` : '', owner);
 }
 
 /** Bloco "Flow" na ficha do contato ou da oportunidade: em quais fluxos a pessoa está. Sem o app Flow: vazio. */

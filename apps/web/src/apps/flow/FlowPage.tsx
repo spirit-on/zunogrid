@@ -38,6 +38,7 @@ import {
   formatPhone,
   renderFlowText,
   type FlowAudience,
+  type FlowFinishAction,
   type FlowChannel,
   type FlowDefinition,
   type FlowInput,
@@ -486,11 +487,17 @@ function CrmSettings({ draft, onChange }: { draft: FlowInput; onChange(d: FlowIn
               onChange={(v) => set({ replyStageId: v || null })}
               allowDeselect={false}
             />
-            <Switch
-              label="Sem resposta no fim: marcar a oportunidade como perdida"
-              description="Vale para quem tem oportunidade (veio do CRM). Motivo: “Sem resposta na prospecção”."
-              checked={draft.crm.finishLost}
-              onChange={(e) => set({ finishLost: e.currentTarget.checked })}
+            <Select
+              label="Sem resposta no fim da jornada"
+              description="Vale para quem tem oportunidade (veio do CRM). Adormecidos: ninguém disse não, dá para tentar de novo mais tarde, fora do total do funil. Perdida: motivo “Sem resposta na prospecção”."
+              data={[
+                { value: 'SLEEPING', label: 'Mover a oportunidade para Adormecidos' },
+                { value: 'LOST', label: 'Marcar a oportunidade como perdida' },
+                { value: 'NONE', label: 'Deixar a oportunidade onde está' },
+              ]}
+              value={draft.crm.finishAction}
+              onChange={(v) => set({ finishAction: (v as FlowFinishAction) ?? 'SLEEPING' })}
+              allowDeselect={false}
             />
             {draft.crm.replyStageId && !hasContacts && (
               <Text size="xs" c="orange">

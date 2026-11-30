@@ -175,7 +175,7 @@ describe('flow', () => {
     assert.equal((await env.gs.getFlow(t(OWNER), news.id)).status, 'FINISHED');
   });
 
-  test('Contatos e CRM: pessoa vira contato com marcador; resposta cria a oportunidade; sem resposta no fim = perdida', async () => {
+  test('Contatos e CRM: pessoa vira contato com marcador; resposta cria a oportunidade; sem resposta no fim = Adormecidos', async () => {
     const { env, org, t, tick, hook, later } = await setup();
     const sent = fakeUazapi(env);
     const board = await env.gs.getCrmBoard(t(ANA), org.id);
@@ -185,9 +185,16 @@ describe('flow', () => {
     const lost = board.stages.find((s) => s.kind === 'LOST');
     const steps = [{ id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}'], subject: '' }];
     const base = { id: null, name: 'Clínicas', channelId: channel.id, steps, schedule: { ...ALWAYS, finishAfterDays: 1 }, notify: [] };
-    await assert.rejects(() => env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: lost.id, finishLost: true } }), /etapa em andamento/);
-    const flow = await env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: second.id, finishLost: true } });
-    assert.deepEqual(flow.crm, { saveContacts: true, replyStageId: second.id, finishLost: true });
+    await assert.rejects(() => env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: lost.id, finishAction: 'LOST' } }), /etapa em andamento/);
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { ...base, crm: { saveContacts: true, replyStageId: second.id, finishAction: 'SLEEPING' } });
+    assert.deepEqual(flow.crm, { saveContacts: true, replyStageId: second.id, finishAction: 'SLEEPING' });
+    // Sem escolha: Adormecidos; o formato antigo (`finishLost`) ainda é aceito.
+    const plain = await env.gs.saveFlow(t(ANA), org.id, { ...base, name: 'Padrão', crm: { saveContacts: true, replyStageId: null } });
+    assert.equal(plain.crm.finishAction, 'SLEEPING');
+    const legacy = await env.gs.saveFlow(t(ANA), org.id, { ...base, name: 'Antigo', crm: { saveContacts: true, replyStageId: null, finishLost: true } });
+    assert.equal(legacy.crm.finishAction, 'LOST');
+    await env.gs.deleteFlow(t(ANA), plain.id);
+    await env.gs.deleteFlow(t(ANA), legacy.id);
 
     // Uma pessoa já é contato com oportunidade (vem do CRM); outra vem da lista.
     const existing = await env.gs.createContact(t(ANA), org.id, { kind: 'PERSON', name: 'Bia Lima', email: '', phone: '(81) 97777-0000', extraPhones: [], instagram: '', followers: null, companyId: null, jobTitle: '', document: '', stateRegistration: '', municipalRegistration: '', website: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', country: '', tags: [], notes: '', photo: null });
@@ -227,11 +234,13 @@ describe('flow', () => {
     const activity = await env.gs.getFlowActivity(t(ANA), org.id, { dealId: created.id });
     assert.deepEqual(activity.map((a) => [a.flowName, a.state, a.reply]), [['Clínicas', 'REPLIED', 'Quero saber o preço']]);
 
-    // Bia não responde: no fim, a oportunidade dela vira perdida e o contato ganha "sem resposta".
+    // Bia não responde: no fim, a oportunidade dela vai para os Adormecidos e o contato ganha "sem resposta".
     later(26 * 60);
     await tick();
+    const sleeping = board.stages.find((s) => s.kind === 'SLEEPING');
     const bia = (await env.gs.getCrmBoard(t(ANA), org.id)).deals.find((d) => d.id === dealB.id);
-    assert.equal(bia.stageId, lost.id);
+    assert.equal(bia.stageId, sleeping.id);
+    assert.ok((await env.gs.getDeal(t(ANA), dealB.id)).history.some((h) => h.kind === 'NOTE' && h.text.startsWith('Sem resposta na prospecção')));
     await refreshTags();
     assert.ok((await env.gs.listContacts(t(ANA), org.id)).find((c) => c.id === existing.id).tagIds.map(tagName).includes('Flow: sem resposta'));
     assert.equal((await env.gs.getFlowActivity(t(ANA), org.id, { contactId: existing.id }))[0].state, 'FINISHED');

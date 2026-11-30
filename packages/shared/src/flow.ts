@@ -84,11 +84,17 @@ export interface FlowCrmSettings {
   saveContacts: boolean;
   /** Ao responder: etapa do CRM onde a oportunidade é criada (ou para onde a dela vai). null = não mexe no CRM. */
   replyStageId: string | null;
-  /** Sem resposta no fim: a oportunidade (se houver) vira perdida. */
-  finishLost: boolean;
+  /**
+   * Sem resposta no fim, a oportunidade (se houver): NONE = fica onde está; SLEEPING = vai para os Adormecidos (ninguém
+   * disse não; tentar de novo mais tarde, fora do total do funil); LOST = vira perdida ("Sem resposta").
+   */
+  finishAction: FlowFinishAction;
 }
 
-export const FLOW_DEFAULT_CRM: FlowCrmSettings = { saveContacts: true, replyStageId: null, finishLost: false };
+export type FlowFinishAction = 'NONE' | 'SLEEPING' | 'LOST';
+export const FLOW_FINISH_ACTIONS: readonly FlowFinishAction[] = ['NONE', 'SLEEPING', 'LOST'];
+
+export const FLOW_DEFAULT_CRM: FlowCrmSettings = { saveContacts: true, replyStageId: null, finishAction: 'SLEEPING' };
 
 export const FLOW_RESULT_TAGS = { replied: 'Flow: respondeu', noReply: 'Flow: sem resposta', optOut: 'Flow: não contatar' } as const;
 export const flowContactTag = (flowName: string) => `Flow: ${flowName}`.slice(0, 40);
