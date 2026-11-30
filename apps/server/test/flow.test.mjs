@@ -160,7 +160,8 @@ describe('flow', () => {
     assert.equal(email.subject, 'Novidade para Cliente SA');
     assert.equal(email.replyTo, OWNER);
     const leave = new URL(email.headers['List-Unsubscribe'].slice(1, -1)).pathname;
-    assert.equal((await hook('GET', leave.replace(/.$/, '0'), null)).status, 404);
+    const forged = leave.slice(0, -1) + (leave.endsWith('0') ? '1' : '0'); // sempre diferente da verdadeira
+    assert.equal((await hook('GET', forged, null)).status, 404);
     assert.equal((await hook('POST', leave, null)).status, 200);
     assert.deepEqual((await env.gs.listFlowBlocks(t(OWNER), org.id)).map((b) => b.contact), ['bia@cliente.com']);
     later(10);
