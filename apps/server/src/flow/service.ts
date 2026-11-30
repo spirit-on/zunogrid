@@ -518,7 +518,8 @@ export async function addFlowLeads(session: AuthSession, flowId: string, audienc
   await withScriptLock(async () => {
     const fresh = (await flows.byId(flowId))!;
     const existing = await flowLeads.listWhere(ctx.orgId, { fluxo_id: flowId });
-    const seen = new Set(existing.map((l) => (email ? l.data.email : l.data.telefone)));
+    // Quem foi removido do fluxo pode voltar (entra de novo no fim da fila).
+    const seen = new Set(existing.filter((l) => l.data.estado !== 'REMOVED').map((l) => (email ? l.data.email : l.data.telefone)));
     let total = Number(fresh.data.fila_total) || 0;
     if (existing.length + candidates.length > FLOW_LIMITS.leadsPerFlow) throw new PublicError(`Um fluxo tem até ${FLOW_LIMITS.leadsPerFlow} pessoas; crie outro fluxo.`);
     const blocks = new Set((await flowBlocks().where('org_id', ctx.orgId)).map((b) => b.data.contato));

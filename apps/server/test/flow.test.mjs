@@ -178,6 +178,10 @@ describe('flow', () => {
     await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'CRM', stageIds: [open.id], tagIds: [] });
     const [lead] = await env.gs.listFlowLeads(t(ANA), flow.id, 'QUEUED');
     assert.equal(lead.company, 'Clínica Mundos');
+    // Removida, a pessoa pode ser adicionada de novo (repetida só se ainda estiver no fluxo).
+    assert.equal((await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'CRM', stageIds: [open.id], tagIds: [] })).duplicated, 1);
+    await env.gs.removeFlowLead(t(ANA), lead.id);
+    assert.equal((await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'CRM', stageIds: [open.id], tagIds: [] })).added, 1);
   });
 
   test('canal desconectado pausa o fluxo e avisa; e-mail com descadastro', async () => {
