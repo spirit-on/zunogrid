@@ -16,7 +16,7 @@ import {
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
-import { prepareEmailLogo } from './emailLogo';
+import { prepareEmailLogo, prepareSignatureImage } from './emailLogo';
 
 /** Texto de exemplo da prévia (mostra parágrafo, negrito, link e botão). */
 const SAMPLE = `Olá, equipe da Clínica Exemplo! Tudo bem?
@@ -45,6 +45,7 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
     color: channel?.color ?? FLOW_EMAIL_DEFAULT_COLOR,
     logo: channel?.logo ?? '',
     footer: channel?.footer ?? '',
+    signatureImage: channel?.signatureImage ?? '',
   });
   const [logoError, setLogoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,13 +61,14 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
           color: input.color ?? FLOW_EMAIL_DEFAULT_COLOR,
           logoUrl: input.logo ?? '',
           brandName: input.senderName?.trim() || org.name,
-          signature: input.signature?.trim() || `Seu nome\n${org.name}`,
+          signature: input.signature?.trim() || (input.signatureImage ? '' : `Seu nome\n${org.name}`),
           footer: input.footer ?? '',
+          signatureImageUrl: input.signatureImage ?? '',
         },
         SAMPLE,
         '#',
       ),
-    [input.layout, input.color, input.logo, input.senderName, input.signature, input.footer, org.name],
+    [input.layout, input.color, input.logo, input.senderName, input.signature, input.footer, input.signatureImage, org.name],
   );
   const applyLogo = async (source: File | string | null) => {
     if (!source) return;
@@ -75,6 +77,16 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
       set({ logo: await prepareEmailLogo(source) });
     } catch (e) {
       setLogoError(errorMessage(e));
+    }
+  };
+  const [signError, setSignError] = useState<string | null>(null);
+  const applySignature = async (file: File | null) => {
+    if (!file) return;
+    setSignError(null);
+    try {
+      set({ signatureImage: await prepareSignatureImage(file) });
+    } catch (e) {
+      setSignError(errorMessage(e));
     }
   };
 
@@ -155,6 +167,34 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
                   value={input.signature}
                   onChange={(e) => set({ signature: e.currentTarget.value })}
                 />
+                <div>
+                  <Text size="sm" fw={500} mb={4}>
+                    Imagem da assinatura
+                  </Text>
+                  {input.signatureImage && <Image src={input.signatureImage} alt="Imagem da assinatura" radius="xs" mb="xs" style={{ maxWidth: 320 }} />}
+                  <Group gap="xs">
+                    <FileButton onChange={(f) => void applySignature(f)} accept="image/png,image/jpeg,image/webp">
+                      {(props) => (
+                        <Button {...props} variant="default">
+                          {input.signatureImage ? 'Trocar imagem' : 'Enviar imagem'}
+                        </Button>
+                      )}
+                    </FileButton>
+                    {input.signatureImage && (
+                      <Button variant="subtle" color="red" onClick={() => set({ signatureImage: '' })}>
+                        Tirar
+                      </Button>
+                    )}
+                  </Group>
+                  <Text size="xs" c="dimmed" mt={4}>
+                    Cartão de assinatura (ex.: 1200×400). Vai embaixo da assinatura em texto; com a imagem, a assinatura em texto pode ficar vazia.
+                  </Text>
+                  {signError && (
+                    <Text size="xs" c="red">
+                      {signError}
+                    </Text>
+                  )}
+                </div>
                 <div>
                   <Text size="sm" fw={500} mb={4}>
                     Visual

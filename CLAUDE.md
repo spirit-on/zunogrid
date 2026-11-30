@@ -238,7 +238,8 @@ O `viewport` é definido em `apps/web/index.html`.
   da instância, que fica só no servidor — a tela vê `…1234`) ou **e-mail** (Resend; o canal guarda `remetente` (nome no "De", padrão o da org; `Email.fromName`, o
   endereço segue o de `MAIL_FROM`), `responder_para` (padrão quem criou o fluxo), `assinatura` e o visual: `layout` SIMPLE (como escrito
   por uma pessoa) ou BRAND (logo PNG/JPEG em `logo`, servido em `/hook/logo/<canal>/<versão>` porque o Gmail não mostra
-  data URL; `cor`; `rodape`), montado por `flowEmailHtml` no shared (mesmo HTML na prévia do canal e no envio); nos
+  data URL; `cor`; `rodape`) e a imagem da assinatura (`assinatura_img`, cartão até 1200 px, em `/hook/assinatura/…`; sem
+  assinatura em texto, não entra a padrão), montado por `flowEmailHtml` no shared (mesmo HTML na prévia do canal e no envio); nos
   textos `**negrito**`, `[texto](url)` e `[botão: Texto](url)`; link e `List-Unsubscribe` de descadastro assinados por HMAC). Salvar/"Conferir conexão" lê `/instance/status` e
   aponta o webhook da instância (`/webhook`, eventos `messages`, sem `wasSentByApi` nem grupos) para
   `<APP_URL>/hook/flow/<canal>/<segredo>`. HTTP de fora pela plataforma (`platform().http`; nos testes,

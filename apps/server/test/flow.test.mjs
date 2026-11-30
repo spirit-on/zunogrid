@@ -240,6 +240,13 @@ describe('flow', () => {
     assert.match(branded.html, /href="https:\/\/acme.com\/m"[^>]*>Ver material</);
     assert.match(branded.html, /acme.com · \(11\) 9999-0000/);
     assert.match(branded.text, /Ver material: https:\/\/acme.com\/m/);
+    // Imagem da assinatura: vai embaixo da assinatura; sem assinatura em texto, nada de assinatura padrão.
+    mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { ...mail, token: '', signature: '', signatureImage: logo });
+    await env.gs.sendFlowTest(t(OWNER), rich.id, 'teste@acme.com');
+    const signed = env.state.outbox.at(-1);
+    const signUrl = signed.html.match(/<img src="([^"]+\/hook\/assinatura\/[^"]+)"/)[1];
+    assert.equal((await hook('GET', new URL(signUrl).pathname, null)).type, 'image/png');
+    assert.ok(!signed.text.includes('dona@exemplo.com'), 'com imagem e sem texto, não põe a assinatura padrão');
     const img = await hook('GET', new URL(logoUrl).pathname, null);
     assert.equal(img.status, 200);
     assert.equal(img.type, 'image/png');

@@ -250,6 +250,7 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         color: input.color || '#6a2bbd',
         logo: input.kind === 'EMAIL' ? (input.logo ?? '') : '',
         footer: input.kind === 'EMAIL' ? (input.footer ?? '').trim() : '',
+        signatureImage: input.kind === 'EMAIL' ? (input.signatureImage ?? '') : '',
       };
       s.channels = [...s.channels.filter((x) => x.id !== c.id), c];
       save(s);

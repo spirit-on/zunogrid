@@ -10,6 +10,7 @@ import {
   FLOW_EMAIL_FOOTER_MAX,
   FLOW_EMAIL_LIMITS,
   FLOW_EMAIL_LOGO_MAX_CHARS,
+  FLOW_EMAIL_SIGNATURE_IMAGE_MAX_CHARS,
   flowEmailHtml,
   flowEmailText,
   isSafeColor,
@@ -116,17 +117,23 @@ function toChannel(row: FlowChannelRow): FlowChannel {
     color: isSafeColor(d.cor ?? '') ? d.cor : FLOW_EMAIL_DEFAULT_COLOR,
     logo: d.logo ?? '',
     footer: d.rodape ?? '',
+    signatureImage: d.assinatura_img ?? '',
   };
 }
 
-/** Endereço público do logo do e-mail (o Gmail não mostra data URL); a versão no fim troca quando o logo muda. */
-const emailLogoUrl = (row: FlowChannelRow) =>
-  row.data.logo ? `${appUrl()}/hook/logo/${row.data.id}/${createHash('sha256').update(row.data.logo).digest('hex').slice(0, 10)}` : '';
+export type EmailImage = 'logo' | 'assinatura';
+const imageOf = (row: FlowChannelRow, which: EmailImage) => (which === 'logo' ? row.data.logo : row.data.assinatura_img) ?? '';
 
-/** Para a Function `flowHook`: a imagem do logo do canal (pública; o id do canal é aleatório e o logo não é segredo). */
-export async function flowEmailLogo(channelId: string): Promise<{ type: string; data: Buffer } | null> {
+/** Endereço público de uma imagem do e-mail (o Gmail não mostra data URL); a versão no fim troca quando a imagem muda. */
+const emailImageUrl = (row: FlowChannelRow, which: EmailImage) => {
+  const data = imageOf(row, which);
+  return data ? `${appUrl()}/hook/${which}/${row.data.id}/${createHash('sha256').update(data).digest('hex').slice(0, 10)}` : '';
+};
+
+/** Para a Function `flowHook`: logo ou imagem da assinatura do canal (públicas; o id do canal é aleatório e nada aqui é segredo). */
+export async function flowEmailImage(channelId: string, which: EmailImage): Promise<{ type: string; data: Buffer } | null> {
   const row = /^[\w-]{8,64}$/.test(channelId) ? await flowChannels.byId(channelId) : null;
-  const m = row?.data.logo.match(/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/);
+  const m = row ? imageOf(row, which).match(/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/) : null;
   return m ? { type: m[1]!, data: Buffer.from(m[2]!, 'base64') } : null;
 }
 
@@ -197,7 +204,10 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
   if (logo && (logo.length > FLOW_EMAIL_LOGO_MAX_CHARS || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo))) throw new PublicError('Logo inválido: use PNG ou JPEG (a tela já reduz a imagem).');
   const footer = kind === 'EMAIL' ? String(input.footer ?? '').replace(/\r/g, '').trim() : '';
   if (footer.length > FLOW_EMAIL_FOOTER_MAX) throw new PublicError(`O rodapé pode ter até ${FLOW_EMAIL_FOOTER_MAX} caracteres.`);
-  const mail = { remetente: senderName, responder_para: replyTo, assinatura: signature, layout, cor: color, logo, rodape: footer };
+  const signatureImage = kind === 'EMAIL' ? String(input.signatureImage ?? '') : '';
+  if (signatureImage && (signatureImage.length > FLOW_EMAIL_SIGNATURE_IMAGE_MAX_CHARS || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(signatureImage)))
+    throw new PublicError('Imagem da assinatura inválida: use PNG ou JPEG (a tela já reduz a imagem).');
+  const mail = { remetente: senderName, responder_para: replyTo, assinatura: signature, layout, cor: color, logo, rodape: footer, assinatura_img: signatureImage };
   const id = current?.data.id ?? uuid();
   const secret = current?.data.segredo || randomBytes(24).toString('hex');
   // WhatsApp: confere a conexão e aponta o webhook ANTES de gravar; se falhar, nada muda (nem é criado).
@@ -680,14 +690,19 @@ async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow
     const subject = renderFlowText(step.subject || steps.find((s) => s.subject)?.subject || flow.data.nome, { name: lead.data.nome, company: lead.data.empresa });
     const leave = await unsubscribeUrl(lead);
     const orgName = (await findOrgById(flow.data.org_id))?.data.nome ?? '';
-    const signature = channel.data.assinatura || [ownerName, orgName].filter(Boolean).join('\n');
+    // Sem assinatura em texto: a imagem basta; sem nenhuma das duas, quem criou o fluxo e a organização.
+    const signature = channel.data.assinatura || (channel.data.assinatura_img ? '' : [ownerName, orgName].filter(Boolean).join('\n'));
     const design = toChannel(channel);
     const brandName = channel.data.remetente || orgName;
     await sendEmail({
       to: lead.data.email,
       subject,
       text: flowEmailText(text, signature, design.layout === 'BRAND' ? design.footer : '', leave),
-      html: flowEmailHtml({ layout: design.layout, color: design.color, logoUrl: emailLogoUrl(channel), brandName, signature, footer: design.footer }, text, leave),
+      html: flowEmailHtml(
+        { layout: design.layout, color: design.color, logoUrl: emailImageUrl(channel, 'logo'), brandName, signature, footer: design.footer, signatureImageUrl: emailImageUrl(channel, 'assinatura') },
+        text,
+        leave,
+      ),
       fromName: brandName,
       replyTo: channel.data.responder_para || flow.data.dono,
       headers: { 'List-Unsubscribe': `<${leave}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },

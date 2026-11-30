@@ -70,6 +70,7 @@ function parseChannel(value: unknown): FlowChannelInput {
     color: d.color ? str(d.color, 20) : '',
     logo: d.logo ? str(d.logo, 80_000) : '',
     footer: d.footer ? str(d.footer, 2000) : '',
+    signatureImage: d.signatureImage ? str(d.signatureImage, 400_000) : '',
   };
 }
 

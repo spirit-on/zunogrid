@@ -37,6 +37,7 @@ export const flowChannels = orgRepository('flow_canais', [
   'cor',
   'logo',
   'rodape',
+  'assinatura_img',
   'criado_em',
   'criado_por',
 ] as const);

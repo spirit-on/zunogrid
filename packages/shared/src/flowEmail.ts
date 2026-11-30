@@ -21,6 +21,8 @@ export const FLOW_EMAIL_COLORS = ['#6a2bbd', '#1c7ed6', '#0ca678', '#2b8a3e', '#
 /** Logo do e-mail: PNG/JPEG em data URL (o servidor publica num endereço próprio; Gmail não mostra data URL). */
 export const FLOW_EMAIL_LOGO_MAX_CHARS = 60_000;
 export const FLOW_EMAIL_FOOTER_MAX = 600;
+/** Imagem da assinatura (cartão de visita): reduzida no navegador para até 1200 px de largura (nítida em tela retina). */
+export const FLOW_EMAIL_SIGNATURE_IMAGE_MAX_CHARS = 300_000;
 
 export interface FlowEmailDesign {
   layout: FlowEmailLayout;
@@ -32,6 +34,8 @@ export interface FlowEmailDesign {
   signature: string;
   /** Rodapé (com marca): contatos, endereço, redes. */
   footer: string;
+  /** Imagem da assinatura (endereço; vazio = sem). Vai logo abaixo da assinatura em texto. */
+  signatureImageUrl?: string;
 }
 
 const esc = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -91,9 +95,14 @@ export function flowEmailHtml(design: FlowEmailDesign, body: string, unsubscribe
   const color = isSafeColor(design.color) ? design.color : FLOW_EMAIL_DEFAULT_COLOR;
   const brand = design.layout === 'BRAND';
   const content = paragraphsHtml(body, color, brand);
-  const sign = design.signature.trim()
+  const signText = design.signature.trim()
     ? `<p style="margin:20px 0 0;font-size:15px;line-height:23px;color:#222222">${design.signature.trim().split('\n').map((l) => inline(l, color)).join('<br>')}</p>`
     : '';
+  const signImage = design.signatureImageUrl
+    ? `<img src="${esc(design.signatureImageUrl)}" alt="${esc(design.signature.trim().split('\n')[0] || design.brandName)}" width="480" ` +
+      `style="display:block;width:100%;max-width:480px;height:auto;border:0;margin:${signText ? 12 : 20}px 0 0">`
+    : '';
+  const sign = signText + signImage;
   const leave = `Não quer mais receber estes e-mails? <a href="${esc(unsubscribeUrl)}" style="color:#999999">Descadastre-se</a>.`;
   const head = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>`;
 

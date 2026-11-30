@@ -43,6 +43,8 @@ export interface FlowChannel {
   /** Logo do e-mail (data URL PNG/JPEG) ou ''. */
   logo: string;
   footer: string;
+  /** E-mail: imagem da assinatura (data URL PNG/JPEG) ou ''. */
+  signatureImage: string;
 }
 
 export interface FlowChannelInput {
@@ -59,6 +61,7 @@ export interface FlowChannelInput {
   color?: string;
   logo?: string;
   footer?: string;
+  signatureImage?: string;
 }
 
 export const FLOW_EMAIL_LIMITS = { senderName: 60, signature: 500 } as const;
