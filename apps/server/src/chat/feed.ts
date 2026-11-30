@@ -10,6 +10,8 @@ import {
   type FeedPage,
   type FeedPost,
   type FeedPostInput,
+  type FeedKudos,
+  FEED_KUDOS,
 } from '@smarthub/shared';
 import { chatFeed, chatFeedComments, userNames, type ChatFeedRow } from '../db';
 import { activeMemberNames } from '../orgs/access';
@@ -91,6 +93,7 @@ async function toPosts(rows: ChatFeedRow[], who: ChatAccess): Promise<FeedPost[]
       text: d.texto,
       mentions: parse<string[]>(d.mencoes, []),
       mentionAll: d.todos === 'SIM',
+      kudos: parse<FeedKudos | null>(d.kudos, null),
       media: attachmentsOf(d.anexos).map(publicAttachment),
       reactions: parse<Record<string, string[]>>(d.reacoes, {}),
       pinned: d.fixado === 'SIM',
@@ -164,8 +167,17 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
   const who = await chatAccess(session, orgId);
   const all = await everyone(who, orgId, input.mentionAll);
   if (input.media.length > FEED_LIMITS.media) throw new PublicError(`Até ${FEED_LIMITS.media} fotos ou vídeos por publicação.`);
-  const text = cleanText(input.text, FEED_LIMITS.text, input.media.length === 0);
-  const mentions = await cleanMentions(who, input.mentions);
+  // Kudos: o cartão já é o conteúdo (texto opcional); quem recebe é gente da org, não a própria pessoa.
+  let kudos: FeedKudos | null = null;
+  if (input.kudos) {
+    if (!FEED_KUDOS.some((k) => k.value === input.kudos!.type)) throw new PublicError('Tipo de kudos inválido.');
+    const to = await cleanMentions(who, input.kudos.to);
+    if (!to.length) throw new PublicError('Escolha quem recebe o kudos.');
+    if (to.length > 10) throw new PublicError('Kudos para até 10 pessoas.');
+    kudos = { type: input.kudos.type, to };
+  }
+  const text = cleanText(input.text, FEED_LIMITS.text, input.media.length === 0 && !kudos);
+  const mentions = (await cleanMentions(who, input.mentions)).filter((e) => !kudos?.to.includes(e));
   const media = await consumeUploadsFor(orgId, 'feed', who.email, input.media);
   const at = now();
   const id = uuid();
@@ -177,6 +189,7 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
     anexos: JSON.stringify(media),
     mencoes: JSON.stringify(mentions),
     todos: input.mentionAll ? 'SIM' : '',
+    kudos: kudos ? JSON.stringify(kudos) : '',
     reacoes: '{}',
     fixado: '',
     comentarios: '0',
@@ -185,8 +198,12 @@ export async function createFeedPost(session: AuthSession, orgId: string, input:
     editado_em: '',
   });
   const author = session.user.name || who.email.split('@')[0]!;
+  const kudosLabel = kudos ? FEED_KUDOS.find((k) => k.value === kudos!.type)! : null;
   await Promise.all([
     bump(orgId),
+    kudos && kudosLabel
+      ? notify(orgId, kudos.to, { kind: 'feed', title: `${kudosLabel.emoji} ${author} te deu kudos: ${kudosLabel.label}`, body: text || 'Veja no Feed', path: feedPath(who), tag: `feed.${id}` }, who.email)
+      : Promise.resolve(),
     notify(orgId, mentions, { kind: 'feed', title: `${author} mencionou você no Feed`, body: chatPreview(text, media) || 'Nova publicação', path: feedPath(who), tag: `feed.${id}` }, who.email),
     notify(orgId, all.filter((e) => !mentions.includes(e)), { kind: 'feed', title: `${author} publicou para todos no Feed`, body: chatPreview(text, media) || 'Nova publicação', path: feedPath(who), tag: `feed.${id}` }, who.email),
   ]);

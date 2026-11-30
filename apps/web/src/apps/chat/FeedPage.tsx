@@ -1,8 +1,8 @@
-import { ActionIcon, Alert, Anchor, Badge, Button, Card, Center, CloseButton, Group, Loader, Menu, Popover, Progress, Stack, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, Card, Center, CloseButton, Group, Loader, Menu, Popover, Progress, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core';
 import { IconArrowLeft, IconBrandYoutube, IconDots, IconMessageCircle, IconMoodPlus, IconPencil, IconPhoto, IconPin, IconPinnedOff, IconThumbUp, IconTrash } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { FEED_ALL, FEED_LIMITS, FEED_REACTIONS, youtubeIds, type ChatPerson, type ChatSendAttachment, type FeedComment, type FeedPage as FeedPageData, type FeedPost } from '@smarthub/shared';
+import { FEED_ALL, FEED_LIMITS, FEED_REACTIONS, youtubeIds, type ChatPerson, type FeedKudos, type ChatSendAttachment, type FeedComment, type FeedPage as FeedPageData, type FeedPost } from '@smarthub/shared';
 import { api, errorMessage, watchChat } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { ProfileCard } from '../../components/profile/ProfileCard';
@@ -13,6 +13,7 @@ import { MentionTextarea, mentionedEmails } from '../crm/mentions';
 import { presenceLabel, PersonAvatar } from './bits';
 import { dayLabel, formatMessage, timeOf } from './format';
 import { uploadOne } from './media';
+import { KudosCard, KudosPicker } from './Kudos';
 import { MediaView } from './MediaView';
 import { useChat, type PersonView } from './useChat';
 import classes from './chat.module.css';
@@ -50,6 +51,7 @@ export function FeedPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState<string | null>(null);
+  const [onlyKudos, setOnlyKudos] = useState(false);
 
   const loadFirst = useCallback(async () => {
     try {
@@ -106,7 +108,7 @@ export function FeedPage() {
   };
 
   const seen = new Set<string>();
-  const posts = [...(page?.posts ?? []), ...older].filter((p) => !seen.has(p.id) && seen.add(p.id));
+  const posts = [...(page?.posts ?? []), ...older].filter((p) => !seen.has(p.id) && seen.add(p.id) && (!onlyKudos || !!p.kudos));
   const online = [...chat.people.values()].filter((p) => p.state !== 'offline' && p.email !== me).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const card = (post: FeedPost) => (
     <PostCard key={post.id} post={post} me={me} people={readPeople} writePeople={writePeople} canModerate={page!.canModerate} onChange={replace} onDelete={drop} onProfile={setProfile} />
@@ -155,7 +157,17 @@ export function FeedPage() {
               </Center>
             ) : (
               <>
-                {page.pinned.map(card)}
+                <SegmentedControl
+                  w="fit-content"
+                  size="xs"
+                  value={onlyKudos ? 'kudos' : 'all'}
+                  onChange={(v) => setOnlyKudos(v === 'kudos')}
+                  data={[
+                    { value: 'all', label: 'Tudo' },
+                    { value: 'kudos', label: '🏆 Só kudos' },
+                  ]}
+                />
+                {!onlyKudos && page.pinned.map(card)}
                 {posts.map(card)}
                 {posts.length === 0 && page.pinned.length === 0 && (
                   <Text c="dimmed" ta="center" py="lg">
@@ -240,6 +252,7 @@ function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email:
   const { org } = useOrg();
   const { token } = useSession();
   const [text, setText] = useState('');
+  const [kudos, setKudos] = useState<FeedKudos | null>(null);
   const [files, setFiles] = useState<Pending[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,9 +282,10 @@ function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email:
     setBusy(true);
     setError(null);
     try {
-      const post = await api.createFeedPost(token, org.id, { ...splitMentions(text, people), media: ready.map((f) => f.result!) });
+      const post = await api.createFeedPost(token, org.id, { ...splitMentions(text, people), media: ready.map((f) => f.result!), kudos });
       onPosted(post);
       setText('');
+      setKudos(null);
       files.forEach((f) => URL.revokeObjectURL(f.preview));
       setFiles([]);
     } catch (err) {
@@ -289,7 +303,7 @@ function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email:
         <MentionTextarea
           style={{ flex: 1 }}
           aria-label="Nova publicação"
-          placeholder="No que você está pensando? (@ para mencionar, link do YouTube vira vídeo)"
+          placeholder={kudos ? 'Conte por quê (opcional)' : 'No que você está pensando? (@ para mencionar, link do YouTube vira vídeo)'}
           autosize
           minRows={2}
           maxRows={12}
@@ -299,6 +313,8 @@ function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email:
           onChange={setText}
         />
         </Group>
+        {kudos && <KudosPicker value={kudos} onChange={setKudos} people={people.filter((p) => p.email !== FEED_ALL && p.email !== me.email)} />}
+        {kudos?.to.length ? <KudosCard kudos={kudos} nameOf={(e) => people.find((p) => p.email === e)?.name ?? e} /> : null}
         {youtubeIds(text).slice(0, 1).map((id) => (
           <YouTube key={id} id={id} />
         ))}
@@ -332,14 +348,24 @@ function Composer({ people, me, onPosted }: { people: ChatPerson[]; me: { email:
           </Text>
         )}
         <Group justify="space-between">
-          <Tooltip label="Fotos ou vídeos">
-            <ActionIcon variant="subtle" color="gray" size={40} onClick={() => input.current?.click()} disabled={files.length >= FEED_LIMITS.media} aria-label="Adicionar fotos ou vídeos">
-              <IconPhoto size={20} />
-            </ActionIcon>
-          </Tooltip>
+          <Group gap={4}>
+            <Tooltip label="Fotos, vídeos ou GIF">
+              <ActionIcon variant="subtle" color="gray" size={40} onClick={() => input.current?.click()} disabled={files.length >= FEED_LIMITS.media} aria-label="Adicionar fotos, vídeos ou GIF">
+                <IconPhoto size={20} />
+              </ActionIcon>
+            </Tooltip>
+            <Button
+              variant={kudos ? 'filled' : 'light'}
+              color="grape"
+              leftSection={<span aria-hidden>🏆</span>}
+              onClick={() => setKudos((k) => (k ? null : { type: 'mandou-bem', to: [] }))}
+            >
+              {kudos ? 'Cancelar kudos' : 'Dar kudos'}
+            </Button>
+          </Group>
           <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => (add(e.currentTarget.files), (e.currentTarget.value = ''))} />
-          <Button onClick={() => void publish()} loading={busy} disabled={uploading || (!text.trim() && ready.length === 0)}>
-            Publicar
+          <Button onClick={() => void publish()} loading={busy} disabled={uploading || (kudos ? kudos.to.length === 0 : !text.trim() && ready.length === 0)}>
+            {kudos ? 'Enviar kudos' : 'Publicar'}
           </Button>
         </Group>
       </Stack>
@@ -512,6 +538,8 @@ function PostCard({
             </Menu>
           )}
         </Group>
+
+        {post.kudos && <KudosCard kudos={post.kudos} nameOf={(e) => people.find((p) => p.email === e)?.name ?? chat.nameOf(e)} />}
 
         {editing !== null ? (
           <Stack gap="xs">

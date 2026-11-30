@@ -1,0 +1,97 @@
+/* Kudos do Feed: cartão com o gradiente do tipo, emoji pulando e confete. */
+.card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 180px;
+  padding: 24px 16px;
+  border-radius: var(--mantine-radius-sm);
+  background: linear-gradient(135deg, var(--from), var(--to));
+  color: #fff;
+  text-align: center;
+}
+
+.emoji {
+  font-size: 64px;
+  line-height: 1;
+  animation: kudos-bounce 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
+}
+
+.label {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.to {
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.confetti {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: kudos-fall 2.4s ease-in forwards;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 6px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--from), var(--to));
+  opacity: 0.55;
+  border: 2px solid transparent;
+}
+
+.option[data-active] {
+  opacity: 1;
+  border-color: var(--mantine-color-body);
+  box-shadow: 0 0 0 2px var(--from);
+}
+
+@keyframes kudos-bounce {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) rotate(6deg) scale(1.08);
+  }
+}
+
+@keyframes kudos-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 220px) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emoji,
+  .confetti {
+    animation: none;
+  }
+}

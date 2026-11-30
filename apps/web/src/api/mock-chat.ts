@@ -64,7 +64,7 @@ interface State {
   /** Canal "minhas conversas" → toque e recusa (como os campos do servidor). */
   rings?: Record<string, { toque: ChatRing | null; recusa: ChatRingDecline | null }>;
   feedVersion?: number;
-  feed?: (Omit<FeedPost, 'canDelete' | 'canEdit' | 'comments' | 'commentCount' | 'mentionAll'> & { orgId: string; mentionAll?: boolean; mediaUrls: string[]; commentList: (Omit<FeedComment, 'parentId' | 'likes'> & Partial<Pick<FeedComment, 'parentId' | 'likes'>>)[] })[];
+  feed?: (Omit<FeedPost, 'canDelete' | 'canEdit' | 'comments' | 'commentCount' | 'mentionAll' | 'kudos'> & { orgId: string; mentionAll?: boolean; kudos?: FeedPost['kudos']; mediaUrls: string[]; commentList: (Omit<FeedComment, 'parentId' | 'likes'> & Partial<Pick<FeedComment, 'parentId' | 'likes'>>)[] })[];
 }
 
 type Listener = (data: Record<string, unknown> | null) => void;
@@ -258,7 +258,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
     const { orgId: _o, mediaUrls: _m, commentList, ...rest } = p;
     const list = commentList.map((c) => ({ ...c, parentId: c.parentId ?? null, likes: c.likes ?? [] }));
     const roots = new Set(list.filter((c) => !c.parentId).slice(-3).map((c) => c.id));
-    return { ...rest, mentionAll: !!p.mentionAll, commentCount: list.length, comments: list.filter((c) => roots.has(c.id) || (c.parentId && roots.has(c.parentId))), canDelete: p.author === me || role === 'ADMIN', canEdit: p.author === me };
+    return { ...rest, mentionAll: !!p.mentionAll, kudos: p.kudos ?? null, commentCount: list.length, comments: list.filter((c) => roots.has(c.id) || (c.parentId && roots.has(c.parentId))), canDelete: p.author === me || role === 'ADMIN', canEdit: p.author === me };
   }
   function saveFeed(state: State, orgId: string) {
     state.feedVersion = (state.feedVersion ?? 0) + 1;
@@ -548,7 +548,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
     },
     createFeedPost(token, orgId, input) {
       const { me, role } = feedAccess(token, orgId);
-      if (!input.text.trim() && !input.media.length) throw new Error('Escreva alguma coisa.');
+      if (!input.text.trim() && !input.media.length && !input.kudos) throw new Error('Escreva alguma coisa.');
       const media: ChatAttachment[] = [];
       const urls: string[] = [];
       for (const m of input.media) {
@@ -559,7 +559,7 @@ export function createChatMock(ctx: MockContext): ChatMock {
         uploads.delete(m.uploadId);
       }
       const state = load();
-      const post = { id: crypto.randomUUID(), orgId, author: me, authorName: ctx.nameFromEmail(me), text: input.text.trim(), mentions: input.mentions, mentionAll: input.mentionAll && role !== 'VIEWER', media, mediaUrls: urls, reactions: {}, pinned: false, createdAt: now(), editedAt: '', commentList: [] };
+      const post = { id: crypto.randomUUID(), orgId, author: me, authorName: ctx.nameFromEmail(me), text: input.text.trim(), mentions: input.mentions, mentionAll: input.mentionAll && role !== 'VIEWER', kudos: input.kudos, media, mediaUrls: urls, reactions: {}, pinned: false, createdAt: now(), editedAt: '', commentList: [] };
       state.feed = [...(state.feed ?? []), post];
       saveFeed(state, orgId);
       return feedView(post, me, role);

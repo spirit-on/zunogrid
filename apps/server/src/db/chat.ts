@@ -106,7 +106,7 @@ export async function allChatRows(collection: 'chat_avisos' | 'chat_envios'): Pr
  * com o caminho no Storage), `mencoes` e `reacoes` (JSON), `fixado` SIM, `comentarios` (contagem). Comentários em
  * `chat_feed_comentarios` (`post_id`, `resposta_a` = comentário de cima, `curtidas` JSON de e-mails). `todos` SIM = @todos.
  */
-export const chatFeed = orgRepository('chat_feed', ['id', 'org_id', 'autor', 'texto', 'anexos', 'mencoes', 'todos', 'reacoes', 'fixado', 'comentarios', 'mes', 'criado_em', 'editado_em'] as const);
+export const chatFeed = orgRepository('chat_feed', ['id', 'org_id', 'autor', 'texto', 'anexos', 'mencoes', 'todos', 'kudos', 'reacoes', 'fixado', 'comentarios', 'mes', 'criado_em', 'editado_em'] as const);
 export type ChatFeedRow = NonNullable<Awaited<ReturnType<typeof chatFeed.byId>>>;
 
 export const chatFeedComments = orgRepository('chat_feed_comentarios', ['id', 'org_id', 'post_id', 'resposta_a', 'autor', 'texto', 'mencoes', 'curtidas', 'criado_em'] as const);

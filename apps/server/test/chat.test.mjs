@@ -506,6 +506,17 @@ describe('conversas: feed', () => {
   });
 });
 
+describe('conversas: kudos no feed', () => {
+  test('tipo válido, para gente da org, sem texto obrigatório; quem recebe é avisado', async () => {
+    const { env, org, t } = await setup();
+    await assert.rejects(() => env.gs.createFeedPost(t(ANA), org.id, { text: '', mentions: [], mentionAll: false, media: [], kudos: { type: 'xpto', to: [BIA] } }), /Tipo de kudos/);
+    await assert.rejects(() => env.gs.createFeedPost(t(ANA), org.id, { text: '', mentions: [], mentionAll: false, media: [], kudos: { type: 'mandou-bem', to: [ANA] } }), /quem recebe/);
+    const post = await env.gs.createFeedPost(t(ANA), org.id, { text: '', mentions: [], mentionAll: false, media: [], kudos: { type: 'mandou-bem', to: [BIA, 'fora@x.com'] } });
+    assert.deepEqual(post.kudos, { type: 'mandou-bem', to: [BIA] });
+    assert.match((await env.gs.getNotifications(t(BIA), null)).items[0].title, /te deu kudos: Mandou bem/);
+  });
+});
+
 describe('conversas: excluir canal', () => {
   test('só quem criou ou o Administrador do app; some tudo do canal; direta não', async () => {
     const { env, org, t } = await setup();

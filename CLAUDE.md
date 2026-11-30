@@ -427,7 +427,9 @@ O `viewport` é definido em `apps/web/index.html`.
   "Online agora" à direita; avatar e nome abrem o perfil (`ProfileCard`). Busca **por mês** (`mes` = AAAA-MM, o
   Firestore só filtra por igualdade): soma meses para trás até 15 posts ou 6 meses; fixados vêm à parte. Todo membro
   com o app publica, comenta e reage; quem escreveu edita/apaga; o Administrador do app fixa e apaga qualquer um.
-  Menção e comentário no meu post vão por push (`pushPeople`, sem e-mail). Ao vivo: `live/chatf.<org>` (`versao`).
+  **Kudos** (`FEED_KUDOS`, 8 tipos; coluna `kudos` JSON `{type, to}`): post de reconhecimento com cartão animado
+  (`apps/chat/Kudos.tsx`: gradiente do tipo, emoji pulando e confete, sem animação com "reduzir movimento"), texto
+  opcional, GIF pelo mesmo envio de fotos; quem recebe é avisado; filtro "Só kudos". Menção e comentário no meu post vão por push (`pushPeople`, sem e-mail). Ao vivo: `live/chatf.<org>` (`versao`).
 - **Notificações** (`apps/server/src/notifications`, `packages/shared/src/notifications.ts`, `lib/notifications.tsx`,
   `components/NotificationBell`, `#/notificacoes`; coleções `notificacoes` e `notificacoes_prefs`): **central** (sino no
   `AppHeader`, em toda tela logada; todas as orgs da pessoa) e **push** (Web Push, inscrição por aparelho em

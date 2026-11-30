@@ -1,4 +1,4 @@
-import { type ChatChannelInput, type ChatInbox, type ChatNotify, type ChatPresenceState, type ChatSendInput, type ServerImpl } from '@smarthub/shared';
+import { type ChatChannelInput, type ChatInbox, type ChatNotify, type ChatPresenceState, type ChatSendInput, type FeedKudosType, type ServerImpl } from '@smarthub/shared';
 import { requireSession } from '../auth/guard';
 import * as service from '../chat/service';
 import * as messages from '../chat/messages';
@@ -163,7 +163,9 @@ export const chatApi: ChatApi = {
   createFeedPost: expose('createFeedPost', async (token, org, input) => {
     const data = requireObject(input);
     const sent = parseSend({ text: data.text, mentions: data.mentions, attachments: data.media, replyTo: null });
-    return feed.createFeedPost(await requireSession(token), orgId(org), { text: sent.text, mentions: sent.mentions, mentionAll: requireObject(input).mentionAll === true, media: sent.attachments });
+    const k = data.kudos && typeof data.kudos === 'object' ? (data.kudos as Record<string, unknown>) : null;
+    const kudos = k ? { type: str(k.type, 30) as FeedKudosType, to: emails(k.to ?? []) } : null;
+    return feed.createFeedPost(await requireSession(token), orgId(org), { text: sent.text, mentions: sent.mentions, mentionAll: data.mentionAll === true, media: sent.attachments, kudos });
   }),
   updateFeedPost: expose('updateFeedPost', async (token, pid, text, mentions, all) => feed.updateFeedPost(await requireSession(token), id(pid, 'Publicação'), str(text, 20_000), emails(mentions ?? []), all === true)),
   deleteFeedPost: expose('deleteFeedPost', async (token, pid) => feed.deleteFeedPost(await requireSession(token), id(pid, 'Publicação'))),

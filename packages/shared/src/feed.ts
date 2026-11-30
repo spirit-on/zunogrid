@@ -8,6 +8,25 @@ import type { ChatAttachment, ChatSendAttachment } from './chat';
 
 export const FEED_REACTIONS = ['👍', '❤️', '😂', '🎉', '👏', '😮'] as const;
 
+/** Kudos (reconhecimento): o tipo vira um cartão animado no post. */
+export type FeedKudosType = 'mandou-bem' | 'equipe' | 'obrigado' | 'cliente' | 'ideia' | 'superou' | 'ensinou' | 'garra';
+export const FEED_KUDOS: { value: FeedKudosType; label: string; emoji: string; from: string; to: string }[] = [
+  { value: 'mandou-bem', label: 'Mandou bem', emoji: '🚀', from: '#7b2ff7', to: '#f107a3' },
+  { value: 'equipe', label: 'Trabalho em equipe', emoji: '🤝', from: '#1e88e5', to: '#26c6da' },
+  { value: 'obrigado', label: 'Obrigado!', emoji: '🙏', from: '#00b09b', to: '#96c93d' },
+  { value: 'cliente', label: 'Cliente feliz', emoji: '😍', from: '#ff5f6d', to: '#ffc371' },
+  { value: 'ideia', label: 'Ideia brilhante', emoji: '💡', from: '#f7971e', to: '#ffd200' },
+  { value: 'superou', label: 'Superou expectativas', emoji: '🏆', from: '#6a2bbd', to: '#ffc21a' },
+  { value: 'ensinou', label: 'Ensinou muito', emoji: '📚', from: '#3a1c71', to: '#d76d77' },
+  { value: 'garra', label: 'Garra', emoji: '💪', from: '#cb2d3e', to: '#ef473a' },
+];
+
+export interface FeedKudos {
+  type: FeedKudosType;
+  /** Quem recebe (e-mails da org). */
+  to: string[];
+}
+
 export const FEED_LIMITS = {
   text: 5000,
   comment: 2000,
@@ -47,6 +66,8 @@ export interface FeedPost {
   mentions: string[];
   /** Mencionou `@todos`. */
   mentionAll: boolean;
+  /** Post de reconhecimento (cartão animado). */
+  kudos: FeedKudos | null;
   media: ChatAttachment[];
   /** emoji → e-mails. */
   reactions: Record<string, string[]>;
@@ -78,6 +99,7 @@ export interface FeedPostInput {
   mentions: string[];
   mentionAll: boolean;
   media: ChatSendAttachment[];
+  kudos: FeedKudos | null;
 }
 
 /** "2026-11" → "2026-10". */
