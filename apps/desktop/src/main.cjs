@@ -4,7 +4,9 @@
  * Push; os avisos chegam pelo canal da pessoa enquanto o app está aberto), contador no ícone, iniciar com o sistema,
  * links zunogrid://, escolher a tela para compartilhar nas chamadas e atualização automática.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, ipcMain, nativeImage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, desktopCapturer, ipcMain, nativeImage, powerMonitor, session, shell } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const APP_URL = (process.env.ZUNOGRID_URL || 'https://zunogrid.web.app').replace(/\/$/, '');
@@ -28,6 +30,57 @@ let tray = null;
 let quitting = false;
 let unread = 0;
 let pendingPath = null;
+
+/* ------------------------------------------------------------------------------------ ajustes guardados */
+
+const SETTINGS = () => path.join(app.getPath('userData'), 'settings.json');
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(SETTINGS(), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function writeSettings(patch) {
+  try {
+    fs.mkdirSync(path.dirname(SETTINGS()), { recursive: true });
+    fs.writeFileSync(SETTINGS(), JSON.stringify({ ...readSettings(), ...patch }));
+  } catch {
+    // sem disco: só não lembra
+  }
+}
+
+/* ------------------------------------------------------------------------------- iniciar com o sistema */
+
+/**
+ * Abrir escondido (só na bandeja) quando o computador liga: é assim que os avisos chegam "com o app fechado".
+ * Windows e macOS pelo próprio Electron; no Linux, o arquivo de autostart do XDG (~/.config/autostart).
+ */
+const LINUX_AUTOSTART = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'zunogrid.desktop');
+
+function getAutostart() {
+  if (process.platform === 'linux') return fs.existsSync(LINUX_AUTOSTART);
+  return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+}
+
+function setAutostart(on) {
+  if (process.platform === 'linux') {
+    try {
+      if (!on) return fs.rmSync(LINUX_AUTOSTART, { force: true });
+      // AppImage: o caminho do arquivo .AppImage (o executável de dentro muda a cada abertura).
+      const exec = process.env.APPIMAGE || process.execPath;
+      fs.mkdirSync(path.dirname(LINUX_AUTOSTART), { recursive: true });
+      fs.writeFileSync(
+        LINUX_AUTOSTART,
+        `[Desktop Entry]\nType=Application\nName=Zunogrid\nComment=Zunogrid na bandeja\nExec="${exec}" --hidden\nIcon=zunogrid\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`,
+      );
+    } catch {
+      // sem permissão: fica como estava
+    }
+    return;
+  }
+  app.setLoginItemSettings({ openAtLogin: on, openAsHidden: on, args: ['--hidden'] });
+}
 
 const sameOrigin = (url) => {
   try {
@@ -68,7 +121,8 @@ function createWindow() {
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     show: !process.argv.includes('--hidden'),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: true },
+    // Escondido na bandeja o site continua ativo (o Chromium economiza em aba oculta; aqui não pode: os avisos param).
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: true, backgroundThrottling: false },
   });
   win.loadURL(`${APP_URL}/#${pendingPath || '/organizacoes'}`);
   pendingPath = null;
@@ -78,6 +132,11 @@ function createWindow() {
     if (quitting) return;
     e.preventDefault();
     win.hide();
+    // Na primeira vez, explica que continua rodando (senão a pessoa acha que fechou e estranha os avisos).
+    if (!readSettings().closeHintShown && Notification.isSupported()) {
+      writeSettings({ closeHintShown: true });
+      new Notification({ title: 'O Zunogrid continua aberto', body: 'Ele fica na bandeja para avisar de mensagens e notificações. Para sair, use o menu do ícone na bandeja.', icon: ICON }).show();
+    }
   });
   win.on('focus', () => win.flashFrame(false));
 
@@ -115,10 +174,13 @@ function trayMenu() {
     { label: 'Notificações', click: () => show('/notificacoes') },
     { type: 'separator' },
     {
-      label: 'Iniciar com o sistema',
+      label: 'Iniciar com o sistema (na bandeja)',
       type: 'checkbox',
-      checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }),
+      checked: getAutostart(),
+      click: (item) => {
+        setAutostart(item.checked);
+        writeSettings({ autostartChosen: true });
+      },
     },
     { label: 'Procurar atualização', click: () => checkUpdates(true), enabled: app.isPackaged },
     { type: 'separator' },
@@ -275,8 +337,17 @@ app.whenReady().then(() => {
       : null,
   );
   setupPermissions();
+  // Primeira vez (instalado): já liga o iniciar com o sistema; a pessoa desliga na bandeja se não quiser.
+  if (app.isPackaged && !readSettings().autostartChosen) {
+    setAutostart(true);
+    writeSettings({ autostartChosen: true });
+  }
   createWindow();
   createTray();
+  // Depois de suspender/hibernar: a conexão ao vivo pode ter caído; escondido, recarrega para voltar a ouvir.
+  powerMonitor.on('resume', () => {
+    if (win && !win.isVisible()) setTimeout(() => win && !win.isVisible() && win.webContents.reload(), 5000);
+  });
   checkUpdates(false);
   setInterval(() => checkUpdates(false), 6 * 60 * 60 * 1000);
 });

@@ -97,8 +97,9 @@ export function NotificationsPage() {
           </Group>
           {support === 'desktop' ? (
             <Text size="sm">
-              No app de desktop, os avisos chegam como notificação do sistema enquanto o app estiver aberto (inclusive só na
-              bandeja). Para receber com tudo fechado, ligue o push também no celular.
+              No app de desktop, os avisos chegam como notificação do sistema enquanto ele estiver rodando, inclusive só na
+              bandeja. Ele já abre sozinho quando o computador liga (dá para desligar no menu do ícone da bandeja). Para
+              receber com o computador desligado, ligue o push também no celular.
             </Text>
           ) : support === 'unsupported' ? (
             <Text size="sm" c="dimmed">

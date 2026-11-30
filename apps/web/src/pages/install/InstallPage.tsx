@@ -77,8 +77,9 @@ export function InstallPage() {
               </Title>
             </Group>
             <Text size="sm" c="dimmed" mb="md">
-              Windows, macOS e Linux. Fica na bandeja quando você fecha a janela (como o Discord), avisa com a notificação do
-              sistema, abre sozinho ao ligar o computador (opcional) e se atualiza sozinho.
+              Windows, macOS e Linux. Fica na bandeja quando você fecha a janela e abre sozinho (escondido) quando o
+              computador liga, como o Discord: assim os avisos chegam como notificação do sistema mesmo sem a janela aberta.
+              Se atualiza sozinho.
             </Text>
             <Stack gap="xs">
               {download('windows', 'Windows (.exe)', <IconBrandWindows size={18} />, platform === 'windows')}
