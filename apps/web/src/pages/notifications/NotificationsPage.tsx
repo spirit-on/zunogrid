@@ -95,7 +95,12 @@ export function NotificationsPage() {
             {support === 'ok' && permission === 'granted' && <Badge color="teal">Ligadas</Badge>}
             {support === 'ok' && permission === 'denied' && <Badge color="red">Bloqueadas</Badge>}
           </Group>
-          {support === 'unsupported' ? (
+          {support === 'desktop' ? (
+            <Text size="sm">
+              No app de desktop, os avisos chegam como notificação do sistema enquanto o app estiver aberto (inclusive só na
+              bandeja). Para receber com tudo fechado, ligue o push também no celular.
+            </Text>
+          ) : support === 'unsupported' ? (
             <Text size="sm" c="dimmed">
               Este navegador não recebe notificações push{page?.pushKey ? '' : ' (no modo de teste também não)'}. A central (o sino) continua funcionando.
             </Text>

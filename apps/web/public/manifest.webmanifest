@@ -1,16 +1,26 @@
 {
+  "id": "/",
   "name": "Zunogrid",
   "short_name": "Zunogrid",
-  "description": "Apps do time: conversas, documentos, CRM e mais.",
+  "description": "Apps do time: conversas, documentos, CRM, RH e mais.",
   "lang": "pt-BR",
+  "dir": "ltr",
   "start_url": "/#/organizacoes",
   "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#5b1fa6",
+  "categories": ["business", "productivity"],
   "icons": [
     { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Notificações", "url": "/#/notificacoes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Organizações", "url": "/#/organizacoes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

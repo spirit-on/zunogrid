@@ -1,4 +1,5 @@
 import { api, useMocks } from '../api';
+import { isDesktopApp } from './desktop';
 
 /**
  * Notificações push (Web Push padrão). O service worker (`public/sw.js`) mostra a notificação; a inscrição vai para o
@@ -6,12 +7,14 @@ import { api, useMocks } from '../api';
  * adicionado à tela de início (app instalado).
  */
 
-export type PushSupport = 'ok' | 'ios-install' | 'unsupported';
+export type PushSupport = 'ok' | 'ios-install' | 'desktop' | 'unsupported';
 
 const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function pushSupport(): PushSupport {
+  // App de desktop (Electron): não há Web Push; os avisos vêm pelo canal da pessoa enquanto o app está aberto.
+  if (isDesktopApp()) return 'desktop';
   if (useMocks) return 'unsupported';
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   if (isIos() && !standalone()) return 'ios-install';

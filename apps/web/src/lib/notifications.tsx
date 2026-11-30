@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { NotificationsPage } from '@smarthub/shared';
 import { api, watchNotifications } from '../api';
 import { useSession } from '../auth/useAuth';
+import { useNavigate } from 'react-router';
+import { desktop } from './desktop';
 import { refreshPush } from './push';
 
 /**
@@ -41,13 +43,24 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     if (page?.pushKey) void refreshPush(token, page.pushKey);
   }, [token, page?.pushKey]);
 
+  // App de desktop: clique na notificação ou link zunogrid:// abre o caminho.
+  const navigate = useNavigate();
+  useEffect(() => desktop()?.onNavigate((path) => navigate(path)), [navigate]);
+
   const liveKey = page?.liveKey ?? '';
   useEffect(() => {
     if (!liveKey) return;
     let first = true;
+    let lastId: unknown = null;
     const stop = watchNotifications(
       liveKey,
-      () => {
+      (data) => {
+        // Último aviso (mensagem ou notificação): no app de desktop vira notificação do sistema.
+        const last = data.ultimo as { id?: string; title?: string; body?: string; path?: string; tag?: string; em?: number } | undefined;
+        if (last?.id && last.id !== lastId) {
+          if (!first && Date.now() - (last.em ?? 0) < 60_000) desktop()?.notify({ title: last.title ?? 'Zunogrid', body: last.body ?? '', path: last.path ?? '/', tag: last.tag ?? '' });
+          lastId = last.id;
+        }
         if (first) {
           first = false;
           return;
@@ -67,6 +80,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const base = document.title.replace(/^\(\d+\+?\) /, '');
     const n = page?.unread ?? 0;
     document.title = n ? `(${n > 99 ? '99+' : n}) ${base}` : base;
+    // Contador no ícone: app de desktop e PWA instalado (Badging API, onde houver).
+    desktop()?.setBadge(n);
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    if (n) void nav.setAppBadge?.(n).catch(() => undefined);
+    else void nav.clearAppBadge?.().catch(() => undefined);
   }, [page?.unread]);
 
   const markRead = useCallback(

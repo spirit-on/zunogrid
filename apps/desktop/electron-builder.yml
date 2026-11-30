@@ -1,0 +1,53 @@
+# Instaladores do Zunogrid para desktop. `pnpm --filter @smarthub/desktop dist` gera os do sistema atual em dist/
+# (Windows .exe, macOS .dmg e Linux AppImage/.deb). Os arquivos têm nome fixo para o site e o atualizador acharem.
+appId: br.com.spiriton.zunogrid
+productName: Zunogrid
+executableName: zunogrid
+copyright: Spiriton
+directories:
+  output: dist
+  buildResources: build
+files:
+  - src/**
+  - build/icon.png
+  - build/tray*.png
+  - package.json
+protocols:
+  - name: Zunogrid
+    schemes: [zunogrid]
+# Atualização automática lida do próprio site (Firebase Hosting): /downloads/latest*.yml.
+publish:
+  - provider: generic
+    url: https://zunogrid.web.app/downloads
+win:
+  target: [nsis]
+  icon: build/icon.png
+  artifactName: Zunogrid-Setup.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: Zunogrid
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  category: public.app-category.business
+  icon: build/icon.png
+  artifactName: Zunogrid-mac.${ext}
+  extendInfo:
+    NSCameraUsageDescription: O Zunogrid usa a câmera nas chamadas de vídeo.
+    NSMicrophoneUsageDescription: O Zunogrid usa o microfone nas chamadas e nas mensagens de voz.
+linux:
+  target: [AppImage, deb]
+  executableName: zunogrid
+  syncDesktopName: true
+  icon: build/icon.png
+  category: Office
+  maintainer: Spiriton
+  artifactName: Zunogrid-linux.${ext}
+  desktop:
+    entry:
+      StartupWMClass: Zunogrid
+      MimeType: x-scheme-handler/zunogrid

@@ -1,0 +1,26 @@
+# Zunogrid para desktop
+
+App de Windows, macOS e Linux (Electron, como o Discord) que abre o Zunogrid publicado
+(`https://zunogrid.web.app`, ou `ZUNOGRID_URL`). O app é o mesmo site, com o que o navegador não dá:
+
+- **Bandeja**: fechar a janela só esconde (continua recebendo os avisos); sair pelo menu da bandeja.
+- **Notificações do sistema**: o Electron não recebe Web Push, então os avisos chegam pelo canal da pessoa
+  (`live/notif.<chave>`, campo `ultimo`) enquanto o app estiver aberto, mesmo só na bandeja. Com a janela em foco, não
+  aparece (o sino já conta).
+- **Contador** no dock (macOS), na barra de tarefas (Windows, bolinha vermelha) e no Unity/KDE (Linux).
+- **Iniciar com o sistema** (menu da bandeja; abre escondido), **links `zunogrid://o/ACME/...`**, uma instância só.
+- **Compartilhar a tela** nas chamadas: escolhe a tela ou a janela (com o som do sistema no Windows).
+- **Atualização automática** pelo próprio site (`/downloads/latest*.yml`, `electron-updater`). No `.deb` não há
+  atualização automática (baixe de novo); no macOS ela exige o app assinado.
+
+## Comandos
+
+```sh
+pnpm desktop                                     # abre apontando para o site publicado
+ZUNOGRID_URL=http://localhost:5173 pnpm desktop  # contra o pnpm dev
+pnpm desktop:dist                                # instaladores do sistema atual + copia para apps/web/public/downloads
+pnpm run deploy:web                              # publica o site com os instaladores
+```
+
+O jeito normal de lançar é pela tag `desktop-v<versão>` (workflow `.github/workflows/desktop.yml`), que gera os três
+sistemas e publica no site. Os ícones (`build/`) saem do desenho do `apps/web/public/icons/icon.svg`.

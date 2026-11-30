@@ -13,7 +13,9 @@
     "deploy:web": "pnpm build && firebase deploy --only hosting",
     "deploy:functions": "pnpm build && pnpm run functions:deps && firebase deploy --only functions",
     "functions:deps": "npm install --prefix dist/functions --omit dev --no-audit --no-fund --no-package-lock",
-    "deploy:rules": "firebase deploy --only firestore,storage"
+    "deploy:rules": "firebase deploy --only firestore,storage",
+    "desktop": "pnpm --filter @smarthub/desktop start",
+    "desktop:dist": "pnpm --filter @smarthub/desktop dist && pnpm --filter @smarthub/desktop publish:site"
   },
   "packageManager": "pnpm@11.15.1",
   "devDependencies": {

@@ -67,6 +67,7 @@ export const router = createHashRouter([
         children: [
           { path: 'organizacoes', element: <OrganizationsPage /> },
           { path: 'usuarios', lazy: page(() => import('./pages/users/UsersPage'), 'UsersPage') },
+          { path: 'app', lazy: page(() => import('./pages/install/InstallPage'), 'InstallPage') },
           { path: 'notificacoes', lazy: page(() => import('./pages/notifications/NotificationsPage'), 'NotificationsPage') },
           { path: 'perfil', lazy: page(() => import('./pages/profile/ProfilePage'), 'ProfilePage') },
           {

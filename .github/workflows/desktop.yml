@@ -1,0 +1,95 @@
+# App de desktop (apps/desktop): gera os instaladores de Windows, macOS e Linux e publica no site
+# (https://zunogrid.web.app/downloads, onde a página #/app e o atualizador automático procuram).
+#
+# Como lançar uma versão: mude "version" em apps/desktop/package.json, faça o commit e crie a tag `desktop-v<versão>`
+# (ex.: git tag desktop-v1.0.1 && git push origin desktop-v1.0.1). Também dá para rodar à mão (Actions → Desktop).
+#
+# Publicar no site precisa do segredo FIREBASE_SERVICE_ACCOUNT (JSON de uma conta de serviço com o papel "Firebase
+# Hosting Admin"). Sem ele, os instaladores ficam só como artefatos do workflow e na Release do GitHub.
+# Assinatura (opcional, recomendada): CSC_LINK/CSC_KEY_PASSWORD (Windows/macOS) e APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD,
+# APPLE_TEAM_ID (notarização no macOS). Sem assinatura, o Windows mostra o SmartScreen e o macOS pede "Abrir" com o
+# botão direito na primeira vez.
+name: Desktop
+
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @smarthub/desktop...
+      - name: Instaladores
+        working-directory: apps/desktop
+        run: pnpm dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/download-artifact@v4
+        with:
+          path: apps/desktop/dist
+          merge-multiple: true
+      - name: Release do GitHub
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+      - name: No site (/downloads)
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pnpm install --frozen-lockfile
+          node apps/desktop/scripts/publish.mjs
+          pnpm build
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" pnpm exec firebase deploy --only hosting --project zunogrid --non-interactive

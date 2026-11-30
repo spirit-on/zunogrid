@@ -41,7 +41,7 @@ export function PushBanner() {
     }
   };
 
-  if (hidden || support === 'unsupported') return null;
+  if (hidden || support === 'unsupported' || support === 'desktop') return null;
   if (support === 'ios-install') {
     return (
       <Alert mx="sm" mb="xs" variant="light" icon={<IconDeviceMobile size={18} />} withCloseButton onClose={close} radius="sm">

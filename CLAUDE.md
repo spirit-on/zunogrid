@@ -16,6 +16,7 @@ Monorepo com **pnpm** workspaces (`pnpm-workspace.yaml`). Não use npm/yarn.
 | `apps/web`         | React + Vite + TypeScript + Mantine. Build em `dist/web` (site do Hosting).              |
 | `apps/server`      | Cloud Functions em TypeScript (Node 22). esbuild → `dist/functions/` (código + package.json). |
 | `packages/shared`  | Tipos usados pelo front e pelo back (consumido direto do código-fonte `.ts`, sem build). |
+| `apps/desktop`     | App de desktop (Electron) para Windows, macOS e Linux, que abre o site. Ver `apps/desktop/README.md`. |
 
 Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/` (regras do Firestore e do Storage).
 
@@ -26,6 +27,10 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
 - `pnpm typecheck` — `tsc` em todos os workspaces.
 - `pnpm test` — testes do servidor (bundle real + plataforma em memória).
 - `pnpm build` — limpa `dist/`, builda web e server.
+- `pnpm desktop` — abre o app de desktop (Electron) apontando para o site (`ZUNOGRID_URL` para outro);
+  `pnpm desktop:dist` gera os instaladores do sistema atual e copia para `apps/web/public/downloads` (fora do git).
+  Versões saem pela tag `desktop-v<versão>` (`.github/workflows/desktop.yml`: Windows, macOS e Linux, publica em
+  `/downloads` do site, de onde a página `#/app` e o atualizador automático leem).
 - `pnpm run deploy` — build + `firebase deploy` (tudo). `deploy:web`, `deploy:functions` e `deploy:rules` fazem uma
   parte só. Use `pnpm run deploy` (`pnpm deploy` é um comando nativo do pnpm).
 
@@ -418,7 +423,14 @@ O `viewport` é definido em `apps/web/index.html`.
   atribuída, menção em nota, formulário respondido), RH (pedido de ausência → gestor; decisão → pessoa), Desempenho,
   Feed, OKRs (check-in → donos do objetivo e do KR) e Formulários (resposta no link aberto → quem criou). Mensagens do
   Conversas **não** entram na central (o chat já mostra as não lidas), mas respeitam a preferência de push. O título
-  da aba mostra "(n)" com as não lidas.
+  da aba mostra "(n)" com as não lidas, e o ícone do app instalado também (Badging API; no desktop, `setBadge`).
+  **Desktop**: Electron não recebe Web Push; o canal da pessoa leva o último aviso (`ultimo`: título, texto, caminho;
+  gravado só quando ela quer o push daquele tipo, inclusive mensagens do Conversas) e o app mostra a notificação do
+  sistema (`lib/desktop.ts` ↔ `apps/desktop/src/preload.cjs`).
+- **Instalar** (`#/app`, "Instalar o app" no menu do avatar): PWA (`manifest.webmanifest` com ícones 192/512 e
+  maskable, atalhos; o aviso `beforeinstallprompt` é guardado desde o início em `lib/install.ts` para o botão
+  "Instalar agora"; instruções para iPhone e Safari) e os downloads do desktop, listados em
+  `/downloads/manifest.json` (o Hosting responde o index.html para arquivo que não existe).
 - **Perfil** (`#/perfil`, "Meu perfil" no menu do avatar; `users/profile.ts`, `packages/shared/src/profile.ts`;
   coleções `perfis` e `perfis_pronuncia`, id = e-mail): nome público (é o `nome` de `usuarios`, então vale em todo o
   Zunogrid e na sessão), foto (data URL quadrada reduzida no navegador por `prepareLogo`, até 60 mil caracteres),

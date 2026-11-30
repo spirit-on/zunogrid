@@ -37,6 +37,7 @@ describe('notificações', () => {
     assert.equal(env.state.pushes.length, 1);
     assert.ok(env.state.live.get(page.liveKey).versao);
     assert.equal(env.state.live.get(page.liveKey).dono, BIA);
+    assert.match(env.state.live.get(page.liveKey).ultimo.title, /atribuiu um item/, 'o app de desktop avisa pelo canal');
     assert.equal((await env.gs.getNotifications(t(ANA), null)).items.length, 0, 'quem fez não é avisado');
 
     // Sem push do Kanban: continua na central, sem push.

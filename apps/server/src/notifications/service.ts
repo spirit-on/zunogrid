@@ -27,8 +27,12 @@ export interface Notice {
   tag?: string;
 }
 
-async function bump(email: string): Promise<void> {
-  await platform().store.mergeLive(notifLiveKey(email), { dono: email, versao: uuid() });
+/**
+ * Troca a versão do canal da pessoa. Com `last`, o canal leva também o último aviso (título, texto e caminho): o app
+ * de desktop (Electron, que não recebe Web Push) mostra a notificação do sistema a partir dele.
+ */
+export async function bump(email: string, last?: { title: string; body: string; path: string; tag: string }): Promise<void> {
+  await platform().store.mergeLive(notifLiveKey(email), { dono: email, versao: uuid(), ...(last ? { ultimo: { ...last, id: uuid(), em: Date.now() } } : {}) });
 }
 
 async function deliver(orgId: string, email: string, notice: Notice): Promise<void> {
@@ -46,10 +50,10 @@ async function deliver(orgId: string, email: string, notice: Notice): Promise<vo
     mes: monthOf(at),
     criado_em: at,
   });
-  await bump(email);
-  if ((await wantsPush(email, notice.kind)) && !(await doNotDisturb(orgId, email))) {
-    await sendPushTo(email, { title: notice.title, body: notice.body, url: `${appUrl()}/#${notice.path}`, tag: notice.tag ?? `${notice.kind}.${notice.path}` });
-  }
+  const tag = notice.tag ?? `${notice.kind}.${notice.path}`;
+  const wants = (await wantsPush(email, notice.kind)) && !(await doNotDisturb(orgId, email));
+  await bump(email, wants ? { title: notice.title, body: notice.body, path: notice.path, tag } : undefined);
+  if (wants) await sendPushTo(email, { title: notice.title, body: notice.body, url: `${appUrl()}/#${notice.path}`, tag });
 }
 
 /** Avisa estas pessoas (sem repetir e sem `except`, que costuma ser quem fez a ação). */

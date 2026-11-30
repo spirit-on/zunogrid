@@ -210,9 +210,9 @@ export function watchChat(key: string, onData: (data: Record<string, unknown> | 
 }
 
 /** Canal das minhas notificações (`live/notif.<chave>`, só eu leio): avisa quando a versão muda. No mock, nada. */
-export function watchNotifications(key: string, onChange: () => void, onError: () => void): () => void {
+export function watchNotifications(key: string, onChange: (data: Record<string, unknown>) => void, onError: () => void): () => void {
   if (useMocks) return () => undefined;
-  return watchLive(key, (data) => data && onChange(), onError);
+  return watchLive(key, (data) => data && onChange(data), onError);
 }
 
 /** Canal da sala de espera das Reuniões (`live/meet.<id>`, só membros da org): o documento inteiro a cada mudança. */

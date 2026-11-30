@@ -8,3 +8,5 @@ dist/
 !.env.example
 .firebase/
 firebase-debug.log*
+apps/desktop/dist/
+apps/web/public/downloads/

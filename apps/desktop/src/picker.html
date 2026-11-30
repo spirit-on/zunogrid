@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'" />
+    <title>Compartilhar a tela</title>
+    <style>
+      body { margin: 0; padding: 16px; font: 14px system-ui, sans-serif; background: #f6f5f9; color: #1d1b22; }
+      h1 { font-size: 16px; margin: 0 0 4px; }
+      p { margin: 0 0 12px; color: #6b6875; }
+      h2 { font-size: 13px; margin: 16px 0 8px; text-transform: uppercase; color: #6b6875; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+      button.src { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 2px solid #ddd; border-radius: 6px; background: #fff; cursor: pointer; text-align: left; font: inherit; }
+      button.src:hover, button.src:focus { border-color: #6a2bbd; outline: none; }
+      button.src img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #222; border-radius: 4px; }
+      button.src span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .foot { margin-top: 16px; text-align: right; }
+      .cancel { padding: 8px 16px; border: 1px solid #ccc; border-radius: 4px; background: #fff; font: inherit; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>O que você quer compartilhar?</h1>
+    <p>Todos na chamada vão ver.</p>
+    <h2>Telas</h2>
+    <div class="grid" id="screens"></div>
+    <h2>Janelas</h2>
+    <div class="grid" id="windows"></div>
+    <div class="foot"><button class="cancel" id="cancel">Cancelar</button></div>
+    <script>
+      document.getElementById('cancel').onclick = () => window.picker.pick(null);
+      window.picker.onSources((list) => {
+        for (const s of list) {
+          const b = document.createElement('button');
+          b.className = 'src';
+          const img = document.createElement('img');
+          img.src = s.thumbnail;
+          img.alt = '';
+          const label = document.createElement('span');
+          label.textContent = s.name;
+          b.append(img, label);
+          b.onclick = () => window.picker.pick(s.id);
+          document.getElementById(s.screen ? 'screens' : 'windows').append(b);
+        }
+      });
+    </script>
+  </body>
+</html>

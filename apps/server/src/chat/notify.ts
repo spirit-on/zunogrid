@@ -25,7 +25,7 @@ import { trashFile } from '../storage/files';
 import { chatMembersOf } from './keys';
 import { memberId, notifyOf, type ConversationContext } from './service';
 import { wantsPush } from '../notifications/prefs';
-import { purgeOldNotifications } from '../notifications/service';
+import { bump, purgeOldNotifications } from '../notifications/service';
 
 /**
  * Avisos do Conversas. Push (Web Push com VAPID; as chaves nascem no servidor e ficam em `_config/push`) para quem tem
@@ -140,6 +140,8 @@ export async function notifyMessage(ctx: ConversationContext, row: ChatConversat
     if (mode === 'NONE' || (mode === 'MENTIONS' && !sent.mentions.includes(email))) return;
     if (status?.data.nao_perturbe === 'SIM') return;
     if (!(await wantsPush(email, 'conversas'))) return;
+    // App de desktop: o aviso vai pelo canal da pessoa (sem gravar na central).
+    await bump(email, { title, body: body(preview), path: `/o/${ctx.who.org.data.chave}/conversas/${row.data.id}`, tag: row.data.id });
     if (Date.now() - (Date.parse(member.data.vendo_em || '') || 0) < VIEWING_MS) return;
     if (!subs.length) {
       await chatNotices.create({

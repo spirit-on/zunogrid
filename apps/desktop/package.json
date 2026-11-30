@@ -1,0 +1,28 @@
+{
+  "name": "@smarthub/desktop",
+  "productName": "Zunogrid",
+  "version": "1.0.0",
+  "description": "Zunogrid para Windows, macOS e Linux.",
+  "author": "Spiriton",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "start:local": "ZUNOGRID_URL=http://localhost:5173 electron .",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never",
+    "publish:site": "node scripts/publish.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "desktopName": "zunogrid.desktop",
+  "homepage": "https://zunogrid.web.app"
+}
