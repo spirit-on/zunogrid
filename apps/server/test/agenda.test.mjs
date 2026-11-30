@@ -39,6 +39,13 @@ describe('agenda', () => {
     const ics = Buffer.from(mail.attachments[0].content, 'base64').toString();
     assert.match(ics, /METHOD:REQUEST/);
     assert.match(ics, /ATTENDEE;CN=cliente@empresa.com;ROLE=OPT-PARTICIPANT/);
+    const internal = env.state.outbox.find((m) => m.to === BIA && /^Convite/.test(m.subject));
+    assert.ok(internal, 'quem é da org também recebe o e-mail (padrão ligado)');
+    assert.match(Buffer.from(internal.attachments[0].content, 'base64').toString(), /URL:.*agenda\?evento=/);
+
+    // Desligou o e-mail da Agenda: só a central e o push.
+    await env.gs.setNotificationPrefs(t(BIA), { push: {}, agendaEmail: false });
+    assert.equal((await env.gs.getNotifications(t(BIA), null)).prefs.agendaEmail, false);
 
     // Conflito: a Bia já tem esse horário.
     const conflicts = await env.gs.checkAgendaConflicts(t(BIA), org.id, { ...base, start: D(13, '2027-03-10').replace('13:00', '13:30'), end: D(15) });
@@ -62,6 +69,7 @@ describe('agenda', () => {
     await env.gs.cancelAgendaEvent(t(ANA), ev.id);
     assert.match((await env.gs.getNotifications(t(BIA), null)).items[0].title, /Cancelado/);
     assert.ok(env.state.outbox.some((m) => m.to === EXTERNO && /Cancelado/.test(m.subject)));
+    assert.ok(!env.state.outbox.some((m) => m.to === BIA && /Cancelado/.test(m.subject)), 'quem desligou não recebe');
   });
 
   test('evento privado: os outros veem "Ocupado"; lembrete sai na hora certa', async () => {

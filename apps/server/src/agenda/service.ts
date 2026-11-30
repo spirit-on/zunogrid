@@ -16,7 +16,8 @@ import { agendaEvents, agendaInvites, type AgendaEventRow, type AgendaInviteRow 
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
-import { emailHtml, sendEmail } from '../mail';
+import { appUrl, emailHtml, sendEmail } from '../mail';
+import { wantsAgendaEmail } from '../notifications/prefs';
 import { createMeeting } from '../meet/service';
 import { notify } from '../notifications/service';
 import { activeMemberNames, enabledApps, requireAppRole, requireOrgApp, type AppAccess } from '../orgs/access';
@@ -254,16 +255,21 @@ export async function checkAgendaConflicts(session: AuthSession, orgId: string, 
 
 /* --------------------------------------------------------------------------------------------- gravação */
 
-/** Convite por e-mail com o .ics (externos). Falha no envio vai para o log. */
-async function emailExternals(row: AgendaEventRow, ctx: Ctx, emails: string[], method: 'REQUEST' | 'CANCEL', organizerName: string) {
+/**
+ * Convite por e-mail com o .ics: externos sempre; quem é da org, se não desligou em Notificações
+ * (`agendaEmail`), e com o botão para abrir no Zunogrid. Falha no envio vai para o log.
+ */
+async function emailInvites(row: AgendaEventRow, ctx: Ctx, emails: string[], method: 'REQUEST' | 'CANCEL', organizerName: string) {
   if (!emails.length) return;
   const event = toEvent(row, { ...ctx, appRole: 'ADMIN' });
-  const ics = buildIcs(event, { method, url: undefined });
-  const content = Buffer.from(ics).toString('base64');
+  const link = `${appUrl()}/#${await eventPath(row)}`;
   const when = whenLabel(row);
   await Promise.all(
     emails.map(async (to) => {
       try {
+        const member = ctx.names.has(to);
+        if (member && !(await wantsAgendaEmail(to))) return;
+        const content = Buffer.from(buildIcs(event, { method, url: member ? link : undefined })).toString('base64');
         await sendEmail({
           to,
           subject: method === 'CANCEL' ? `Cancelado: ${row.data.titulo}` : `Convite: ${row.data.titulo} (${when})`,
@@ -271,7 +277,10 @@ async function emailExternals(row: AgendaEventRow, ctx: Ctx, emails: string[], m
           html: emailHtml({
             title: method === 'CANCEL' ? `Evento cancelado: ${row.data.titulo}` : `Convite: ${row.data.titulo}`,
             paragraphs: [`${organizerName} (${ctx.org.data.nome}) ${method === 'CANCEL' ? 'cancelou este evento.' : 'convidou você.'}`, `${when}${row.data.local ? ` · ${row.data.local}` : ''}`, row.data.descricao].filter(Boolean),
-            footer: 'O convite está anexado (arquivo .ics): abra para pôr no seu calendário (Google, Outlook, Apple).',
+            action: member && method === 'REQUEST' ? { label: 'Responder no Zunogrid', url: link } : undefined,
+            footer: member
+              ? 'O convite está anexado (arquivo .ics) para o seu calendário. Para não receber estes e-mails, desligue em Notificações no Zunogrid.'
+              : 'O convite está anexado (arquivo .ics): abra para pôr no seu calendário (Google, Outlook, Apple).',
           }),
           attachments: [{ filename: method === 'CANCEL' ? 'cancelamento.ics' : 'convite.ics', content, contentType: `text/calendar; method=${method}` }],
         });
@@ -353,7 +362,7 @@ export async function saveAgendaEvent(session: AuthSession, orgId: string, input
     timeChanged && current
       ? notify(orgId, kept.filter((a) => !a.external).map((a) => a.email), { kind: 'agenda', title: `Mudou o horário: ${title}`, body: `${whenLabel(row)} · confirme de novo`, path, tag: `agenda.${id}` }, ctx.email)
       : Promise.resolve(),
-    emailExternals(row, ctx, attendees.filter((a) => a.external && (!before.has(a.email) || timeChanged)).map((a) => a.email), 'REQUEST', author),
+    emailInvites(row, ctx, attendees.filter((a) => !before.has(a.email) || timeChanged).map((a) => a.email), 'REQUEST', author),
   ]);
   return toEvent(row, ctx);
 }
@@ -368,7 +377,7 @@ export async function cancelAgendaEvent(session: AuthSession, eventId: string): 
   const attendees = attendeesOf(fresh);
   await Promise.all([
     notify(row.data.org_id, attendees.filter((a) => !a.external).map((a) => a.email), { kind: 'agenda', title: `Cancelado: ${row.data.titulo}`, body: whenLabel(row), path: await eventPath(row), tag: `agenda.${eventId}` }, ctx.email),
-    emailExternals(fresh, ctx, attendees.filter((a) => a.external).map((a) => a.email), 'CANCEL', session.user.name || ctx.email),
+    emailInvites(fresh, ctx, attendees.map((a) => a.email), 'CANCEL', session.user.name || ctx.email),
   ]);
 }
 

@@ -48,7 +48,7 @@ export function NotificationsPage() {
     });
   const toggle = (kind: string, on: boolean) =>
     run(kind, async () => {
-      await api.setNotificationPrefs(token, { push: { ...prefs.push, [kind]: on } });
+      await api.setNotificationPrefs(token, { ...prefs, push: { ...prefs.push, [kind]: on } });
       await ctx?.reload();
     });
   const loadOlder = () =>
@@ -160,6 +160,25 @@ export function NotificationsPage() {
               />
             ))}
           </Stack>
+        </Card>
+
+        <Card withBorder radius="sm" padding="md">
+          <Title order={3} size="h5" mb="sm">
+            Por e-mail
+          </Title>
+          <Switch
+            label="Convites da Agenda"
+            description="Convites, mudanças de horário e cancelamentos com o arquivo .ics, para pôr no seu calendário (Google, Outlook, Apple)."
+            checked={prefs.agendaEmail !== false}
+            disabled={!page || busy === 'agendaEmail'}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              void run('agendaEmail', async () => {
+                await api.setNotificationPrefs(token, { ...prefs, agendaEmail: on });
+                await ctx?.reload();
+              });
+            }}
+          />
         </Card>
 
         <Card withBorder radius="sm" padding={0}>

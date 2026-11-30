@@ -37,6 +37,8 @@ export interface AppNotification {
 export interface NotificationPrefs {
   /** Push por tipo (ausente = ligado). */
   push: Partial<Record<NotifyKind, boolean>>;
+  /** Convites da Agenda também por e-mail, com o .ics (ausente = ligado). */
+  agendaEmail?: boolean;
 }
 
 export interface NotificationsPage {

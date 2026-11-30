@@ -244,7 +244,9 @@ O `viewport` é definido em `apps/web/index.html`.
   conta); a tela mostra e deixa "Marcar mesmo assim". **Ver a agenda de outra pessoa** da org (seletor "Agenda de");
   privado aparece como "Ocupado" (`busyOnly`, sem detalhes) para quem não participa (o Administrador do app vê).
   Avisos: convite, mudança de horário e cancelamento para os convidados da org (central + push); respostas e
-  sugestões para quem organiza; **externos** recebem e-mail com o `.ics` anexado (`method=REQUEST`/`CANCEL`,
+  sugestões para quem organiza; convite, mudança e cancelamento também por **e-mail com o `.ics` anexado** (externos
+  sempre; quem é da org, com o botão "Responder no Zunogrid", salvo se desligou "Convites da Agenda" em `#/notificacoes`:
+  `NotificationPrefs.agendaEmail`, coluna `email_agenda` de `notificacoes_prefs`) (`method=REQUEST`/`CANCEL`,
   `buildIcs` no shared; anexos do e-mail em `Email.attachments`). Na tela: "Baixar .ics" (PUBLISH) e link do Google
   Agenda (`googleCalendarUrl`). Papéis: Leitor vê e responde aos convites; Editor cria; quem organiza ou o
   Administrador do app edita e cancela. Telas: semana (≥ 62em), mês e lista (padrão no celular); `?evento=<id>` abre o

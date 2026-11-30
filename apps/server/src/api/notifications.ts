@@ -16,8 +16,9 @@ export const notificationsApi: Pick<ServerImpl, 'getNotifications' | 'markNotifi
     return notifications.markNotificationsRead(await requireSession(token), ids as string[] | null);
   }),
   setNotificationPrefs: expose('setNotificationPrefs', async (token, prefs) => {
-    const push = requireObject(requireObject(prefs).push ?? {});
-    const clean: NotificationPrefs = { push: Object.fromEntries(NOTIFY_KINDS.map((k) => [k.value, push[k.value] !== false])) };
+    const input = requireObject(prefs);
+    const push = requireObject(input.push ?? {});
+    const clean: NotificationPrefs = { push: Object.fromEntries(NOTIFY_KINDS.map((k) => [k.value, push[k.value] !== false])), agendaEmail: input.agendaEmail !== false };
     return notifications.setNotificationPrefs(await requireSession(token), clean);
   }),
   sendTestNotification: expose('sendTestNotification', async (token) => notifications.sendTestNotification(await requireSession(token))),

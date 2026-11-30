@@ -11,7 +11,12 @@ export async function prefsOf(email: string): Promise<NotificationPrefs> {
   } catch {
     push = {};
   }
-  return { push };
+  return { push, agendaEmail: row?.data.email_agenda !== 'NAO' };
+}
+
+/** Quer os convites da Agenda por e-mail (padrão: sim). */
+export async function wantsAgendaEmail(email: string): Promise<boolean> {
+  return (await prefsOf(email)).agendaEmail !== false;
 }
 
 export async function wantsPush(email: string, kind: NotifyKind): Promise<boolean> {
@@ -24,8 +29,9 @@ export async function savePrefs(email: string, prefs: NotificationPrefs): Promis
   const table = notificationPrefsTable();
   const key = email.toLowerCase();
   const row = await table.byDocId(key);
-  const data = { email: key, push: JSON.stringify(push), atualizado_em: new Date().toISOString() };
+  const agendaEmail = prefs?.agendaEmail !== false;
+  const data = { email: key, push: JSON.stringify(push), email_agenda: agendaEmail ? '' : 'NAO', atualizado_em: new Date().toISOString() };
   if (row) await table.update(row, data);
   else await table.insert(data);
-  return { push };
+  return { push, agendaEmail };
 }
