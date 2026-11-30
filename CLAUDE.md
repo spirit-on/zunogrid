@@ -31,7 +31,9 @@ Configuração do Firebase na raiz: `firebase.json`, `.firebaserc` e `firebase/`
   `pnpm desktop:dist` gera os instaladores do sistema atual e copia para `apps/web/public/downloads` (fora do git).
   Versões saem pela tag `desktop-v<versão>` (`.github/workflows/desktop.yml`: Windows, macOS e Linux, publica em
   `/downloads` do site, de onde a página `#/app` e o atualizador automático leem).
-- `pnpm run deploy` — build + `firebase deploy` (tudo). `deploy:web`, `deploy:functions` e `deploy:rules` fazem uma
+- `pnpm run deploy` — build + deploy de tudo pelo `scripts/firebase-deploy.mjs` (força IPv4: no WSL o IPv6 quebrado
+  derrubava o upload do Hosting; e tenta de novo, reenviando só o que faltou). O GitHub Actions (`deploy.yml`) publica
+  o site a cada push na `main` quando o segredo `FIREBASE_SERVICE_ACCOUNT` existe. `deploy:web`, `deploy:functions` e `deploy:rules` fazem uma
   parte só. Use `pnpm run deploy` (`pnpm deploy` é um comando nativo do pnpm).
 
 ## Regras de arquitetura (obrigatórias)

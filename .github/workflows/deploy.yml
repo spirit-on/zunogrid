@@ -1,0 +1,65 @@
+# Publica o site (Firebase Hosting) a cada push na main, da rede do GitHub (o upload pela rede de casa/WSL às vezes cai).
+# Rodar à mão (Actions → Deploy → Run workflow) com "all" publica também Functions e regras.
+#
+# Segredos: FIREBASE_SERVICE_ACCOUNT (JSON de uma conta de serviço; para só o site: "Firebase Hosting Admin"; para
+# tudo: "Firebase Admin", "Cloud Functions Admin", "Service Account User", "Secret Manager Viewer") e, para as
+# Functions, FUNCTIONS_ENV (o conteúdo do apps/server/.env.zunogrid, que fica fora do git).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: O que publicar
+        type: choice
+        options: [hosting, all]
+        default: hosting
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - name: Sem credencial
+        if: ${{ env.HAS_FIREBASE != 'true' }}
+        run: echo "::warning::Configure o segredo FIREBASE_SERVICE_ACCOUNT para publicar pelo GitHub." 
+      - uses: actions/checkout@v4
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+      - uses: pnpm/action-setup@v4
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+      - uses: actions/setup-node@v4
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Instalar, testar e montar
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: Credencial
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FUNCTIONS_ENV: ${{ secrets.FUNCTIONS_ENV }}
+        run: |
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          if [ -n "$FUNCTIONS_ENV" ]; then echo "$FUNCTIONS_ENV" > dist/functions/.env.zunogrid; fi
+      - name: Functions e regras
+        if: ${{ env.HAS_FIREBASE == 'true' && github.event_name == 'workflow_dispatch' && inputs.target == 'all' }}
+        run: |
+          pnpm run functions:deps
+          pnpm exec firebase deploy --only functions,firestore,storage --project zunogrid --non-interactive
+      - name: Site
+        if: ${{ env.HAS_FIREBASE == 'true' }}
+        run: node scripts/firebase-deploy.mjs hosting 5
