@@ -253,6 +253,12 @@ function Journey({ steps, email, finishAfterDays, onChange }: { steps: FlowStep[
         {FLOW_PLACEHOLDERS.map((p) => p.key).join(', ')} e opções como {'{Oi|Olá}'} (uma sorteada por envio). Variações do texto também são sorteadas: ajudam a não parecer
         robô.
       </Text>
+      {email && (
+        <Text size="sm" c="dimmed">
+          No e-mail: <b>**negrito**</b>, <b>[texto](https://link)</b> para link e <b>[botão: Texto](https://link)</b> numa linha sozinha para um
+          botão. O visual (simples ou com logo e cor da marca) é configurado no canal, em Canais.
+        </Text>
+      )}
       {steps.map((step, i) => {
         day += i ? step.waitDays : 0;
         return (

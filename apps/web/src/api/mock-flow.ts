@@ -246,6 +246,10 @@ export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, '
         senderName: input.kind === 'EMAIL' ? (input.senderName ?? '').trim() : '',
         replyTo: input.kind === 'EMAIL' ? (input.replyTo ?? '').trim().toLowerCase() : '',
         signature: input.kind === 'EMAIL' ? (input.signature ?? '').trim() : '',
+        layout: input.kind === 'EMAIL' && input.layout === 'BRAND' ? 'BRAND' : 'SIMPLE',
+        color: input.color || '#6a2bbd',
+        logo: input.kind === 'EMAIL' ? (input.logo ?? '') : '',
+        footer: input.kind === 'EMAIL' ? (input.footer ?? '').trim() : '',
       };
       s.channels = [...s.channels.filter((x) => x.id !== c.id), c];
       save(s);

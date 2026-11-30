@@ -641,6 +641,7 @@ export function suggestKey(name: string): string {
 }
 
 export * from './contacts';
+export * from './flowEmail';
 export * from './crm';
 export * from './forms';
 export * from './attachments';

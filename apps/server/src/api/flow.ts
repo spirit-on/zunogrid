@@ -66,6 +66,10 @@ function parseChannel(value: unknown): FlowChannelInput {
     senderName: d.senderName ? str(d.senderName, 200) : '',
     replyTo: d.replyTo ? str(d.replyTo, 300) : '',
     signature: d.signature ? str(d.signature, 2000) : '',
+    layout: d.layout === 'BRAND' ? 'BRAND' : 'SIMPLE',
+    color: d.color ? str(d.color, 20) : '',
+    logo: d.logo ? str(d.logo, 80_000) : '',
+    footer: d.footer ? str(d.footer, 2000) : '',
   };
 }
 

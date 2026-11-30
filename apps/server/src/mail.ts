@@ -105,24 +105,6 @@ export function emailHtml({ title, paragraphs, highlight, note, action, footer }
   );
 }
 
-/**
- * E-mail de prospecção do Flow: parece escrito por uma pessoa (sem logo nem layout do Zunogrid, que ligam o alarme de
- * "marketing" nos filtros e tiram a marca do cliente). Parágrafos, a assinatura da marca e o descadastro bem pequeno.
- */
-export function personalEmailHtml({ paragraphs, signature, unsubscribe }: { paragraphs: string[]; signature: string; unsubscribe: string }): string {
-  const p = (text: string, style: string) => `<p style="${style}">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
-  const body = paragraphs.map((t) => p(t, 'margin:0 0 14px;font-size:15px;line-height:23px;color:#222')).join('');
-  const sign = signature ? p(signature, 'margin:20px 0 0;font-size:15px;line-height:23px;color:#222') : '';
-  return (
-    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>` +
-    `<body style="margin:0;padding:16px;background:#ffffff;font-family:Arial,Helvetica,sans-serif">` +
-    `<div style="max-width:600px">${body}${sign}` +
-    `<p style="margin:32px 0 0;font-size:11px;line-height:16px;color:#999">Não quer mais receber estes e-mails? ` +
-    `<a href="${escapeHtml(unsubscribe)}" style="color:#999">Descadastre-se</a>.</p>` +
-    `</div></body></html>`
-  );
-}
-
 interface ResetCodeEmail {
   to: string;
   name: string;

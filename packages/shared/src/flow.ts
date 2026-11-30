@@ -1,3 +1,4 @@
+import type { FlowEmailLayout } from './flowEmail';
 /**
  * App Flow: automações por canais. Hoje: **prospecção ativa** por WhatsApp (não oficial, pela uazapi; outros
  * provedores entram como outro `FlowChannelKind`) ou por e-mail. Um fluxo pega uma lista de pessoas (colada, dos
@@ -36,6 +37,12 @@ export interface FlowChannel {
   replyTo: string;
   /** E-mail: assinatura no fim de cada mensagem (vazio = quem criou o fluxo e a organização). */
   signature: string;
+  /** E-mail: visual (`flowEmail.ts`). */
+  layout: FlowEmailLayout;
+  color: string;
+  /** Logo do e-mail (data URL PNG/JPEG) ou ''. */
+  logo: string;
+  footer: string;
 }
 
 export interface FlowChannelInput {
@@ -48,6 +55,10 @@ export interface FlowChannelInput {
   senderName?: string;
   replyTo?: string;
   signature?: string;
+  layout?: FlowEmailLayout;
+  color?: string;
+  logo?: string;
+  footer?: string;
 }
 
 export const FLOW_EMAIL_LIMITS = { senderName: 60, signature: 500 } as const;

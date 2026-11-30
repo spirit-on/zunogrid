@@ -225,6 +225,25 @@ describe('flow', () => {
     assert.equal(sample.fromName, 'Acme Saúde');
     assert.equal(sample.replyTo, 'comercial@acme.com');
     assert.match(sample.html, /Equipe Acme<br>acme.com/);
+    // Com marca: logo publicado pelo flowHook, cor no botão, rodapé; texto com **negrito**, link e botão.
+    const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    await assert.rejects(() => env.gs.saveFlowChannel(t(OWNER), org.id, { ...mail, token: '', layout: 'BRAND', logo: 'data:image/svg+xml;base64,AAAA' }), /Logo inválido/);
+    mail = await env.gs.saveFlowChannel(t(OWNER), org.id, { ...mail, token: '', layout: 'BRAND', color: '#0CA678', logo, footer: 'acme.com · (11) 9999-0000' });
+    assert.deepEqual([mail.layout, mail.color, mail.footer], ['BRAND', '#0ca678', 'acme.com · (11) 9999-0000']);
+    const rich = await env.gs.saveFlow(t(OWNER), org.id, { id: null, name: 'Rico', channelId: mail.id, steps: [{ id: 'r', waitDays: 0, variants: ['Oi **{{nome}}**, veja [o site](https://acme.com).\n\n[botão: Ver material](https://acme.com/m)'], subject: 'Oi' }], schedule: ALWAYS, notify: [] });
+    await env.gs.sendFlowTest(t(OWNER), rich.id, 'teste@acme.com');
+    const branded = env.state.outbox.at(-1);
+    const logoUrl = branded.html.match(/<img src="([^"]+)"/)[1];
+    assert.match(logoUrl, new RegExp(`/hook/logo/${mail.id}/[0-9a-f]{10}$`));
+    assert.match(branded.html, /background:#0ca678/);
+    assert.match(branded.html, /<strong>/);
+    assert.match(branded.html, /href="https:\/\/acme.com\/m"[^>]*>Ver material</);
+    assert.match(branded.html, /acme.com · \(11\) 9999-0000/);
+    assert.match(branded.text, /Ver material: https:\/\/acme.com\/m/);
+    const img = await hook('GET', new URL(logoUrl).pathname, null);
+    assert.equal(img.status, 200);
+    assert.equal(img.type, 'image/png');
+    assert.ok(Buffer.isBuffer(img.body));
     const leave = new URL(email.headers['List-Unsubscribe'].slice(1, -1)).pathname;
     const forged = leave.slice(0, -1) + (leave.endsWith('0') ? '1' : '0'); // sempre diferente da verdadeira
     assert.equal((await hook('GET', forged, null)).status, 404);

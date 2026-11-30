@@ -146,7 +146,7 @@ export const flowHook = onRequest(
   async (request, response) => {
     try {
       const result = await runCall(getPlatform(), null, () => handleFlowHook(request.method, String(request.path ?? ''), request.body));
-      response.set('Cache-Control', 'no-store');
+      response.set('Cache-Control', result.cache ?? 'no-store');
       response.set('Content-Type', result.type);
       response.status(result.status).send(result.body);
     } catch (error) {

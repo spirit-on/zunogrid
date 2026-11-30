@@ -1,10 +1,31 @@
-import { Alert, Anchor, Button, Group, Modal, PasswordInput, SegmentedControl, Stack, Text, TextInput, Textarea } from '@mantine/core';
+import { Alert, Anchor, Button, ColorInput, FileButton, Group, Image, Modal, PasswordInput, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { useState } from 'react';
-import { FLOW_CHANNEL_KINDS, FLOW_EMAIL_LIMITS, type FlowChannel, type FlowChannelInput } from '@smarthub/shared';
+import { useMemo, useState } from 'react';
+import {
+  FLOW_CHANNEL_KINDS,
+  FLOW_EMAIL_COLORS,
+  FLOW_EMAIL_DEFAULT_COLOR,
+  FLOW_EMAIL_FOOTER_MAX,
+  FLOW_EMAIL_LAYOUTS,
+  FLOW_EMAIL_LIMITS,
+  flowEmailHtml,
+  type FlowChannel,
+  type FlowChannelInput,
+  type FlowEmailLayout,
+} from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
+import { prepareEmailLogo } from './emailLogo';
+
+/** Texto de exemplo da prévia (mostra parágrafo, negrito, link e botão). */
+const SAMPLE = `Olá, equipe da Clínica Exemplo! Tudo bem?
+
+Somos a **sua marca** e preparamos um material rápido mostrando como ajudamos clínicas como a de vocês.
+
+[botão: Ver a apresentação](https://exemplo.com)
+
+Se fizer sentido, é só responder este e-mail.`;
 
 /** Conectar/editar um canal: WhatsApp pela uazapi (servidor + token da instância) ou e-mail. */
 export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChannel | null; onClose(): void; onSaved(c: FlowChannel): void }) {
@@ -20,11 +41,42 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
     senderName: channel?.senderName ?? '',
     replyTo: channel?.replyTo ?? '',
     signature: channel?.signature ?? '',
+    layout: channel?.layout ?? 'SIMPLE',
+    color: channel?.color ?? FLOW_EMAIL_DEFAULT_COLOR,
+    logo: channel?.logo ?? '',
+    footer: channel?.footer ?? '',
   });
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<FlowChannelInput>) => setInput((i) => ({ ...i, ...patch }));
   const whatsapp = input.kind === 'WHATSAPP_UAZAPI';
+  const brand = input.layout === 'BRAND';
+  const preview = useMemo(
+    () =>
+      flowEmailHtml(
+        {
+          layout: input.layout ?? 'SIMPLE',
+          color: input.color ?? FLOW_EMAIL_DEFAULT_COLOR,
+          logoUrl: input.logo ?? '',
+          brandName: input.senderName?.trim() || org.name,
+          signature: input.signature?.trim() || `Seu nome\n${org.name}`,
+          footer: input.footer ?? '',
+        },
+        SAMPLE,
+        '#',
+      ),
+    [input.layout, input.color, input.logo, input.senderName, input.signature, input.footer, org.name],
+  );
+  const applyLogo = async (source: File | string | null) => {
+    if (!source) return;
+    setLogoError(null);
+    try {
+      set({ logo: await prepareEmailLogo(source) });
+    } catch (e) {
+      setLogoError(errorMessage(e));
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -38,7 +90,7 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
   };
 
   return (
-    <Modal opened onClose={onClose} title={channel ? 'Editar canal' : 'Conectar canal'} radius="sm" fullScreen={isMobile} closeButtonProps={{ className: 'touch-target', 'aria-label': 'Fechar' }}>
+    <Modal opened onClose={onClose} title={channel ? 'Editar canal' : 'Conectar canal'} radius="sm" size={whatsapp ? 'md' : 'xl'} fullScreen={isMobile} closeButtonProps={{ className: 'touch-target', 'aria-label': 'Fechar' }}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -75,39 +127,113 @@ export function ChannelModal({ channel, onClose, onSaved }: { channel: FlowChann
             </>
           )}
           {!whatsapp && (
-            <>
-              <TextInput
-                label="Nome do remetente"
-                description="Como aparece na caixa de entrada de quem recebe (ex.: o nome da sua marca)."
-                placeholder={org.name}
-                value={input.senderName}
-                maxLength={FLOW_EMAIL_LIMITS.senderName}
-                onChange={(e) => set({ senderName: e.currentTarget.value })}
-              />
-              <TextInput
-                label="Responder para"
-                description="Para onde vão as respostas. Vazio = o e-mail de quem criou o fluxo."
-                placeholder="comercial@suamarca.com.br"
-                type="email"
-                value={input.replyTo}
-                onChange={(e) => set({ replyTo: e.currentTarget.value })}
-              />
-              <Textarea
-                label="Assinatura"
-                description="Vai no fim de cada e-mail. Vazio = o nome de quem criou o fluxo e o da organização."
-                placeholder={'Liandro Silva\nBloom Health\n(81) 99999-0000 · bloom.com.br'}
-                autosize
-                minRows={3}
-                maxLength={FLOW_EMAIL_LIMITS.signature}
-                value={input.signature}
-                onChange={(e) => set({ signature: e.currentTarget.value })}
-              />
-              <Alert variant="light" color="blue">
-                O e-mail sai simples, como escrito por uma pessoa: sem logo nem o layout do Zunogrid. O endereço de envio é o do
-                Zunogrid (no-reply@notifications.spiriton.com.br), mas aparece com o nome acima, e as respostas vão para o
-                &quot;Responder para&quot;.
-              </Alert>
-            </>
+            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+              <Stack gap="sm">
+                <TextInput
+                  label="Nome do remetente"
+                  description="Como aparece na caixa de entrada (ex.: o nome da sua marca)."
+                  placeholder={org.name}
+                  value={input.senderName}
+                  maxLength={FLOW_EMAIL_LIMITS.senderName}
+                  onChange={(e) => set({ senderName: e.currentTarget.value })}
+                />
+                <TextInput
+                  label="Responder para"
+                  description="Para onde vão as respostas. Vazio = o e-mail de quem criou o fluxo."
+                  placeholder="comercial@suamarca.com.br"
+                  type="email"
+                  value={input.replyTo}
+                  onChange={(e) => set({ replyTo: e.currentTarget.value })}
+                />
+                <Textarea
+                  label="Assinatura"
+                  description="No fim de cada e-mail. Vazio = quem criou o fluxo e a organização."
+                  placeholder={`Seu nome\n${org.name}\n(81) 99999-0000 · suamarca.com.br`}
+                  autosize
+                  minRows={3}
+                  maxLength={FLOW_EMAIL_LIMITS.signature}
+                  value={input.signature}
+                  onChange={(e) => set({ signature: e.currentTarget.value })}
+                />
+                <div>
+                  <Text size="sm" fw={500} mb={4}>
+                    Visual
+                  </Text>
+                  <SegmentedControl
+                    fullWidth
+                    value={input.layout}
+                    onChange={(v) => set({ layout: v as FlowEmailLayout })}
+                    data={FLOW_EMAIL_LAYOUTS.map((l) => ({ value: l.value, label: l.label }))}
+                  />
+                  <Text size="xs" c="dimmed" mt={4}>
+                    {FLOW_EMAIL_LAYOUTS.find((l) => l.value === input.layout)?.description}
+                  </Text>
+                </div>
+                {brand && (
+                  <>
+                    <div>
+                      <Text size="sm" fw={500} mb={4}>
+                        Logo
+                      </Text>
+                      {input.logo && <Image src={input.logo} alt="Logo do e-mail" h={48} w="auto" fit="contain" mb="xs" style={{ maxWidth: 240 }} />}
+                      <Group gap="xs">
+                        <FileButton onChange={(f) => void applyLogo(f)} accept="image/png,image/jpeg,image/webp,image/svg+xml">
+                          {(props) => (
+                            <Button {...props} variant="default">
+                              {input.logo ? 'Trocar logo' : 'Enviar logo'}
+                            </Button>
+                          )}
+                        </FileButton>
+                        {org.logo && (
+                          <Button variant="subtle" onClick={() => void applyLogo(org.logo!)}>
+                            Usar o logo da organização
+                          </Button>
+                        )}
+                        {input.logo && (
+                          <Button variant="subtle" color="red" onClick={() => set({ logo: '' })}>
+                            Tirar
+                          </Button>
+                        )}
+                      </Group>
+                      <Text size="xs" c="dimmed" mt={4}>
+                        Sem logo, o topo mostra o nome do remetente na cor da marca.
+                      </Text>
+                      {logoError && (
+                        <Text size="xs" c="red">
+                          {logoError}
+                        </Text>
+                      )}
+                    </div>
+                    <ColorInput label="Cor da marca" value={input.color} onChange={(v) => set({ color: v })} format="hex" swatches={FLOW_EMAIL_COLORS} swatchesPerRow={8} />
+                    <Textarea
+                      label="Rodapé"
+                      description="Contatos, endereço, site e redes (cada um numa linha)."
+                      placeholder={'(81) 99999-0000 · contato@suamarca.com.br\nsuamarca.com.br · instagram.com/suamarca'}
+                      autosize
+                      minRows={2}
+                      maxLength={FLOW_EMAIL_FOOTER_MAX}
+                      value={input.footer}
+                      onChange={(e) => set({ footer: e.currentTarget.value })}
+                    />
+                  </>
+                )}
+                <Text size="xs" c="dimmed">
+                  Nos textos das etapas: **negrito**, [texto](https://link) para link e [botão: Texto](https://link) numa linha sozinha
+                  para botão. Sai pelo endereço do Zunogrid (no-reply@notifications.spiriton.com.br) com o nome acima.
+                </Text>
+              </Stack>
+              <div>
+                <Text size="sm" fw={500} mb={4}>
+                  Prévia
+                </Text>
+                <iframe
+                  title="Prévia do e-mail"
+                  srcDoc={preview}
+                  sandbox=""
+                  style={{ width: '100%', height: 460, border: '1px solid var(--mantine-color-default-border)', borderRadius: 4, background: '#fff' }}
+                />
+              </div>
+            </SimpleGrid>
           )}
           {error && (
             <Text size="sm" c="red">

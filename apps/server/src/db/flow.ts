@@ -33,6 +33,10 @@ export const flowChannels = orgRepository('flow_canais', [
   'remetente',
   'responder_para',
   'assinatura',
+  'layout',
+  'cor',
+  'logo',
+  'rodape',
   'criado_em',
   'criado_por',
 ] as const);
