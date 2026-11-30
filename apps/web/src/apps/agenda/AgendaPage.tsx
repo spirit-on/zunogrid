@@ -123,6 +123,15 @@ function AgendaArea() {
       withMeeting: false,
     });
   };
+  // "Novo evento" do atalho do topo (?novo=1).
+  const wantsNew = params.get('novo') === '1';
+  const canCreateNow = !!data?.canCreate;
+  useEffect(() => {
+    if (!wantsNew || !canCreateNow) return;
+    setParams({}, { replace: true });
+    newEvent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsNew, canCreateNow]);
   const editEvent = (e: AgendaEvent, times?: { start: string; end: string }) => {
     setOpen(null);
     setEditing({

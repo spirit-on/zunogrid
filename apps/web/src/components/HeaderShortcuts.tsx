@@ -11,11 +11,12 @@ import { ChatContext } from '../apps/chat/useChat';
 import { useSession } from '../auth/useAuth';
 import { useOptionalOrg } from '../orgs/OrgLayout';
 import { canUseApp } from '../orgs/useAppRole';
+import { AgendaShortcut } from '../apps/agenda/AgendaShortcut';
 import classes from './HeaderShortcuts.module.css';
 
 /**
  * Atalhos do topo dentro de uma org: as Conversas (não lidas, as recentes; no computador abre a janelinha de chat sem
- * sair do app) e "Reunião agora". Fora de uma org, ou sem os apps, não aparecem.
+ * sair do app), a Agenda (resumo de hoje e amanhã) e "Reunião agora". Fora de uma org, ou sem os apps, não aparecem.
  */
 export function HeaderShortcuts() {
   const ctx = useOptionalOrg();
@@ -65,6 +66,7 @@ export function HeaderShortcuts() {
           </ActionIcon>
         </Tooltip>
       )}
+      {canUseApp(org, 'agenda') && <AgendaShortcut org={org} />}
       {chat && (
         <Popover opened={opened} onChange={setOpened} position="bottom-end" width={340} shadow="md" radius="sm" withinPortal>
           <Popover.Target>

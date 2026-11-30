@@ -438,7 +438,8 @@ O `viewport` é definido em `apps/web/index.html`.
   presença, ligação tocando — `IncomingCall` agora aparece em qualquer tela) é da org; a tela das Conversas usa o mesmo.
   Atalhos do topo (`components/HeaderShortcuts`): Conversas com as não lidas e as recentes (no computador abre a
   **janelinha de chat** no canto, `MiniChat`, que lê e responde sem sair do app; no celular abre a conversa) e
-  "Reunião agora" (cria a sala avulsa e abre a prévia). O "(n)" do título soma Conversas e central
+  **Agenda** (`apps/agenda/AgendaShortcut`, com o app: resumo de hoje e amanhã, "Novo evento" = `agenda?novo=1`, busca só
+  ao abrir) e "Reunião agora" (cria a sala avulsa e abre a prévia). O "(n)" do título soma Conversas e central
   (`lib/titleBadge`).
   **Feed** (`chat/feed.ts`, `apps/chat/FeedPage`, rota `conversas/feed`, item fixo no topo da lista; `packages/shared/src/feed.ts`;
   coleções `chat_feed`, `chat_feed_comentarios`): publicações para a org toda (texto com @menção e até 4 fotos/vídeos
