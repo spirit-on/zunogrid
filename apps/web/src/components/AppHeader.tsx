@@ -1,6 +1,7 @@
 import { Group } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { ColorSchemeToggle } from './ColorSchemeToggle';
+import { HeaderShortcuts } from './HeaderShortcuts';
 import { NotificationBell } from './NotificationBell';
 import { UserMenu } from './UserMenu';
 
@@ -13,6 +14,7 @@ export function AppHeader({ left, actions }: { left: ReactNode; actions?: ReactN
       </Group>
       <Group gap="xs" wrap="nowrap">
         {actions}
+        <HeaderShortcuts />
         <NotificationBell />
         <ColorSchemeToggle />
         <UserMenu />

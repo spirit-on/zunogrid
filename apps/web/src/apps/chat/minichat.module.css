@@ -1,0 +1,69 @@
+/* Janelinha de chat (atalho do topo): canto de baixo à direita, só no computador. */
+.box {
+  position: fixed;
+  z-index: 290;
+  right: 16px;
+  bottom: 0;
+  width: 340px;
+  height: min(460px, calc(100dvh - 80px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mantine-color-default-border);
+  border-bottom: 0;
+  border-radius: var(--mantine-radius-sm) var(--mantine-radius-sm) 0 0;
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-lg);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 88%;
+}
+
+.msg[data-mine] {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.bubble {
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: var(--mantine-font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--mantine-color-default-hover);
+}
+
+.msg[data-mine] .bubble {
+  color: #fff;
+  background: var(--mantine-color-brand-6);
+}
+
+.bubble[data-pending] {
+  opacity: 0.6;
+}
+
+.foot {
+  padding: 8px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}

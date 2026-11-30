@@ -5,6 +5,7 @@ import { useSession } from '../auth/useAuth';
 import { useNavigate } from 'react-router';
 import { desktop } from './desktop';
 import { refreshPush } from './push';
+import { setTitleCount } from './titleBadge';
 
 /**
  * Central de notificações (todas as orgs): carrega ao entrar, escuta o canal `live/notif.<chave>` (só o dono lê) e,
@@ -77,9 +78,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [liveKey, reload]);
 
   useEffect(() => {
-    const base = document.title.replace(/^\(\d+\+?\) /, '');
     const n = page?.unread ?? 0;
-    document.title = n ? `(${n > 99 ? '99+' : n}) ${base}` : base;
+    setTitleCount('notificacoes', n);
     // Contador no ícone: app de desktop e PWA instalado (Badging API, onde houver).
     desktop()?.setBadge(n);
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };

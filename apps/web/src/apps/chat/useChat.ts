@@ -1,3 +1,4 @@
+import { setTitleCount } from '../../lib/titleBadge';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_PRESENCE, CHAT_RING_SECONDS, presenceOf, type ChatCallStatus, type ChatRing, type ChatRingDecline, type ChatConversation, type ChatInbox, type ChatPerson, type ChatPresenceMark, type ChatPresenceState } from '@smarthub/shared';
 import { api, errorMessage, watchChat } from '../../api';
@@ -240,11 +241,8 @@ export function useChatState(token: string, orgId: string, callsOn = false): Cha
 
   // Título da aba com as não lidas.
   useEffect(() => {
-    const base = document.title.replace(/^\(\d+\) /, '');
-    document.title = totalUnread ? `(${totalUnread}) ${base}` : base;
-    return () => {
-      document.title = document.title.replace(/^\(\d+\) /, '');
-    };
+    setTitleCount('chat', totalUnread);
+    return () => setTitleCount('chat', 0);
   }, [totalUnread]);
 
   const upsert = useCallback((c: ChatConversation) => {

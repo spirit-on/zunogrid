@@ -1,0 +1,20 @@
+.head {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.foot {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+}
+
+.row:hover {
+  background: var(--mantine-color-default-hover);
+}

@@ -1,17 +1,14 @@
 import { Alert, AppShell, Button, Center, Loader } from '@mantine/core';
 import { Outlet, useLocation, useParams } from 'react-router';
-import { IncomingCall } from './IncomingCall';
 import { AppHeader } from '../../components/AppHeader';
 import { HeaderTitle } from '../../components/HeaderTitle';
-import { useSession } from '../../auth/useAuth';
 import { useOrg } from '../../orgs/OrgLayout';
 import { AppGate } from '../AppGate';
 import { AppIcon } from '../AppIcon';
 import { ChatList } from './ChatList';
 import { VoiceDock } from './activeCall';
-import { ChatContext, useChatState } from './useChat';
+import { useChat } from './useChat';
 import classes from './chat.module.css';
-import { canUseApp } from '../../orgs/useAppRole';
 
 /**
  * Rotas #/o/:orgKey/conversas/*: lista à esquerda e a conversa à direita (no celular, uma de cada vez). Cada coluna
@@ -27,15 +24,15 @@ export function ChatLayout() {
 
 function ChatArea() {
   const { org } = useOrg();
-  const { token } = useSession();
-  const chat = useChatState(token, org.id, canUseApp(org, 'reunioes'));
+  // O estado vem da org (OrgChat): a lista, as não lidas e a ligação valem em qualquer app.
+  const chat = useChat();
   const { conversationId } = useParams();
   // No celular, a lista some quando algo está aberto à direita (uma conversa ou o Feed).
   const location = useLocation();
   const feed = location.pathname.endsWith('/conversas/feed');
   const open = !!conversationId || feed;
   return (
-    <ChatContext.Provider value={chat}>
+    <>
       <AppShell header={{ height: 56 }} padding={0}>
         <AppShell.Header>
           <AppHeader left={<HeaderTitle back={{ to: `/o/${org.key}`, label: org.name }} icon={<AppIcon app="conversas" size={28} />} title="Conversas" />} />
@@ -67,8 +64,7 @@ function ChatArea() {
           )}
         </AppShell.Main>
       </AppShell>
-      {chat.status === 'ready' && <IncomingCall />}
-    </ChatContext.Provider>
+    </>
   );
 }
 

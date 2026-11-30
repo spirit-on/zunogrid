@@ -8,6 +8,7 @@ import { useSession } from '../auth/useAuth';
 import { useList } from '../entities/useList';
 import { loadOrgAvatars } from '../lib/avatars';
 import { ActiveCallProvider, VoiceDock } from '../apps/chat/activeCall';
+import { OrgChat } from '../apps/chat/OrgChat';
 import { useOrganizations } from './OrganizationsProvider';
 
 interface OrgValue {
@@ -17,6 +18,9 @@ interface OrgValue {
   hasOrgSwitch: boolean;
 }
 const OrgContext = createContext<OrgValue | null>(null);
+
+/** A org da rota, se houver (telas fora de uma org, como a lista de organizações, não têm). */
+export const useOptionalOrg = () => useContext(OrgContext);
 
 export function useOrg(): OrgValue {
   const ctx = useContext(OrgContext);
@@ -54,8 +58,10 @@ function OrgScope({ org, hasOrgSwitch }: { org: Organization; hasOrgSwitch: bool
     <OrgContext.Provider value={{ org, projects, hasOrgSwitch }}>
       {/* Chamada das Conversas acima das telas: navegar não derruba a voz (como no Discord). */}
       <ActiveCallProvider>
-        <Outlet />
-        <FloatingVoiceDock />
+        <OrgChat>
+          <Outlet />
+          <FloatingVoiceDock />
+        </OrgChat>
       </ActiveCallProvider>
     </OrgContext.Provider>
   );

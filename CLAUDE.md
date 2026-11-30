@@ -415,6 +415,12 @@ O `viewport` é definido em `apps/web/index.html`.
   `listChatCalls` (a cada 20 s com a aba visível, só com Reuniões instalado) dá quem está em cada chamada das minhas
   conversas e dos canais de voz públicos (uma `ListRooms` para contar e `ListParticipants` nas que têm gente); a lista
   mostra 📞 e os nomes no lugar da última mensagem.
+  **Em qualquer app da org** (`apps/chat/OrgChat.tsx`, no `OrgLayout`): o estado das Conversas (lista, não lidas,
+  presença, ligação tocando — `IncomingCall` agora aparece em qualquer tela) é da org; a tela das Conversas usa o mesmo.
+  Atalhos do topo (`components/HeaderShortcuts`): Conversas com as não lidas e as recentes (no computador abre a
+  **janelinha de chat** no canto, `MiniChat`, que lê e responde sem sair do app; no celular abre a conversa) e
+  "Reunião agora" (cria a sala avulsa e abre a prévia). O "(n)" do título soma Conversas e central
+  (`lib/titleBadge`).
   **Feed** (`chat/feed.ts`, `apps/chat/FeedPage`, rota `conversas/feed`, item fixo no topo da lista; `packages/shared/src/feed.ts`;
   coleções `chat_feed`, `chat_feed_comentarios`): publicações para a org toda (texto com @menção e até 4 fotos/vídeos
   pelo mesmo envio assinado das mensagens, escopo `feed`: `issueUpload`/`consumeUploadsFor` em `chat/media.ts`),
