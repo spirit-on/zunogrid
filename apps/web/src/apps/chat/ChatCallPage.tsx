@@ -44,7 +44,7 @@ export function ChatCallPage() {
     setError(null);
     try {
       const join = await api.joinChatCall(session.token, conversationId, video);
-      active.start({ conversationId, title, path: back, join, media });
+      active.start({ callId: `chat:${conversationId}`, conversationId, title, screenPath: `${back}/chamada`, homePath: back, join, media });
       chat.refreshCalls();
     } catch (err) {
       media.audio?.stop();
@@ -77,7 +77,7 @@ export function ChatCallPage() {
       </header>
       {inThisCall && controls ? (
         <Box style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <CallScreen call={controls} join={active.current!.join} media={active.current!.media} actions={null} onEnd={active.end} onMinimize={() => navigate(back)} />
+          <CallScreen call={controls} join={active.current!.join} media={active.current!.media} actions={null} onEnd={active.end} onMinimize={() => navigate(back)} hideChat />
         </Box>
       ) : (
         <ScrollArea style={{ flex: 1 }} p="md">

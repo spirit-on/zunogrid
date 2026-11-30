@@ -219,6 +219,7 @@ export function CallScreen({
   actions,
   onEnd,
   onMinimize,
+  hideChat = false,
 }: {
   call: CallControls;
   join: MeetingJoin;
@@ -227,6 +228,8 @@ export function CallScreen({
   onEnd: (reason: CallEnd) => void;
   /** Sair da tela sem sair da chamada (Conversas: a voz continua no painel). */
   onMinimize?: () => void;
+  /** Sem o chat próprio da chamada (Conversas: a conversa já é o chat, e o da chamada não fica guardado). */
+  hideChat?: boolean;
 }) {
   const queue = useWaiting(join.member ? join.liveKey : null);
   // Respondido some na hora (o servidor confirma por trás; se der erro, volta).
@@ -488,6 +491,7 @@ export function CallScreen({
             </Stack>
           </Popover.Dropdown>
         </Popover>
+        {!hideChat && (
         <Tooltip label="Chat">
           <Indicator disabled={!unread} label={unread > 9 ? '9+' : unread} size={18} color="red" offset={6}>
             <ActionIcon className={classes.ctl} radius="xl" size={48} variant={panel === 'chat' ? 'filled' : 'default'} onClick={() => setPanel(panel === 'chat' ? null : 'chat')} aria-label={unread ? `Chat (${unread} novas)` : 'Chat'}>
@@ -495,6 +499,7 @@ export function CallScreen({
             </ActionIcon>
           </Indicator>
         </Tooltip>
+        )}
         <Tooltip label="Pessoas">
           <Indicator label={waiting.length || call.people.length} size={18} color={waiting.length ? 'red' : 'gray'} offset={6}>
             <ActionIcon className={classes.ctl} radius="xl" size={48} variant="default" onClick={() => setPanel('people')} aria-label={`Pessoas (${call.people.length})`}>

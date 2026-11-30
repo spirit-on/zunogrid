@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import type { MeetingJoin } from '@smarthub/shared';
 import { api } from '../../api';
 import { useSession } from '../../auth/useAuth';
+import type { CallActions } from '../meet/CallView';
 import type { CallControls, CallEnd, LocalMedia } from '../meet/useCall';
 import classes from './chat.module.css';
 
@@ -15,22 +16,29 @@ import classes from './chat.module.css';
  */
 export interface ActiveCall {
   key: string;
+  /** `chat:<conversa>` ou `meet:<sala>`. */
+  callId: string;
+  /** Conversa da chamada (vazio nas Reuniões). */
   conversationId: string;
   title: string;
-  /** Caminho da conversa (`/o/ACME/conversas/<id>`). */
-  path: string;
+  /** Tela cheia da chamada. */
+  screenPath: string;
+  /** "Minimizar" e o fim da chamada levam para cá. */
+  homePath: string;
   join: MeetingJoin;
   media: LocalMedia;
+  /** Reuniões: aceitar/tirar convidados (a tela da chamada usa). */
+  actions?: CallActions | null;
   startedAt: number;
 }
 
 interface ActiveCallValue {
   current: ActiveCall | null;
   start(call: Omit<ActiveCall, 'key' | 'startedAt'>): void;
-  /** Entra direto na voz (só microfone, sem prévia): canais de voz. */
+  /** Entra direto na voz de uma conversa (só microfone, sem prévia): canais de voz. */
   quickJoin(conversationId: string, title: string, path: string): Promise<void>;
   end(reason: CallEnd): void;
-  lastEnd: { conversationId: string; reason: CallEnd } | null;
+  lastEnd: { callId: string; reason: CallEnd; at: number } | null;
 }
 
 const Ctx = createContext<ActiveCallValue | null>(null);
@@ -81,9 +89,9 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
       setCurrent((old) => {
         if (!old) return old;
         stopMedia(old.media);
-        setLastEnd({ conversationId: old.conversationId, reason });
-        // Estava na tela da chamada: volta para a conversa.
-        if (window.location.hash.includes(`/conversas/${old.conversationId}/chamada`)) navigate(old.path, { replace: true });
+        setLastEnd({ callId: old.callId, reason, at: Date.now() });
+        // Estava na tela da chamada: volta (para a conversa ou para as salas).
+        if (window.location.hash.replace(/^#/, '').split('?')[0] === old.screenPath) navigate(old.homePath, { replace: true });
         return null;
       });
     },
@@ -101,7 +109,15 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
       }
       try {
         const join = await api.joinChatCall(token, conversationId, false);
-        start({ conversationId, title, path, join, media: { audio, video: null, micOn: true, camOn: false, background: { kind: 'none' } } });
+        start({
+          callId: `chat:${conversationId}`,
+          conversationId,
+          title,
+          screenPath: `${path}/chamada`,
+          homePath: path,
+          join,
+          media: { audio, video: null, micOn: true, camOn: false, background: { kind: 'none' } },
+        });
       } catch (error) {
         audio.stop();
         throw error;
@@ -135,15 +151,16 @@ export function VoiceDock({ floating = false, top = false }: { floating?: boolea
   if (!active?.current) return null;
   const { current } = active;
   // Na própria tela da chamada, os controles já estão lá.
-  if (location.pathname.endsWith(`/conversas/${current.conversationId}/chamada`)) return null;
+  if (location.pathname === current.screenPath) return null;
+  const label = current.conversationId ? 'Voz conectada' : 'Em reunião';
   const others = call ? call.people.filter((p) => !p.local).length : 0;
   return (
     <div className={floating ? classes.voiceDockFloating : classes.voiceDock} data-top={top || undefined} role="region" aria-label="Voz conectada">
-      <UnstyledButton className={classes.voiceDockInfo} onClick={() => navigate(`${current.path}/chamada`)}>
+      <UnstyledButton className={classes.voiceDockInfo} onClick={() => navigate(current.screenPath)}>
         <Group gap={6} wrap="nowrap">
           {call && String(call.state) !== 'connecting' ? <span className={classes.voiceDot} aria-hidden /> : <Loader size={10} color="green" />}
           <Text size="sm" fw={700} c="green" truncate>
-            {call && String(call.state) !== 'connecting' ? 'Voz conectada' : 'Conectando…'}
+            {call && String(call.state) !== 'connecting' ? label : 'Conectando…'}
           </Text>
         </Group>
         <Text size="xs" c="dimmed" truncate>
@@ -163,7 +180,7 @@ export function VoiceDock({ floating = false, top = false }: { floating?: boolea
           </ActionIcon>
         </Tooltip>
         <Tooltip label="Abrir a chamada">
-          <ActionIcon variant="subtle" color="gray" size={40} onClick={() => navigate(`${current.path}/chamada`)} aria-label="Abrir a chamada">
+          <ActionIcon variant="subtle" color="gray" size={40} onClick={() => navigate(current.screenPath)} aria-label="Abrir a chamada">
             <IconMaximize size={18} />
           </ActionIcon>
         </Tooltip>

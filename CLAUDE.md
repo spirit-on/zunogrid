@@ -392,7 +392,10 @@ O `viewport` é definido em `apps/web/index.html`.
   `chat:<id>`; `host` = quem gerencia o canal). Exige o app Reuniões instalado e o LiveKit configurado: sem isso o
   botão some (`getChatCall.available`) e `joinChatCall` recusa. Entrar com a sala vazia grava a mensagem "📞 iniciou
   uma chamada" (coluna `chamada` em `chat_mensagens`, cartão com "Entrar"; push como mensagem; uma vez a cada 2 min).
-  **Chamada ativa acima das telas, como no Discord** (`apps/chat/activeCall.tsx`, montado no `OrgLayout`): a conexão
+  **Chamada ativa acima das telas, como no Discord** (`apps/chat/activeCall.tsx`, montado no `OrgLayout`; vale também
+  para as **Reuniões**: `MeetRoomPage` entra por ela, `callId` = `chat:<id>` ou `meet:<id>`, com `screenPath` e
+  `homePath`; a chamada das Conversas não mostra o chat próprio da chamada, `hideChat`; sons de entrar/sair no
+  `sounds.ts`, `join`/`leave`): a conexão
   (`useCall`) vive no `CallHost` (carregado só com chamada; os controles saem por um store externo,
   `useCallControls`), então voltar para a conversa, abrir outra ou ir para outro app não derruba a voz. Painel "Voz
   conectada" (`VoiceDock`: microfone, câmera, abrir, sair) no pé da lista das Conversas (≥ 36em) e flutuando fora delas

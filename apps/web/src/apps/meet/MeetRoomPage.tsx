@@ -10,9 +10,12 @@ import { HeaderTitle } from '../../components/HeaderTitle';
 import { useOrg } from '../../orgs/OrgLayout';
 import { AppIcon } from '../AppIcon';
 import { GuestLinkModal } from './MeetListPage';
-import { MeetingSession } from './MeetingSession';
+import { useActiveCall, useCallControls } from '../chat/activeCall';
+import { CallScreen, END_MESSAGES } from './CallView';
+import { PreJoin } from './PreJoin';
+import type { LocalMedia } from './useCall';
 
-/** Sala (#/o/:orgKey/reunioes/:meetingId): prévia e chamada. */
+/** Sala (#/o/:orgKey/reunioes/:meetingId): prévia e chamada (minimizável: a conexão vive acima das telas). */
 export function MeetRoomPage() {
   const { meetingId = '' } = useParams();
   const session = useSession();
@@ -23,6 +26,45 @@ export function MeetRoomPage() {
   const [error, setError] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const back = `/o/${org.key}/reunioes`;
+  const screenPath = `${back}/${meetingId}`;
+  // A reunião vive acima das telas (apps/chat/activeCall): minimizar e usar outros apps não derruba.
+  const active = useActiveCall()!;
+  const controls = useCallControls();
+  const callId = `meet:${meetingId}`;
+  const inThisCall = active.current?.callId === callId;
+  const ended = active.lastEnd?.callId === callId ? active.lastEnd.reason : null;
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  async function enter(media: LocalMedia) {
+    if (!meeting) return;
+    setJoining(true);
+    setJoinError(null);
+    try {
+      const join = await api.joinMeeting(token, meeting.id);
+      active.start({
+        callId,
+        conversationId: '',
+        title: meeting.name,
+        screenPath,
+        homePath: back,
+        join,
+        media,
+        actions: {
+          admit: (key, accept) => api.admitMeetingGuest(token, join.meetingId, key, accept),
+          remove: (identity) => api.removeMeetingParticipant(token, join.meetingId, identity),
+        },
+      });
+    } catch (err) {
+      media.audio?.stop();
+      media.video?.stop();
+      setJoinError(errorMessage(err));
+      setAttempt((n) => n + 1);
+    } finally {
+      setJoining(false);
+    }
+  }
 
   useEffect(() => {
     api.listMeetings(token, org.id).then(
@@ -47,33 +89,53 @@ export function MeetRoomPage() {
         </Center>
       ) : (
         <>
-          <MeetingSession
-            title={meeting.name}
-            subtitle={`Você entra como ${session.user.name}.`}
-            name={session.user.name}
-            extra={
-              meeting.canManage || meeting.code ? (
-                <Group gap="xs" wrap="nowrap">
-                  <IconLink size={18} style={{ flex: 'none' }} />
-                  <Text size="sm" style={{ flex: 1 }}>
-                    {meeting.code ? (meeting.waitingRoom ? 'Link de convidados ligado, com sala de espera.' : 'Link de convidados ligado (entram direto).') : 'Sem link para convidados de fora.'}
-                  </Text>
-                  {meeting.canManage && (
-                    <Button size="sm" variant="subtle" onClick={() => setLinkOpen(true)}>
-                      {meeting.code ? 'Ajustar' : 'Ligar'}
-                    </Button>
-                  )}
-                </Group>
-              ) : null
-            }
-            getJoin={() => api.joinMeeting(token, meeting.id)}
-            actions={(join) => ({
-              admit: (key, accept) => api.admitMeetingGuest(token, join.meetingId, key, accept),
-              remove: (identity) => api.removeMeetingParticipant(token, join.meetingId, identity),
-            })}
-            onExit={() => navigate(back)}
-            exitLabel="Voltar às salas"
-          />
+          {inThisCall && controls ? (
+            <CallScreen
+              call={controls}
+              join={active.current!.join}
+              media={active.current!.media}
+              actions={active.current!.actions ?? null}
+              onEnd={active.end}
+              onMinimize={() => navigate(back)}
+            />
+          ) : (
+            <>
+              {ended && (
+                <Alert color={ended === 'left' ? 'gray' : 'orange'} variant="light" mb="md">
+                  {END_MESSAGES[ended]}
+                </Alert>
+              )}
+              {active.current && !inThisCall && (
+                <Alert color="yellow" variant="light" mb="md">
+                  Você está em outra chamada ({active.current.title}). Entrar aqui sai de lá.
+                </Alert>
+              )}
+              <PreJoin
+                key={attempt}
+                title={meeting.name}
+                subtitle={`Você entra como ${session.user.name}. Pode minimizar e usar os outros apps: a reunião continua.`}
+                name={session.user.name}
+                joining={joining}
+                error={joinError}
+                extra={
+                  meeting.canManage || meeting.code ? (
+                    <Group gap="xs" wrap="nowrap">
+                      <IconLink size={18} style={{ flex: 'none' }} />
+                      <Text size="sm" style={{ flex: 1 }}>
+                        {meeting.code ? (meeting.waitingRoom ? 'Link de convidados ligado, com sala de espera.' : 'Link de convidados ligado (entram direto).') : 'Sem link para convidados de fora.'}
+                      </Text>
+                      {meeting.canManage && (
+                        <Button size="sm" variant="subtle" onClick={() => setLinkOpen(true)}>
+                          {meeting.code ? 'Ajustar' : 'Ligar'}
+                        </Button>
+                      )}
+                    </Group>
+                  ) : null
+                }
+                onJoin={(media) => void enter(media)}
+              />
+            </>
+          )}
           {linkOpen && <GuestLinkModal meeting={meeting} onClose={() => setLinkOpen(false)} onChange={setMeeting} />}
         </>
       )}

@@ -130,6 +130,9 @@ const TONES: Record<string, [number[], number, OscillatorType, number]> = {
   /** Fim do temporizador da chamada. */
   timer: [[988, 988, 988, 1319], 0.22, 'sine', 0.3],
   chat: [[880], 0.08, 'sine', 0.1],
+  /** Alguém entrou / saiu (e eu entrei / saí), como no Discord: dois tons subindo ou descendo. */
+  join: [[523, 784], 0.09, 'triangle', 0.22],
+  leave: [[784, 523], 0.09, 'triangle', 0.18],
 };
 
 export function playSound(kind: string) {

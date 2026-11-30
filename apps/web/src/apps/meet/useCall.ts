@@ -220,6 +220,7 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
       receive(room, signal, from);
     });
     room.on(RoomEvent.ParticipantConnected, (p: Participant) => {
+      playSound('join');
       // Quem chega não viu minha mão levantar: conto só para essa pessoa.
       const mine = hands.current.get(room.localParticipant.identity);
       if (mine) void sendTo(room, { t: 'hand', at: mine }, [p.identity]);
@@ -227,6 +228,7 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
       if (timerRef.current && !metaOf(room.localParticipant).guest) void sendTo(room, { t: 'timer', timer: toWire(timerRef.current) }, [p.identity]);
     });
     room.on(RoomEvent.ParticipantDisconnected, (p: Participant) => {
+      playSound('leave');
       hands.current.delete(p.identity);
     });
     room.on(RoomEvent.ConnectionStateChanged, setState);
@@ -252,6 +254,7 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
         await room.connect(join.url, join.token);
         if (cancelled) return;
         preloadSounds();
+        playSound('join');
         if (media.audio) {
           await room.localParticipant.publishTrack(media.audio, { source: Track.Source.Microphone });
           if (!media.micOn) await media.audio.mute();
@@ -408,6 +411,7 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
   );
 
   const leave = useCallback(async () => {
+    playSound('leave');
     await roomRef.current?.disconnect(true);
     setEnded('left');
   }, []);
