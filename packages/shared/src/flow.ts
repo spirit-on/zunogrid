@@ -97,7 +97,14 @@ export interface FlowSchedule {
   endHour: number;
   /** Depois da última mensagem, espera tantos dias por resposta antes de encerrar. */
   finishAfterDays: number;
+  /** Só WhatsApp: antes da 1ª mensagem, salva a pessoa na agenda do número (nome · empresa). */
+  saveToPhone: boolean;
+  /** Só WhatsApp Business: etiqueta "Prospecção" ao enviar e "Respondeu" quando a pessoa responde (`FLOW_WA_LABELS`). */
+  waLabels: boolean;
 }
+
+/** Etiquetas do WhatsApp Business postas pelo Flow (criadas no número se não existirem). */
+export const FLOW_WA_LABELS = { sent: 'Prospecção', replied: 'Respondeu' } as const;
 
 /**
  * Ligação com Contatos e CRM: as pessoas viram contatos (com o marcador `Flow: <nome do fluxo>`), quem responde ganha
@@ -136,7 +143,7 @@ export interface FlowActivity {
   repliedAt: string | null;
 }
 
-export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 };
+export const FLOW_DEFAULT_SCHEDULE: FlowSchedule = { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3, saveToPhone: true, waLabels: true };
 
 export type FlowLeadState = 'QUEUED' | 'ACTIVE' | 'REPLIED' | 'FINISHED' | 'FAILED' | 'OPTED_OUT' | 'REMOVED';
 

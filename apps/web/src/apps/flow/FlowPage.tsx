@@ -35,6 +35,7 @@ import {
   FLOW_RESULT_TAGS,
   flowContactTag,
   FLOW_STATUS,
+  FLOW_WA_LABELS,
   formatPhone,
   renderFlowText,
   type FlowAudience,
@@ -400,6 +401,30 @@ function Schedule({
           </Group>
         </Chip.Group>
       </div>
+      {!email && (
+        <Card withBorder radius="sm" padding="md">
+          <Text fw={600} mb={4}>
+            Parecer gente
+          </Text>
+          <Text size="sm" c="dimmed" mb="sm">
+            Antes de cada mensagem aparece “digitando…” pelo tempo que alguém levaria para escrever o texto (de 4 a 15 s).
+          </Text>
+          <Stack gap="sm">
+            <Switch
+              checked={s.saveToPhone}
+              onChange={(e) => set({ saveToPhone: e.currentTarget.checked })}
+              label="Salvar o contato na agenda antes da 1ª mensagem"
+              description="Como “Maria · Clínica Bem Estar”. Fica na agenda do celular do número."
+            />
+            <Switch
+              checked={s.waLabels}
+              onChange={(e) => set({ waLabels: e.currentTarget.checked })}
+              label={`Etiquetas do WhatsApp Business: “${FLOW_WA_LABELS.sent}” ao enviar e “${FLOW_WA_LABELS.replied}” quando responder`}
+              description="Criadas no número se não existirem. Em WhatsApp comum (sem etiquetas), o envio segue sem elas."
+            />
+          </Stack>
+        </Card>
+      )}
       <Alert variant="light" color={s.intervalMinutes * s.newPerDay > perDayMinutes ? 'orange' : 'blue'}>
         {s.newPerDay} {s.newPerDay === 1 ? 'pessoa nova' : 'pessoas novas'} por dia, uma mensagem a cada ~{s.intervalMinutes} min, das {s.startHour}h às {s.endHour}h ({DAYS.filter((_, i) => s.days.includes(i)).join(', ') || 'nenhum dia'}).
         {s.intervalMinutes * s.newPerDay > perDayMinutes && ' Com esse intervalo não cabe todo mundo no horário: as que sobrarem ficam para o dia seguinte.'}

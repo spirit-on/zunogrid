@@ -3,7 +3,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { IconBrandWhatsapp, IconDots, IconMail, IconPlus, IconRefresh } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { FLOW_STATUS, formatPhone, type FlowBlock, type FlowChannel, type FlowSummary, type ServerApi } from '@smarthub/shared';
+import { FLOW_DEFAULT_SCHEDULE, FLOW_STATUS, formatPhone, type FlowBlock, type FlowChannel, type FlowSummary, type ServerApi } from '@smarthub/shared';
 import { api, errorMessage } from '../../api';
 import { useSession } from '../../auth/useAuth';
 import { GridPage } from '../../components/GridPage';
@@ -202,7 +202,7 @@ function NewFlowModal({ channels, onClose, onCreated }: { channels: FlowChannel[
           { id: '', waitDays: 2, subject: '', variants: ['{{primeiro_nome}}, conseguiu ver minha mensagem? Se fizer sentido, te mando os detalhes.'] },
           { id: '', waitDays: 4, subject: '', variants: ['Vou encerrar por aqui para não incomodar, {{primeiro_nome}}. Se quiser conversar depois, é só responder. 🙂'] },
         ],
-        schedule: { newPerDay: 10, intervalMinutes: 2, days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, finishAfterDays: 3 },
+        schedule: { ...FLOW_DEFAULT_SCHEDULE },
         notify: [],
         crm: { saveContacts: true, replyStageId, finishAction: 'SLEEPING' },
       });

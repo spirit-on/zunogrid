@@ -251,7 +251,7 @@ O `viewport` é definido em `apps/web/index.html`.
   está no "Não contatar". **Envio** (`flowTick`, `runFlowTick`, trava `flow.<id>`): por rodada, no máximo uma mensagem
   por fluxo: o follow-up vencido mais antigo ou a próxima da fila (a fila anda por número, `fila_pos`, id
   `<fluxo>_<ordem>`; `proximo_seguimento` evita ler as pessoas à toa); na 1ª mensagem confere o número
-  (`/chat/check`, guarda o `wa` que o WhatsApp devolveu) — sem WhatsApp = "Falhou". Canal desconectado (401) pausa o
+  (`/chat/check`, guarda o `wa` que o WhatsApp devolveu) — sem WhatsApp = "Falhou". **Parecer gente** (Ritmo, só WhatsApp): "digitando…" pelo tamanho do texto (`typingMs`, 4–15 s: abaixo do aluguel de 30 s da trava), `saveToPhone` salva na agenda (`/contact/add`, "nome · empresa") antes da 1ª mensagem e `waLabels` põe a etiqueta do Business "Prospecção" e, na resposta, "Respondeu" (`FLOW_WA_LABELS`, criadas se faltarem; número comum segue sem); melhor esforço, nunca impede o envio. O `flowTick` roda os canais em paralelo (fluxos do mesmo canal em fila). Canal desconectado (401) pausa o
   fluxo e avisa quem criou; fora do ar/429 tenta em 5 min; `FLOW_LIMITS.failPause` (3) envios seguidos com erro (sem contar
   "sem WhatsApp") pausam o fluxo e devolvem essas pessoas (`falhas`, `pauseOnFailures`: conta restrita por spam não queima a lista). **Resposta** (webhook): quem está em andamento naquele canal
   vira "Respondeu" (sai da jornada), avisa (`notify`, tipo `flow`) quem criou e a lista do fluxo e, se veio do CRM,

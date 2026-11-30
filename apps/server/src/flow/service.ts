@@ -7,6 +7,7 @@ import {
   type FlowActivity,
   type FlowCrmSettings,
   FLOW_EMAIL_DEFAULT_COLOR,
+  FLOW_WA_LABELS,
   FLOW_EMAIL_FOOTER_MAX,
   FLOW_EMAIL_LIMITS,
   FLOW_EMAIL_LOGO_MAX_CHARS,
@@ -367,6 +368,8 @@ function cleanSchedule(input: FlowSchedule): FlowSchedule {
     startHour,
     endHour,
     finishAfterDays: int(input?.finishAfterDays, 0, 30, d.finishAfterDays),
+    saveToPhone: input?.saveToPhone !== false,
+    waLabels: input?.waLabels !== false,
   };
 }
 
@@ -681,8 +684,19 @@ async function unsubscribeUrl(lead: FlowLeadRow): Promise<string> {
   return `${appUrl()}/hook/sair/${lead.data.id}/${sig}`;
 }
 
-/** Manda a mensagem `step` para a pessoa. Lança ProviderError do canal. */
-async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow, step: FlowStep, ownerName: string): Promise<{ text: string; wa?: string }> {
+/** Nome na agenda do número: "Maria · Clínica Bem Estar" (sem repetir quando o nome já é a empresa). */
+function phoneContactName(lead: FlowLeadRow): string {
+  const name = String(lead.data.nome ?? '').trim();
+  const company = String(lead.data.empresa ?? '').trim();
+  const parts = name && company && name.toLowerCase() !== company.toLowerCase() ? [name, company] : [name || company];
+  return parts.filter(Boolean).join(' · ').slice(0, 60);
+}
+
+/**
+ * Manda a mensagem `step` para a pessoa. Lança ProviderError do canal. `first`: 1ª mensagem de verdade (não o teste):
+ * no WhatsApp, salva o contato antes e põe a etiqueta depois, se o fluxo pede (melhor esforço: nunca impede o envio).
+ */
+async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow, step: FlowStep, ownerName: string, first = false): Promise<{ text: string; wa?: string }> {
   const variant = step.variants[Math.floor(Math.random() * step.variants.length)] ?? '';
   const text = renderFlowText(variant, { name: lead.data.nome, company: lead.data.empresa });
   if (channel.data.tipo === 'EMAIL') {
@@ -716,7 +730,21 @@ async function deliver(flow: FlowRow, channel: FlowChannelRow, lead: FlowLeadRow
     if (!checked) throw new ProviderError('Número sem WhatsApp.', false, false, true);
     wa = checked;
   }
-  await provider.sendText(wa, text);
+  const schedule = scheduleOf(flow);
+  let pause = 0;
+  const contactName = phoneContactName(lead);
+  if (first && schedule.saveToPhone && contactName) {
+    try {
+      await provider.addContact(wa, contactName);
+      pause = 2_000 + Math.random() * 2_000; // quem salva o contato leva uns segundos para abrir a conversa
+    } catch (error) {
+      console.warn(`[flow] salvar contato ${lead.data.id}`, error instanceof Error ? error.message : error);
+    }
+  }
+  await provider.sendText(wa, text, pause);
+  if (first && schedule.waLabels) {
+    await provider.labelChat(wa, FLOW_WA_LABELS.sent).catch((error) => console.warn(`[flow] etiqueta ${lead.data.id}`, error instanceof Error ? error.message : error));
+  }
   return { text, wa };
 }
 
@@ -821,7 +849,7 @@ async function tickFlow(flowId: string, at: Date): Promise<void> {
       continue;
     }
     try {
-      const out = await deliver(flow, channel, lead, steps[sent]!, ownerName);
+      const out = await deliver(flow, channel, lead, steps[sent]!, ownerName, !sent);
       const last = sent + 1 >= steps.length;
       const next = last ? addDays(iso, schedule.finishAfterDays) : addDays(iso, steps[sent + 1]!.waitDays);
       await flowLeads.update(lead, {
@@ -901,13 +929,21 @@ async function pauseOnFailures(
 export async function runFlowTick(): Promise<void> {
   const running = await listRunningFlows();
   const at = new Date();
-  for (const flow of running) {
-    try {
-      await withScriptLock(() => tickFlow(flow.data.id, at), `flow.${flow.data.id}`);
-    } catch (error) {
-      console.error(`[flow] rodada do fluxo ${flow.data.id} falhou`, error);
-    }
-  }
+  // Um envio leva até ~25 s ("digitando…"): canais em paralelo, e os fluxos do mesmo canal um depois do outro (o
+  // número não "digita" duas mensagens ao mesmo tempo).
+  const byChannel = new Map<string, FlowRow[]>();
+  for (const flow of running) byChannel.set(flow.data.canal_id, [...(byChannel.get(flow.data.canal_id) ?? []), flow]);
+  await Promise.all(
+    [...byChannel.values()].map(async (group) => {
+      for (const flow of group) {
+        try {
+          await withScriptLock(() => tickFlow(flow.data.id, at), `flow.${flow.data.id}`);
+        } catch (error) {
+          console.error(`[flow] rodada do fluxo ${flow.data.id} falhou`, error);
+        }
+      }
+    }),
+  );
 }
 
 /** Teste: manda a 1ª mensagem (com os dados de exemplo) para um número/e-mail, sem mexer no fluxo. */
@@ -990,6 +1026,11 @@ export async function handleFlowWebhook(channelId: string, secret: string, paylo
       tag: `flow.lead.${lead.data.id}`,
     });
     await onReplied(flow, (await flowLeads.byId(lead.data.id))!, text, optOut).catch((e) => console.error('[flow] resposta: CRM/Contatos falhou', e));
+    if (!optOut && scheduleOf(flow).waLabels) {
+      await providerOf(channel)
+        .labelChat(lead.data.wa || phone, FLOW_WA_LABELS.replied, FLOW_WA_LABELS.sent)
+        .catch((error) => console.warn(`[flow] etiqueta da resposta ${lead.data.id}`, error instanceof Error ? error.message : error));
+    }
   }
   return 200;
 }

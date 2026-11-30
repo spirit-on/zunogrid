@@ -9,9 +9,27 @@ export interface WhatsAppProvider {
   status(): Promise<{ connected: boolean; phone: string; profileName: string }>;
   /** Números no WhatsApp: devolve o número como o WhatsApp conhece (`wa`, só dígitos) ou null se não tem. */
   check(phone: string): Promise<string | null>;
-  sendText(to: string, text: string): Promise<void>;
+  /** `extraTypingMs`: soma ao "digitando…" (ex.: a pausa de quem acabou de salvar o contato). */
+  sendText(to: string, text: string, extraTypingMs?: number): Promise<void>;
   setWebhook(url: string): Promise<void>;
+  /** Salva na agenda do número (como quem anota o contato antes de chamar). */
+  addContact(phone: string, name: string): Promise<void>;
+  /** Etiquetas do WhatsApp Business no chat, pelo nome (cria a que não existir). Número comum: lança erro. */
+  labelChat(phone: string, add: string, remove?: string): Promise<void>;
 }
+
+/**
+ * Tempo de "digitando…": ~6 caracteres por segundo com variação, entre 4 e 15 s. O teto fica abaixo do aluguel da
+ * trava do fluxo (30 s) somando o resto do envio.
+ */
+export function typingMs(text: string, extra = 0): number {
+  const base = text.length * (150 + Math.random() * 70);
+  return Math.round(Math.min(15_000, Math.max(4_000, base)) + Math.max(0, Math.min(5_000, extra)));
+}
+
+/** Ids das etiquetas por instância e nome (evita ler /labels a cada envio). Número sem etiquetas: lembrado por 1 h. */
+const labelIds = new Map<string, string>();
+const noLabels = new Map<string, number>();
 
 /** Erro do provedor. `retry`: tente de novo mais tarde (fora do ar, limite); `disconnected`: o número caiu. */
 export class ProviderError extends Error {
@@ -40,14 +58,14 @@ export function cleanServerUrl(raw: string): string | null {
 }
 
 export function uazapi(serverUrl: string, token: string): WhatsAppProvider {
-  async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  async function call(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = 25_000): Promise<unknown> {
     let res: { status: number; body: string };
     try {
       res = await platform().http.request(`${serverUrl}${path}`, {
         method,
         headers: { token, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
-        timeoutMs: 25_000,
+        timeoutMs,
       });
     } catch (error) {
       throw new ProviderError(`Não conseguimos falar com ${serverUrl}: confira o endereço do servidor (é o mesmo que aparece no painel da uazapi).`, true);
@@ -93,9 +111,52 @@ export function uazapi(serverUrl: string, token: string): WhatsAppProvider {
       if (!item?.isInWhatsapp) return null;
       return String(item.jid ?? phone).split('@')[0]!.split(':')[0]!.replace(/\D/g, '') || phone;
     },
-    async sendText(to, text) {
-      // `delay`: mostra "digitando..." antes de mandar (parece gente).
-      await call('POST', '/send/text', { number: to, text, delay: 1500 + Math.floor(Math.random() * 2500), linkPreview: true });
+    async sendText(to, text, extraTypingMs = 0) {
+      // `delay`: a uazapi mostra "digitando…" por esse tempo antes de mandar (e só responde depois).
+      const delay = typingMs(text, extraTypingMs);
+      await call('POST', '/send/text', { number: to, text, delay, linkPreview: true }, delay + 20_000);
+    },
+    async addContact(phone, name) {
+      await call('POST', '/contact/add', { number: phone, name });
+    },
+    async labelChat(phone, add, remove) {
+      const key = `${serverUrl}|${token}`;
+      if ((noLabels.get(key) ?? 0) > Date.now()) throw new ProviderError('Este número não tem etiquetas (não é WhatsApp Business).', false);
+      const idOf = async (name: string, create: boolean): Promise<string | null> => {
+        const cached = labelIds.get(`${key}|${name}`);
+        if (cached) return cached;
+        const find = async () => {
+          const list = (await call('GET', '/labels')) as { id?: string; labelid?: string; name?: string }[] | null;
+          const hit = (Array.isArray(list) ? list : []).find((l) => String(l.name ?? '').trim().toLowerCase() === name.toLowerCase());
+          return hit ? String(hit.labelid || hit.id || '') || null : null;
+        };
+        let id = await find();
+        if (!id && create) {
+          try {
+            await call('POST', '/label/edit', { labelid: 'new', name, color: name === add ? 5 : 1, delete: false });
+          } catch (error) {
+            noLabels.set(key, Date.now() + 3_600_000);
+            throw error;
+          }
+          id = await find();
+        }
+        if (id) labelIds.set(`${key}|${name}`, id);
+        return id;
+      };
+      try {
+        if (remove) {
+          const old = await idOf(remove, false);
+          if (old) await call('POST', '/chat/labels', { number: phone, remove_labelid: old }).catch(() => undefined);
+        }
+        const id = await idOf(add, true);
+        if (!id) throw new ProviderError(`Não conseguimos criar a etiqueta "${add}".`, false);
+        await call('POST', '/chat/labels', { number: phone, add_labelid: id });
+      } catch (error) {
+        // Etiqueta apagada no celular: esquece os ids guardados (a próxima vez lê de novo).
+        labelIds.delete(`${key}|${add}`);
+        if (remove) labelIds.delete(`${key}|${remove}`);
+        throw error;
+      }
     },
     async setWebhook(url) {
       await call('POST', '/webhook', { enabled: true, url, events: ['messages'], excludeMessages: ['wasSentByApi', 'isGroupYes'] });

@@ -34,6 +34,8 @@ function parseFlow(value: unknown): FlowInput {
     startHour: Number(sc.startHour),
     endHour: Number(sc.endHour),
     finishAfterDays: Number(sc.finishAfterDays),
+    saveToPhone: sc.saveToPhone !== false,
+    waLabels: sc.waLabels !== false,
   } as FlowSchedule;
   const crm = requireObject(d.crm ?? {});
   return {

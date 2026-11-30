@@ -21,6 +21,25 @@ function fakeUazapi(env, opts = {}) {
       sent.push(body);
       return { status: 200, body: { messageid: 'X', response: { status: 'success' } } };
     }
+    if (opts.business) {
+      const b = opts.business;
+      if (path === '/contact/add') {
+        b.contacts.push(body);
+        return { status: 200, body: { success: true } };
+      }
+      if (path === '/labels') return { status: 200, body: b.labels };
+      if (path === '/label/edit') {
+        b.labels.push({ id: `uuid-${b.labels.length}`, labelid: String(b.labels.length + 10), name: body.name });
+        return { status: 200, body: { response: 'Label created' } };
+      }
+      if (path === '/chat/labels') {
+        const name = (id) => b.labels.find((l) => l.labelid === id)?.name;
+        const chat = (b.chats[body.number] ??= []);
+        if (body.add_labelid) chat.push(name(body.add_labelid));
+        if (body.remove_labelid) chat.splice(chat.indexOf(name(body.remove_labelid)), 1);
+        return { status: 200, body: { response: 'ok' } };
+      }
+    }
     return { status: 404, body: { error: 'not found' } };
   };
   return sent;
@@ -163,6 +182,61 @@ describe('flow', () => {
     await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
     await tick();
     assert.equal(sent.at(-1).number, '5511911111111');
+  });
+
+  test('parecer gente: digitando pelo tamanho do texto, contato salvo antes da 1ª mensagem e etiquetas do Business', async () => {
+    const { env, org, t, tick, hook, later } = await setup();
+    const business = { contacts: [], labels: [{ id: 'u1', labelid: '1', name: 'Novo cliente' }], chats: {} };
+    const sent = fakeUazapi(env, { business });
+    const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Zap', serverUrl: 'https://biz.uazapi.com', token: 'business-token-1' });
+    const hookPath = new URL(env.state.http.requests.find((r) => r.url.endsWith('/webhook')).body.url).pathname;
+    const long = 'x'.repeat(400);
+    const steps = [
+      { id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}!'], subject: '' },
+      { id: 'b', waitDays: 1, variants: [long], subject: '' },
+    ];
+    const flow = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Zap', channelId: channel.id, steps, schedule: ALWAYS, notify: [] });
+    assert.deepEqual([flow.schedule.saveToPhone, flow.schedule.waLabels], [true, true], 'ligados por padrão');
+    await env.gs.addFlowLeads(t(ANA), flow.id, { kind: 'LIST', text: 'nome;telefone;empresa\nMaria Souza;11911111111;Clínica Bem Estar\nClínica Sol;11922222222;Clínica Sol' });
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'RUNNING');
+    await tick();
+    later(3);
+    await tick();
+    assert.deepEqual(
+      business.contacts.map((c) => [c.number, c.name]),
+      [
+        ['5511911111111', 'Maria Souza · Clínica Bem Estar'],
+        ['5511922222222', 'Clínica Sol'],
+      ],
+    );
+    // Texto curto: o mínimo (4 s) mais a pausa de quem acabou de salvar o contato (2–4 s).
+    assert.ok(sent[0].delay >= 6000 && sent[0].delay <= 8000, `delay ${sent[0].delay}`);
+    assert.deepEqual(business.chats['5511911111111'], ['Prospecção']);
+    assert.equal(business.labels.filter((l) => l.name === 'Prospecção').length, 1, 'cria a etiqueta uma vez só');
+
+    // Respondeu: troca a etiqueta.
+    await hook('POST', hookPath, reply('5511911111111', 'Oi, pode falar'));
+    assert.deepEqual(business.chats['5511911111111'], ['Respondeu']);
+
+    // Follow-up: texto longo digita mais (até 15 s), sem salvar o contato de novo nem etiquetar.
+    later(24 * 60 + 5);
+    await tick();
+    const follow = sent.at(-1);
+    assert.equal(follow.text, long);
+    assert.ok(follow.delay >= 15000 * 0.99 && follow.delay <= 15000, `delay ${follow.delay}`);
+    assert.equal(business.contacts.length, 2);
+    assert.deepEqual(business.chats['5511922222222'], ['Prospecção']);
+
+    // Desligado: nem contato nem etiqueta.
+    const off = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Sem', channelId: channel.id, steps, schedule: { ...ALWAYS, saveToPhone: false, waLabels: false }, notify: [] });
+    await env.gs.setFlowStatus(t(ANA), flow.id, 'PAUSED');
+    await env.gs.addFlowLeads(t(ANA), off.id, { kind: 'LIST', text: 'Pedro;11933333333' });
+    await env.gs.setFlowStatus(t(ANA), off.id, 'RUNNING');
+    later(3);
+    await tick();
+    assert.equal(sent.at(-1).number, '5511933333333');
+    assert.equal(business.contacts.length, 2);
+    assert.equal(business.chats['5511933333333'], undefined);
   });
 
   test('público do CRM: oportunidade ligada a uma empresa usa o nome dela em {{empresa}}', async () => {
