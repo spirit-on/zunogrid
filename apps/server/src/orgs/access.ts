@@ -82,6 +82,8 @@ export async function accessFor(session: AuthSession, org: OrgRow): Promise<OrgA
 }
 
 function accessWith(session: AuthSession, org: OrgRow, member: MemberRow | null): OrgAccess | null {
+  // Excluída: "não existe" para todos (os dados estão sendo apagados).
+  if (org.data.excluida_em) return null;
   const role = member ? orgRoleOf(member) : null;
   const global = isGlobalManager(session.user.role);
   if (!role && !global) return null;

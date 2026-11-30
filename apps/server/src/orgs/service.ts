@@ -1,3 +1,4 @@
+import { purgeDeletedOrg } from './purge';
 import {
   APP_REMOVAL_DAYS,
   APP_REQUIRES,
@@ -130,7 +131,7 @@ export async function listOrganizations(session: AuthSession): Promise<Organizat
   if (global) rows = await listOrgRows();
   else rows = (await Promise.all([...mine.keys()].map((id) => findOrgById(id)))).filter((o): o is OrgRow => !!o);
   return rows
-    .filter(isComplete)
+    .filter((org) => isComplete(org) && !org.data.excluida_em)
     .map((org) => {
       const member = mine.get(org.data.id) ?? null;
       const role = member ? orgRoleOf(member) : null;
@@ -163,6 +164,8 @@ export async function createOrganization(session: AuthSession, input: EntityInpu
       apps_modelo: '2', // org nova nasce sem apps: instala na loja o que for usar
       apps_instalados: '',
       apps_remocao: '',
+      excluida_em: '',
+      excluida_por: '',
     });
     return toOrganization((await accessFor(session, (await findOrgById(id))!))!);
   }, ORGS_LOCK);
@@ -183,6 +186,25 @@ export async function updateOrganization(session: AuthSession, id: string, input
     });
     return toOrganization((await accessFor(session, org))!);
   }, ORGS_LOCK);
+}
+
+/**
+ * Exclui a organização inteira (quem gerencia a org). Some para todos na hora; os dados (todos os apps, membros,
+ * anexos e arquivos, canais ao vivo, notificações) são apagados em seguida e, o que não der tempo, pela limpeza
+ * agendada (`purgeApps`). Sem volta. `confirmKey`: a chave da org digitada pela pessoa.
+ */
+export async function deleteOrganization(session: AuthSession, orgId: string, confirmKey: string): Promise<void> {
+  const access = await requireOrgManager(session, orgId);
+  if (confirmKey.trim().toUpperCase() !== access.org.data.chave.toUpperCase()) {
+    throw new PublicError(`Para confirmar, digite a chave da organização (${access.org.data.chave}).`);
+  }
+  await withScriptLock(async () => {
+    const org = await findOrgById(orgId);
+    if (!org || org.data.excluida_em) return;
+    await updateOrgRow(org, { excluida_em: now(), excluida_por: session.user.email });
+  }, appsLock(orgId));
+  // Começa a apagar já (orgs pequenas somem de uma vez); o resto fica para a rodada agendada.
+  await purgeDeletedOrg(orgId, { budgetMs: 20_000 }).catch((error) => console.warn('[deleteOrganization] limpeza continua depois', error));
 }
 
 /* ----------------------------------------------------------------- Membros */

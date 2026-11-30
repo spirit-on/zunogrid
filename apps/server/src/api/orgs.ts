@@ -37,6 +37,7 @@ type OrgsApi = Pick<
   | 'listOrganizations'
   | 'createOrganization'
   | 'updateOrganization'
+  | 'deleteOrganization'
   | 'setOrgApps'
   | 'listOrgMembers'
   | 'setOrgMember'
@@ -61,6 +62,11 @@ export const orgsApi: OrgsApi = {
     const session = await requireSession(token);
     requireRole(session, GLOBAL_MANAGERS);
     return orgs.updateOrganization(session, requireId(orgId, 'Organização'), parseEntityInput(input));
+  }),
+
+  deleteOrganization: expose('deleteOrganization', async (token, orgId, confirmKey) => {
+    if (typeof confirmKey !== 'string' || confirmKey.length > 20) throw new PublicError('Requisição inválida.');
+    return orgs.deleteOrganization(await requireSession(token), requireId(orgId, 'Organização'), confirmKey);
   }),
 
   setOrgApps: expose('setOrgApps', async (token, orgId, apps) =>

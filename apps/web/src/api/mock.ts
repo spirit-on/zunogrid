@@ -462,6 +462,14 @@ export const mockServer: ServerApi & { loginWithPassword(input: PasswordLoginInp
     return view(session, updated)!;
   },
 
+  deleteOrganization(token, orgId, confirmKey) {
+    const { org } = requireOrg(token, orgId, true);
+    if (confirmKey.trim().toUpperCase() !== org.key) throw new Error(`Para confirmar, digite a chave da organização (${org.key}).`);
+    // No mock, tira a org e os vínculos (os dados dos apps ficam órfãos no localStorage, sem acesso).
+    save(KEYS.orgs, load<StoredOrg[]>(KEYS.orgs, []).filter((o) => o.id !== orgId));
+    save(KEYS.members, load<StoredMember[]>(KEYS.members, []).filter((m) => m.orgId !== orgId));
+  },
+
   setOrgApps(token, orgId, apps) {
     const { session } = requireOrg(token, orgId, true);
     const orgs = load<StoredOrg[]>(KEYS.orgs, []);

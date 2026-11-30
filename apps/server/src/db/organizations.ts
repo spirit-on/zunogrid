@@ -17,6 +17,9 @@ const ORG_COLUMNS = [
   'apps_instalados',
   // Remoções pendentes: JSON { app: ISO de quando os dados serão apagados }.
   'apps_remocao',
+  // Excluída (ISO): some para todos na hora; a limpeza (orgs/purge.ts) apaga tudo dela e, por fim, o próprio documento.
+  'excluida_em',
+  'excluida_por',
 ] as const;
 export type OrgColumn = (typeof ORG_COLUMNS)[number];
 export type OrgRow = TableRow<OrgColumn>;

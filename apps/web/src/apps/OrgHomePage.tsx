@@ -1,5 +1,5 @@
 import { ActionIcon, Box, Button, Card, Group, SimpleGrid, Stack, Text, TextInput, Title, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconApps, IconChevronRight, IconSearch, IconStar, IconStarFilled, IconUsers } from '@tabler/icons-react';
+import { IconApps, IconChevronRight, IconSearch, IconSettings, IconStar, IconStarFilled, IconUsers } from '@tabler/icons-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { APP_CATEGORIES, APPS, type AppDefinition, type AppId } from '@smarthub/shared';
@@ -152,6 +152,11 @@ export function OrgHomePage() {
             <Button component={Link} to={`/o/${org.key}/aplicativos`} variant="default" leftSection={<IconApps size={16} />}>
               Aplicativos
             </Button>
+            {org.canManage && (
+              <Button component={Link} to={`/o/${org.key}/configuracoes`} variant="default" leftSection={<IconSettings size={16} />}>
+                Configurações
+              </Button>
+            )}
           </Group>
         </Stack>
 

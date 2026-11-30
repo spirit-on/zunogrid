@@ -261,6 +261,7 @@ export const api: AsyncApi = {
   listOrganizations: (token) => call('listOrganizations', token),
   createOrganization: (token, input) => call('createOrganization', token, input),
   updateOrganization: (token, organizationId, input) => call('updateOrganization', token, organizationId, input),
+  deleteOrganization: (token, organizationId, confirmKey) => call('deleteOrganization', token, organizationId, confirmKey),
   setOrgApps: (token, organizationId, apps) => call('setOrgApps', token, organizationId, apps),
   listOrgMembers: (token, organizationId) => call('listOrgMembers', token, organizationId),
   setOrgMember: (token, organizationId, input) => call('setOrgMember', token, organizationId, input),

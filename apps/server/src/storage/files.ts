@@ -1,3 +1,4 @@
+import { APP_IDS } from '@smarthub/shared';
 import { uuid } from '../lib/ids';
 import { platform } from '../platform/context';
 
@@ -27,6 +28,15 @@ export async function trashFile(id: string): Promise<void> {
 }
 
 /** Apaga todos os arquivos de um app numa org (`anexos/<org>/<app>/`), inclusive os órfãos. */
+/**
+ * Todos os arquivos de uma org (exclusão da org): a pasta de cada app (`anexos/<org>/<app>/`). Não apaga a pasta da
+ * org de uma vez: o removePrefix só aceita até o nível do app (trava contra apagar demais por engano).
+ */
+export async function trashOrgFiles(orgId: string): Promise<void> {
+  if (!orgId) throw new Error('Org é obrigatória.');
+  for (const app of APP_IDS) await platform().files.removePrefix(`anexos/${orgId}/${app}/`);
+}
+
 export async function trashAppFiles(orgId: string, owner: string): Promise<void> {
   if (!orgId || !owner) throw new Error('Org e app são obrigatórios.');
   await platform().files.removePrefix(`anexos/${orgId}/${owner}/`);

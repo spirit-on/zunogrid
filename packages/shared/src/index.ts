@@ -623,6 +623,8 @@ export interface ServerApi {
   createOrganization(token: string, input: EntityInput): Organization;
   /** Só OWNER/ADMIN global. */
   updateOrganization(token: string, organizationId: string, input: EntityInput): Organization;
+  /** Exclui a org e tudo dela (quem gerencia a org; `confirmKey` = a chave digitada). Sem volta. */
+  deleteOrganization(token: string, organizationId: string, confirmKey: string): void;
 
   /** Liga só os apps listados (os demais ficam desligados). Admin da org ou OWNER/ADMIN global. */
   setOrgApps(token: string, organizationId: string, apps: AppId[]): Organization;

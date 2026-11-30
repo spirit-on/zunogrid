@@ -1,9 +1,12 @@
 import type { AppId } from '@smarthub/shared';
 import {
+  declaredTables,
   deleteDocs,
   findOrgById,
   listOrgMembers,
   listOrgRows,
+  listUserRows,
+  userRole,
   markPublicGone,
   removeLiveDocs,
   takeDocs,
@@ -12,7 +15,7 @@ import {
   type TableRow,
 } from '../db';
 import { withScriptLock } from '../lib/lock';
-import { trashAppFiles } from '../storage/files';
+import { trashAppFiles, trashOrgFiles } from '../storage/files';
 import { appRemovals, exceptionsToDb, memberAppExceptions } from './access';
 import { appsLock } from './service';
 import { chatInboxKey, chatMembersOf, chatPresenceKey } from '../chat/keys';
@@ -163,6 +166,37 @@ const PURGE: Partial<Record<AppId, Step[]>> = {
   ],
 };
 
+/** Coleções com `org_id` (declaradas em db/): o que sobrar delas depois dos passos dos apps sai na exclusão da org. */
+const orgCollections = () => [...declaredTables.entries()].filter(([name, cols]) => cols.includes('org_id') && name !== 'organizacoes').map(([name]) => name);
+
+/**
+ * Apaga tudo de uma org excluída (`excluida_em`): os passos de todos os apps (canais ao vivo, convidados, arquivos),
+ * depois qualquer registro com o `org_id` dela em qualquer coleção, a pasta de anexos inteira e, por último, o
+ * documento da org (a chave fica livre). Idempotente: parando no meio, a próxima rodada continua.
+ */
+export async function purgeDeletedOrg(orgId: string, { batch = 300, maxBatches = Infinity, budgetMs = 420_000 }: PurgeOptions = {}): Promise<{ done: boolean }> {
+  const started = Date.now();
+  let batches = 0;
+  const outOfBudget = () => batches >= maxBatches || Date.now() - started >= budgetMs;
+  // Canal "minhas conversas" de cada pessoa da org (e dos OWNER/ADMIN globais), antes de os vínculos saírem.
+  if (!outOfBudget()) {
+    const emails = [...(await listOrgMembers(orgId)).map((m) => m.data.email), ...(await listUserRows()).filter((u) => userRole(u) !== 'MEMBER').map((u) => u.data.email)];
+    await removeLiveDocs([...new Set(emails)].map((email) => chatInboxKey(orgId, email)));
+  }
+  const steps: Step[] = [...Object.values(PURGE).flat(), ...orgCollections().map((name) => plain(name))];
+  for (const step of steps) {
+    for (;;) {
+      if (outOfBudget()) return { done: false };
+      if ((await step(orgId, batch)) === 0) break;
+      batches++;
+    }
+  }
+  await trashOrgFiles(orgId);
+  const org = await findOrgById(orgId);
+  if (org?.data.excluida_em) await deleteDocs('organizacoes', [org.docId]);
+  return { done: true };
+}
+
 export interface PurgeOptions {
   /** Registros por lote. */
   batch?: number;
@@ -179,6 +213,13 @@ export async function runPurge({ batch = 300, maxBatches = Infinity, budgetMs = 
   const outOfBudget = () => batches >= maxBatches || Date.now() - started >= budgetMs;
 
   for (const org of await listOrgRows()) {
+    if (org.data.excluida_em) {
+      const left = budgetMs - (Date.now() - started);
+      if (left <= 0 || batches >= maxBatches) return { done: false };
+      const result = await purgeDeletedOrg(org.data.id, { batch, maxBatches: maxBatches - batches, budgetMs: left });
+      if (!result.done) return { done: false };
+      continue;
+    }
     const now = Date.now();
     const due = Object.entries(appRemovals(org)).filter(([, at]) => Date.parse(at!) <= now) as [AppId, string][];
     for (const [app] of due) {

@@ -572,6 +572,12 @@ O `viewport` é definido em `apps/web/index.html`.
   rebaixa nem sai; global pode), sob a trava `membros.<org>`. Tirar da org só apaga o vínculo; desativar a conta e
   papel global continuam na tela Usuários. Usuário desativado aparece como "Inativo"; quem não definiu a senha, como
   "Convite pendente".
+- **Excluir organização** (`#/o/:orgKey/configuracoes`, "Configurações" no lançador, zona de perigo; quem gerencia a
+  org; digitar a chave para confirmar; `deleteOrganization`): marca `excluida_em` (a org some na hora: `accessWith`
+  devolve "não encontrada" e a lista ignora) e começa a apagar na própria chamada (~20 s); o resto sai na
+  `purgeApps` (`purgeDeletedOrg`: os passos de todos os apps em PURGE, depois **qualquer** coleção declarada com
+  `org_id`, os canais "minhas conversas", os arquivos de cada app em `anexos/<org>/<app>/` e, por último, o documento
+  da org, liberando a chave). Sem volta. As contas das pessoas continuam no Zunogrid.
 - Logo: o front recorta em quadrado e reduz no canvas (`entities/logo.ts`, WebP → PNG → JPEG, 256→96 px) e o
   servidor aceita só `data:image/(png|webp|jpeg);base64`, até 45 mil caracteres (fica no próprio documento).
 - **Carregamento**: as telas dos apps são carregadas sob demanda (`lazy: page(...)` em `router.tsx`; login, orgs e o
