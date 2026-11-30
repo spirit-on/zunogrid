@@ -83,7 +83,6 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<ActiveCall | null>(null);
   const [lastEnd, setLastEnd] = useState<ActiveCallValue['lastEnd']>(null);
   const [pipWin, setPipWin] = useState<Window | null>(null);
-  const live = useCallControls();
 
   const start = useCallback((call: Omit<ActiveCall, 'key' | 'startedAt'>) => {
     setCurrent((old) => {
@@ -181,10 +180,6 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
     if (!current || onCallScreen) closePip();
   }, [current, onCallScreen, closePip]);
 
-  // PiP de vídeo aberto: acompanha quem está em destaque.
-  const subjectTrack = live ? trackOf(pipSubject(live.people, live.lastSpeaker)) : null;
-  useEffect(() => updateVideoPip(subjectTrack), [subjectTrack]);
-
   // Chrome/Edge: ao trocar de aba ou de janela durante a chamada, o navegador abre o PiP sozinho.
   useEffect(() => {
     if (!current || !documentPip() || !('mediaSession' in navigator)) return;
@@ -212,10 +207,9 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
           <CallHost key={current.key} call={current} onEnd={end} />
         </Suspense>
       )}
-      {current && pipWin && (
-        <DocPipView
+      {current && (
+        <PipLayer
           win={pipWin}
-          call={live}
           title={current.title}
           onOpen={() => {
             window.focus();
@@ -226,6 +220,18 @@ export function ActiveCallProvider({ children }: { children: ReactNode }) {
       )}
     </Ctx.Provider>
   );
+}
+
+/**
+ * O que acompanha a chamada ao vivo fica num filho próprio: o provedor (pai do CallHost) não pode ler os controles, senão
+ * cada publicação do CallHost redesenha o pai, que redesenha o CallHost, que publica de novo (laço infinito).
+ */
+function PipLayer({ win, title, onOpen }: { win: Window | null; title: string; onOpen: () => void }) {
+  const live = useCallControls();
+  // PiP de vídeo aberto: acompanha quem está em destaque.
+  const subjectTrack = live ? trackOf(pipSubject(live.people, live.lastSpeaker)) : null;
+  useEffect(() => updateVideoPip(subjectTrack), [subjectTrack]);
+  return win ? <DocPipView win={win} call={live} title={title} onOpen={onOpen} /> : null;
 }
 
 /**
