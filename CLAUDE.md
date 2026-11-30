@@ -433,8 +433,9 @@ O `viewport` é definido em `apps/web/index.html`.
   sistema (`lib/desktop.ts` ↔ `apps/desktop/src/preload.cjs`).
 - **Instalar** (`#/app`, "Instalar o app" no menu do avatar): PWA (`manifest.webmanifest` com ícones 192/512 e
   maskable, atalhos; o aviso `beforeinstallprompt` é guardado desde o início em `lib/install.ts` para o botão
-  "Instalar agora"; instruções para iPhone e Safari) e os downloads do desktop, listados no `manifest.json` do site de
-  downloads (CORS liberado lá).
+  "Instalar agora"; instruções para iPhone e Safari). O app de desktop **não aparece mais na tela** (sem assinatura
+  digital, o Controle Inteligente de Aplicativos do Windows 11 bloqueia o instalador); o código e o site de downloads
+  continuam, para voltar quando houver certificado.
 - **Perfil** (`#/perfil`, "Meu perfil" no menu do avatar; `users/profile.ts`, `packages/shared/src/profile.ts`;
   coleções `perfis` e `perfis_pronuncia`, id = e-mail): nome público (é o `nome` de `usuarios`, então vale em todo o
   Zunogrid e na sessão), foto (data URL quadrada reduzida no navegador por `prepareLogo`, até 60 mil caracteres),
