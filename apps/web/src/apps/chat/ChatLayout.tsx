@@ -8,6 +8,7 @@ import { useOrg } from '../../orgs/OrgLayout';
 import { AppGate } from '../AppGate';
 import { AppIcon } from '../AppIcon';
 import { ChatList } from './ChatList';
+import { VoiceDock } from './activeCall';
 import { ChatContext, useChatState } from './useChat';
 import classes from './chat.module.css';
 import { canUseApp } from '../../orgs/useAppRole';
@@ -55,6 +56,9 @@ function ChatArea() {
             <div className={classes.shell}>
               <aside className={`${classes.side} ${open ? classes.hideMobile : ''} ${feed ? classes.sideHidden : ''}`}>
                 <ChatList activeId={conversationId ?? (open ? 'feed' : null)} />
+                <div className={classes.dockSlot}>
+                  <VoiceDock />
+                </div>
               </aside>
               <section className={`${classes.main} ${open ? '' : classes.hideMobile}`}>
                 <Outlet />

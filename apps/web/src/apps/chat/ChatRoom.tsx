@@ -29,6 +29,7 @@ import { Composer } from './Composer';
 import { dayLabel, sameDay } from './format';
 import { MembersPanel } from './MembersPanel';
 import { MessageItem, type MessageActions } from './MessageItem';
+import { useActiveCall } from './activeCall';
 import { useChat, type PersonView } from './useChat';
 import { useRoom } from './useRoom';
 import classes from './chat.module.css';
@@ -150,6 +151,23 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
     };
   }, [canCall, token, conversationId, lastCallSeq]);
   const openCall = useCallback((video = false) => navigate(`/o/${org.key}/conversas/${conversationId}/chamada${video ? '?video=1' : ''}`), [navigate, org.key, conversationId]);
+  // Chamada ativa (acima das telas): já estou nesta? Canal de voz entra direto, sem prévia (como no Discord).
+  const active = useActiveCall();
+  const inThisCall = active?.current?.conversationId === conversationId;
+  const [joiningVoice, setJoiningVoice] = useState(false);
+  const joinVoice = async () => {
+    if (!active || !c) return;
+    setJoiningVoice(true);
+    setActionError(null);
+    try {
+      await active.quickJoin(conversationId, `#${chat.titleOf(c)}`, `/o/${org.key}/conversas/${conversationId}`);
+      chat.refreshCalls();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setJoiningVoice(false);
+    }
+  };
 
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setActionError(null);
@@ -256,7 +274,11 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
             </Popover>
           )}
           {callOn &&
-            (call.people > 0 ? (
+            (inThisCall ? (
+              <Button size="sm" color="green" variant="light" leftSection={<IconPhone size={16} />} onClick={() => openCall()}>
+                Na chamada
+              </Button>
+            ) : call.people > 0 ? (
               <Button size="sm" color="green" leftSection={<IconPhone size={16} />} onClick={() => openCall()} aria-label={`Entrar na chamada (${call.people} ${call.people === 1 ? 'pessoa' : 'pessoas'})`}>
                 {call.people}
               </Button>
@@ -352,11 +374,17 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
           <div className={classes.voiceBar}>
             <IconVolume size={20} aria-hidden />
             <Text size="sm" fw={600} style={{ flex: '1 1 200px' }}>
-              {call.people === 0 ? 'Sala de voz vazia' : `Na sala de voz: ${call.names.join(', ')}`}
+              {inThisCall ? 'Você está nesta sala de voz.' : call.people === 0 ? 'Sala de voz vazia' : `Na sala de voz: ${call.names.join(', ')}`}
             </Text>
-            <Button size="sm" color="green" onClick={() => openCall(false)}>
-              {call.people === 0 ? 'Entrar na voz' : 'Juntar-se'}
-            </Button>
+            {inThisCall ? (
+              <Button size="sm" variant="light" color="green" onClick={() => openCall(false)}>
+                Ver a chamada
+              </Button>
+            ) : (
+              <Button size="sm" color="green" loading={joiningVoice} onClick={() => void joinVoice()}>
+                {call.people === 0 ? 'Entrar na voz' : 'Juntar-se'}
+              </Button>
+            )}
           </div>
         )}
         {actionError && (
@@ -365,7 +393,7 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
           </Alert>
         )}
         <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-          <div ref={list} className={`${classes.messages} soft-scroll`} onScroll={onScroll} role="log" aria-live="polite">
+          <div ref={list} className={`${classes.messages} soft-scroll`} data-dock={active?.current ? true : undefined} onScroll={onScroll} role="log" aria-live="polite">
             {room.oldestPage > 0 ? (
               <Center py="xs">
                 <Button variant="subtle" size="compact-sm" loading={room.loadingOlder} onClick={() => void room.loadOlder()}>

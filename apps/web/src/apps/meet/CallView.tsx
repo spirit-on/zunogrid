@@ -22,6 +22,7 @@ import {
   IconUserSquare,
   IconVideo,
   IconVideoOff,
+  IconMinimize,
   IconVolume,
   IconVolumeOff,
 } from '@tabler/icons-react';
@@ -33,7 +34,7 @@ import { BackgroundPicker } from './BackgroundPicker';
 import { CallElapsed, TimerModal, TimerPill } from './CallTimer';
 import { saveChoice } from './background';
 import { HORN, reactSilent, setReactSilent, setSoundsOn, soundsOn } from './sounds';
-import { useCall, type CallEnd, type CallPerson, type ChatLine, type LocalMedia } from './useCall';
+import { useCall, type CallControls, type CallEnd, type CallPerson, type ChatLine, type LocalMedia } from './useCall';
 import { VideoTile } from './VideoTile';
 import classes from './meet.module.css';
 
@@ -204,6 +205,29 @@ function floatStyle(id: number): CSSProperties {
 
 export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; media: LocalMedia; actions: CallActions | null; onEnd: (reason: CallEnd) => void }) {
   const call = useCall(join, media);
+  return <CallScreen call={call} join={join} media={media} actions={actions} onEnd={onEnd} />;
+}
+
+/**
+ * A tela da chamada sobre uma conexão já aberta (`useCall`). Nas Conversas a conexão fica acima das telas
+ * (`apps/chat/activeCall`): sair desta tela não derruba a chamada, como no Discord.
+ */
+export function CallScreen({
+  call,
+  join,
+  media,
+  actions,
+  onEnd,
+  onMinimize,
+}: {
+  call: CallControls;
+  join: MeetingJoin;
+  media: LocalMedia;
+  actions: CallActions | null;
+  onEnd: (reason: CallEnd) => void;
+  /** Sair da tela sem sair da chamada (Conversas: a voz continua no painel). */
+  onMinimize?: () => void;
+}) {
   const queue = useWaiting(join.member ? join.liveKey : null);
   // Respondido some na hora (o servidor confirma por trás; se der erro, volta).
   const [answered, setAnswered] = useState<Set<string>>(() => new Set());
@@ -317,6 +341,13 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
             Ativar som
           </Button>
         )}
+        {onMinimize && (
+          <Tooltip label="Voltar ao Zunogrid (a chamada continua)">
+            <Button size="sm" variant="white" color="dark" leftSection={<IconMinimize size={16} />} onClick={onMinimize}>
+              Minimizar
+            </Button>
+          </Tooltip>
+        )}
       </div>
 
       {waiting.length > 0 && (
@@ -404,7 +435,7 @@ export function CallView({ join, media, actions, onEnd }: { join: MeetingJoin; m
           </ActionIcon>
         </Tooltip>
         <Tooltip label={call.camOn ? 'Desligar câmera' : 'Ligar câmera'}>
-          <ActionIcon className={classes.ctl} radius="xl" size={48} variant={call.camOn ? 'default' : 'filled'} color={call.camOn ? undefined : 'red'} onClick={() => void call.toggleCam()} disabled={!media.video} aria-label={call.camOn ? 'Desligar câmera' : 'Ligar câmera'}>
+          <ActionIcon className={classes.ctl} radius="xl" size={48} variant={call.camOn ? 'default' : 'filled'} color={call.camOn ? undefined : 'red'} onClick={() => void call.toggleCam()} aria-label={call.camOn ? 'Desligar câmera' : 'Ligar câmera'}>
             {call.camOn ? <IconVideo size={22} /> : <IconVideoOff size={22} />}
           </ActionIcon>
         </Tooltip>

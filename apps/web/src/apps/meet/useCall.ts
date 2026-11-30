@@ -296,7 +296,16 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
 
   const toggleCam = useCallback(async () => {
     const track = media.video;
-    if (!track) return;
+    if (!track) {
+      // Entrou sem câmera (ex.: canal de voz, direto): o LiveKit abre e publica a câmera agora (ou para).
+      const room = roomRef.current;
+      if (!room) return;
+      const on = !room.localParticipant.isCameraEnabled;
+      await room.localParticipant.setCameraEnabled(on, { resolution: VideoPresets.h720.resolution, facingMode: 'user' });
+      setCamOn(on);
+      refresh();
+      return;
+    }
     if (track.isMuted) await track.unmute();
     else await track.mute();
     setCamOn(!track.isMuted);
@@ -436,6 +445,8 @@ export function useCall(join: MeetingJoin, media: LocalMedia) {
     startAudio,
   };
 }
+
+export type CallControls = ReturnType<typeof useCall>;
 
 /** Prévia: pede câmera e microfone. O que for negado fica de fora (entra sem). */
 export async function openLocalMedia(): Promise<{ audio: LocalAudioTrack | null; video: LocalVideoTrack | null; problem: string | null }> {

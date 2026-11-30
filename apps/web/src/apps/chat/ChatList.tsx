@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Button, Group, Menu, SegmentedControl, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
-import { IconBell, IconHash, IconMessagePlus, IconNews, IconPhone, IconPlus, IconSearch, IconVolume } from '@tabler/icons-react';
+import { IconBell, IconHash, IconHeadphones, IconMessagePlus, IconNews, IconPhone, IconPlus, IconSearch, IconVolume } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { ChatConversation } from '@smarthub/shared';
@@ -7,6 +7,7 @@ import { useSession } from '../../auth/useAuth';
 import { AppFooter } from '../../components/legal/AppFooter';
 import { useOrg } from '../../orgs/OrgLayout';
 import { api, errorMessage } from '../../api';
+import { useActiveCall } from './activeCall';
 import { ConversationMark } from './bits';
 import { listTime } from './format';
 import { NewChannelModal, NewDirectModal } from './NewConversation';
@@ -33,12 +34,15 @@ export function ChatList({ activeId }: { activeId: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const me = chat.inbox!.me;
 
-  const { channels, directs, others } = useMemo(() => {
+  const active = useActiveCall();
+  const [voiceBusy, setVoiceBusy] = useState<string | null>(null);
+  const { channels, voices, directs, others } = useMemo(() => {
     const q = normalize(query.trim());
     const match = (c: ChatConversation) => (!q || normalize(chat.titleOf(c)).includes(q)) && (filter === 'all' || chat.unread(c) > 0);
     const visible = chat.conversations.filter(match);
     return {
-      channels: visible.filter((c) => c.kind === 'CHANNEL' && c.joined && !c.archived),
+      channels: visible.filter((c) => c.kind === 'CHANNEL' && c.joined && !c.archived && !c.voice),
+      voices: visible.filter((c) => c.kind === 'CHANNEL' && c.joined && !c.archived && c.voice),
       directs: visible.filter((c) => c.kind === 'DIRECT'),
       others: filter === 'all' ? visible.filter((c) => c.kind === 'CHANNEL' && (!c.joined || c.archived)) : [],
     };
@@ -57,6 +61,63 @@ export function ChatList({ activeId }: { activeId: string | null }) {
     } finally {
       setJoining(null);
     }
+  };
+
+  /** Entrar na voz direto pela lista (como no Discord): só microfone, sem prévia. */
+  const joinVoice = async (c: ChatConversation) => {
+    if (!active) return;
+    setVoiceBusy(c.id);
+    setError(null);
+    try {
+      await active.quickJoin(c.id, `#${chat.titleOf(c)}`, `/o/${org.key}/conversas/${c.id}`);
+      chat.refreshCalls();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setVoiceBusy(null);
+    }
+  };
+
+  /** Canal de voz: nome e, embaixo, quem está na sala agora (eu incluso, se estou conectado). */
+  const voiceRow = (c: ChatConversation) => {
+    const here = active?.current?.conversationId === c.id;
+    const names = [...(chat.calls[c.id]?.names ?? [])];
+    const myName = chat.nameOf(me);
+    if (here && !names.includes(myName)) names.unshift(myName);
+    const unread = chat.unread(c);
+    return (
+      <div key={c.id}>
+        <div className={`${classes.voiceRow} ${c.id === activeId ? classes.itemActive : ''}`}>
+          <Link to={`/o/${org.key}/conversas/${c.id}`} className={classes.voiceRowLink}>
+            <IconVolume size={18} color={here ? 'var(--mantine-color-green-6)' : undefined} aria-hidden />
+            <Text size="sm" fw={unread ? 700 : 500} className={classes.ellipsis} c={here ? 'green' : undefined}>
+              {chat.titleOf(c)}
+            </Text>
+            {unread > 0 && (
+              <Badge size="xs" circle={unread < 10} color="brand">
+                {unread > 99 ? '99+' : unread}
+              </Badge>
+            )}
+          </Link>
+          {!here && (
+            <Tooltip label="Entrar na voz">
+              <ActionIcon variant="subtle" color="green" size={36} loading={voiceBusy === c.id} onClick={() => void joinVoice(c)} aria-label={`Entrar na voz de ${chat.titleOf(c)}`}>
+                <IconHeadphones size={18} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </div>
+        {names.length > 0 && (
+          <div className={classes.voicePeople}>
+            {names.map((n) => (
+              <Text key={n} size="xs" c="dimmed" className={classes.ellipsis}>
+                <span className={classes.voicePersonDot} aria-hidden /> {n}
+              </Text>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const row = (c: ChatConversation) => {
@@ -164,14 +225,20 @@ export function ChatList({ activeId }: { activeId: string | null }) {
             </Text>
           </div>
         </Link>
-        <div className={classes.sectionLabel}>Canais</div>
+        <div className={classes.sectionLabel}>Canais de texto</div>
         {channels.map(row)}
         {!channels.length && (
           <Text size="xs" c="dimmed" px="sm" py={4}>
             {query || filter === 'unread' ? 'Nenhum canal.' : 'Você ainda não está em nenhum canal.'}
           </Text>
         )}
-        <div className={classes.sectionLabel}>Diretas</div>
+        {voices.length > 0 && (
+          <>
+            <div className={classes.sectionLabel}>Canais de voz</div>
+            {voices.map(voiceRow)}
+          </>
+        )}
+        <div className={classes.sectionLabel}>Mensagens diretas</div>
         {directs.map(row)}
         {!directs.length && (
           <Group px="sm" py={4} gap="xs">

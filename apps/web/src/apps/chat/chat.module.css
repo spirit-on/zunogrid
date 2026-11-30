@@ -821,3 +821,120 @@
 .nameButton:hover {
   text-decoration: underline;
 }
+
+/* Painel "Voz conectada" (chamada ativa): no pé da lista das Conversas e, fora delas, flutuando. */
+.voiceDock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--mantine-color-default-border);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+}
+
+.voiceDockFloating {
+  composes: voiceDock;
+  position: fixed;
+  z-index: 300;
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  box-shadow: var(--mantine-shadow-md);
+  background: var(--mantine-color-body);
+}
+
+/* Dentro das Conversas no celular: logo acima do campo de mensagem (não cobre o cabeçalho nem o texto). */
+.voiceDockFloating[data-top] {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 48em) {
+  .voiceDockFloating {
+    right: auto;
+    width: 360px;
+    left: 16px;
+    bottom: 16px;
+  }
+}
+
+.voiceDockInfo {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.voiceDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mantine-color-green-6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mantine-color-green-6) 25%, transparent);
+}
+
+/* No celular o painel da voz flutua (OrgLayout); no pé da lista, só a partir de 36em. */
+.dockSlot {
+  display: none;
+}
+
+@media (min-width: 36em) {
+  .dockSlot {
+    display: block;
+  }
+}
+
+/* Canal de voz na lista (estilo Discord): nome com alto-falante, botão de entrar e quem está na sala embaixo. */
+.voiceRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--mantine-radius-sm);
+  padding-right: 4px;
+}
+
+.voiceRowLink {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.voiceRow:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.voicePeople {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 10px 6px 38px;
+}
+
+.voicePersonDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mantine-color-green-6);
+  vertical-align: 1px;
+}
+
+/* Celular com chamada ativa: o painel da voz flutua sobre o fim da lista; espaço para a última mensagem. */
+.messages[data-dock] {
+  padding-bottom: 80px;
+}
+
+@media (min-width: 36em) {
+  .messages[data-dock] {
+    padding-bottom: 12px;
+  }
+}

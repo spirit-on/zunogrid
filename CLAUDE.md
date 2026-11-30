@@ -392,6 +392,16 @@ O `viewport` é definido em `apps/web/index.html`.
   `chat:<id>`; `host` = quem gerencia o canal). Exige o app Reuniões instalado e o LiveKit configurado: sem isso o
   botão some (`getChatCall.available`) e `joinChatCall` recusa. Entrar com a sala vazia grava a mensagem "📞 iniciou
   uma chamada" (coluna `chamada` em `chat_mensagens`, cartão com "Entrar"; push como mensagem; uma vez a cada 2 min).
+  **Chamada ativa acima das telas, como no Discord** (`apps/chat/activeCall.tsx`, montado no `OrgLayout`): a conexão
+  (`useCall`) vive no `CallHost` (carregado só com chamada; os controles saem por um store externo,
+  `useCallControls`), então voltar para a conversa, abrir outra ou ir para outro app não derruba a voz. Painel "Voz
+  conectada" (`VoiceDock`: microfone, câmera, abrir, sair) no pé da lista das Conversas (≥ 36em) e flutuando fora delas
+  (no celular, dentro das Conversas, acima do campo de mensagem). A tela da chamada (`CallScreen`, a mesma das
+  Reuniões sobre a conexão já aberta) tem "Minimizar". Canais de voz entram **direto** ("Entrar na voz" na barra do
+  canal ou o fone na lista: só microfone, sem prévia; a câmera liga depois, `toggleCam` cria a faixa). A lista separa
+  Canais de texto, **Canais de voz** (com quem está na sala embaixo) e Mensagens diretas. Uma chamada por vez: entrar
+  em outra sai da anterior. **Excluir canal** (`deleteChatChannel`, quem criou ou o Administrador do app): mensagens,
+  vínculos, envios, avisos, arquivos e o canal ao vivo.
   O cabeçalho tem voz e vídeo (`?video=1` na rota: a prévia começa com a câmera ligada) e, com gente na chamada, o
   botão verde de entrar. **Ligação direta**: em conversa direta, quem entra com a sala vazia faz **tocar** para os outros
   (campo `toque` do canal `live/chatu.<org>.<chave>`, `ChatRing`, vale `CHAT_RING_SECONDS`; o aviso `IncomingCall`
@@ -626,8 +636,10 @@ O `viewport` é definido em `apps/web/index.html`.
   cache da coleção. **Custo**: filtre no Firestore, não em memória. `listWhere(orgId, { oportunidade_id })` lê só o
   que bate (igualdades combinadas usam os índices simples automáticos, sem índice composto); `list(orgId,
   predicado)` lê a org inteira e só serve para coleções pequenas. Para contar, `countWhere` (agregação: 1 leitura a
-  cada 1000). Leituras independentes vão juntas (`Promise.all`). O Firestore do servidor usa REST (`preferRest`:
-  subida mais rápida) e Auth/Storage do Admin SDK carregam só quando usados.
+  cada 1000). Leituras independentes vão juntas (`Promise.all`). O Firestore do servidor usa gRPC (canal reaproveitado;
+  com `preferRest` cada operação levava ~350 ms em produção) e Auth/Storage do Admin SDK carregam só quando usados.
+  Chamada acima de 1 s vai para o log com as operações no banco (`[api:nome] lenta: X ms (banco: N ops, Y ms, maior Z
+  ms)`): `firebase functions:log --only api`.
   Coleções internas: `_travas`, `_temporarios` (contadores com prazo, `lib/cache.ts`), `_config`. As regras
   (`firebase/firestore.rules`) negam tudo ao navegador, menos ler um `live/*` pelo id (`allow get`: listar revelaria
   os canais de páginas privadas), com regra por prefixo: `docs.*` pelo `dono`, `chat.*` por `publico`/`membros`,
