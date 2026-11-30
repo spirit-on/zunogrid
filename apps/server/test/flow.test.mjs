@@ -209,6 +209,8 @@ describe('flow', () => {
         ['5511922222222', 'Clínica Sol'],
       ],
     );
+    // Contato que é a própria empresa (nome = empresa): sem "Oi Clínica!".
+    assert.match(sent[1].text, /^Oi! (Falo com quem cuida da Clínica Sol\?|Você é da Clínica Sol\?)$/);
     // Sorteio com campo dentro da opção.
     assert.match(sent[0].text, /^Oi Maria! (Falo com quem cuida da Clínica Bem Estar\?|Você é da Clínica Bem Estar\?)$/);
     // Texto curto: ~150–220 ms por caractere (mínimo 4 s) mais a pausa de quem acabou de salvar o contato (2–4 s).

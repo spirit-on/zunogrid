@@ -280,11 +280,14 @@ export const FLOW_PLACEHOLDERS = [
 
 /**
  * Monta o texto: troca `{{nome}}`, `{{primeiro_nome}}` e `{{empresa}}` e sorteia as opções `{a|b|c}` (spintax). Sem
- * nome, `{{primeiro_nome}}` some (e o espaço/vírgula antes dele também).
+ * nome de pessoa, `{{primeiro_nome}}` some (e o espaço/vírgula antes dele; no começo da frase, a vírgula depois, e a
+ * frase começa com maiúscula). Nome igual ao da empresa (o contato é a própria empresa) não é nome de pessoa: sem isso
+ * sairia "Oi, Clínica, tudo bem?". `{{nome}}` continua sendo o nome todo (ex.: "equipe da {{nome}}").
  */
 export function renderFlowText(template: string, lead: { name: string; company: string }, random: () => number = Math.random): string {
   const name = lead.name.trim();
-  const first = name.split(/\s+/)[0] ?? '';
+  const isCompany = !!name && name.toLowerCase() === lead.company.trim().toLowerCase();
+  const first = isCompany ? '' : (name.split(/\s+/)[0] ?? '');
   // Os campos viram marcas sem chaves antes do sorteio: assim `{Oi|Falo com a {{empresa}}?}` também sorteia.
   const mark = (key: string) => `\u0000${key}\u0000`;
   let text = template.replace(/\{\{\s*(primeiro_nome|nome|empresa)\s*\}\}/gi, (_, key: string) => mark(key.toLowerCase()));
@@ -292,6 +295,10 @@ export function renderFlowText(template: string, lead: { name: string; company: 
     const list = options.split('|');
     return list[Math.floor(random() * list.length)] ?? '';
   });
+  if (!first) {
+    // No começo da linha: "{{primeiro_nome}}, tudo bem?" → "Tudo bem?".
+    text = text.replace(/(^|\n)[ \t]*\u0000primeiro_nome\u0000[ \t]*[,!]?[ \t]*(\S?)/g, (_, start: string, next: string) => start + next.toUpperCase());
+  }
   text = text
     .replace(/[ ,]*\u0000primeiro_nome\u0000/g, (m) => (first ? m.replace(mark('primeiro_nome'), first) : ''))
     .replace(/[ ,]*\u0000nome\u0000/g, (m) => (name ? m.replace(mark('nome'), name) : ''))

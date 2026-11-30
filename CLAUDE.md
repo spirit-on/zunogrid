@@ -244,7 +244,7 @@ O `viewport` é definido em `apps/web/index.html`.
   aponta o webhook da instância (`/webhook`, eventos `messages`, sem `wasSentByApi` nem grupos) para
   `<APP_URL>/hook/flow/<canal>/<segredo>`. HTTP de fora pela plataforma (`platform().http`; nos testes,
   `env.state.http.handler` faz a uazapi falsa). **Fluxo**: jornada (`etapas`: 1ª mensagem + follow-ups com
-  `waitDays`, até 5 variações sorteadas, `{{nome}}`/`{{primeiro_nome}}`/`{{empresa}}` e `{a|b}`, `renderFlowText`),
+  `waitDays`, até 5 variações sorteadas, `{{nome}}`/`{{primeiro_nome}}`/`{{empresa}}` e `{a|b}`, inclusive com campo dentro da opção; nome igual ao da empresa = sem `{{primeiro_nome}}`; `renderFlowText`),
   ritmo (`ritmo`: pessoas novas por dia, intervalo em minutos ±20%, dias e horas de Brasília, dias para encerrar sem
   resposta) e quem mais é avisado. **Público** (`addFlowLeads`): lista colada (`parseFlowList`; telefone sem DDI vira
   +55), Contatos por marcador ou CRM por etapa/marcador (o contato da oportunidade); sem repetir no fluxo e sem quem
