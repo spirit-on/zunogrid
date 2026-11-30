@@ -45,7 +45,8 @@ type FlowMock = Pick<
   | 'removeFlowBlock'
 >;
 
-export function createFlowMock(ctx: MockContext): FlowMock {
+/** `server`: o resto do servidor falso (Contatos e CRM, para o público). */
+export function createFlowMock(ctx: MockContext, server: () => Pick<ServerApi, 'listContacts' | 'listContactTags' | 'getCrmBoard' | 'getContact'>): FlowMock {
   const load = () => ctx.load<State>(KEY, { channels: [], flows: [], leads: [], blocks: [] });
   const save = (s: State) => ctx.save(KEY, s);
   const access = (token: string, orgId: string) => {
@@ -149,6 +150,7 @@ export function createFlowMock(ctx: MockContext): FlowMock {
     },
     sendFlowTest(token, id) {
       findFlow(token, id);
+      throw new Error('Modo de demonstração (pnpm dev): nada é enviado de verdade. Para testar com a uazapi, publique as Functions e rode o front com VITE_FIREBASE=1 pnpm dev.');
     },
     listFlowLeads(token, id, state) {
       const { s } = findFlow(token, id);
@@ -156,17 +158,47 @@ export function createFlowMock(ctx: MockContext): FlowMock {
     },
     getFlowSources(token, orgId) {
       access(token, orgId);
-      return { contactTags: [{ id: 't1', name: 'Cliente em potencial' }], crmStages: [{ id: 's1', name: 'Qualificação' }], crmTags: [] };
+      const attempt = <T,>(fn: () => T): T | null => {
+        try {
+          return fn();
+        } catch {
+          return null;
+        }
+      };
+      const tags = attempt(() => server().listContactTags(token, orgId));
+      const board = attempt(() => server().getCrmBoard(token, orgId));
+      return {
+        contactTags: tags?.map((t) => ({ id: t.id, name: t.name })) ?? null,
+        crmStages: board?.stages.map((s) => ({ id: s.id, name: s.name })) ?? null,
+        crmTags: board?.tags.map((t) => ({ id: t.id, name: t.name })) ?? null,
+      };
     },
     addFlowLeads(token, id, audience) {
       const { s, f, me, role } = findFlow(token, id);
       requireEdit(f, me, role);
-      if (audience.kind !== 'LIST') throw new Error('No modo de demonstração, use a lista colada.');
       const email = s.channels.find((c) => c.id === f.channelId)?.kind === 'EMAIL';
+      type Person = { name: string; phone: string; email: string; company: string; source: 'LIST' | 'CONTACT' | 'CRM'; sourceId: string };
+      let people: Person[];
+      if (audience.kind === 'LIST') people = parseFlowList(audience.text).map((p) => ({ ...p, source: 'LIST', sourceId: '' }));
+      else if (audience.kind === 'CONTACT') {
+        if (!audience.tagIds.length) throw new Error('Escolha pelo menos um marcador.');
+        people = server()
+          .listContacts(token, f.orgId)
+          .filter((c) => c.tagIds.some((t) => audience.tagIds.includes(t)))
+          .map((c) => ({ name: c.name, phone: c.phone, email: c.email, company: c.kind === 'COMPANY' ? c.name : (c.companyName ?? ''), source: 'CONTACT', sourceId: c.id }));
+      } else {
+        const board = server().getCrmBoard(token, f.orgId);
+        people = board.deals
+          .filter((d) => (!audience.stageIds.length || audience.stageIds.includes(d.stageId)) && (!audience.tagIds.length || d.tagIds.some((t) => audience.tagIds.includes(t))) && d.contactId)
+          .map((d) => {
+            const c = server().getContact(token, d.contactId!);
+            return { name: c.name, phone: c.phone, email: c.email, company: c.companyName ?? '', source: 'CRM', sourceId: d.id };
+          });
+      }
       const result = { added: 0, duplicated: 0, invalid: 0, blocked: 0 };
       const seen = new Set(s.leads.filter((l) => l.flowId === id).map((l) => (email ? l.email : l.phone)));
       const blocks = new Set(s.blocks.filter((b) => b.orgId === f.orgId).map((b) => b.contact));
-      for (const p of parseFlowList(audience.text)) {
+      for (const p of people) {
         const contact = email ? (isFlowEmail(p.email) ? p.email : '') : (normalizePhone(p.phone) ?? '');
         if (!contact) result.invalid++;
         else if (seen.has(contact)) result.duplicated++;
@@ -174,7 +206,7 @@ export function createFlowMock(ctx: MockContext): FlowMock {
         else {
           seen.add(contact);
           result.added++;
-          s.leads.push({ id: crypto.randomUUID(), flowId: id, name: p.name, phone: email ? '' : contact, email: email ? contact : p.email, company: p.company, state: 'QUEUED' as FlowLeadState, sent: 0, nextAt: null, lastSentAt: null, repliedAt: null, reply: '', error: '', source: 'LIST', sourceId: '', history: [] });
+          s.leads.push({ id: crypto.randomUUID(), flowId: id, name: p.name, phone: email ? '' : contact, email: email ? contact : p.email, company: p.company, state: 'QUEUED' as FlowLeadState, sent: 0, nextAt: null, lastSentAt: null, repliedAt: null, reply: '', error: '', source: p.source, sourceId: p.sourceId, history: [] });
         }
       }
       save(s);

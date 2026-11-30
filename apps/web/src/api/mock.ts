@@ -276,7 +276,7 @@ const profileMock = createProfileMock(mockContext);
 const performanceMock = createPerformanceMock(mockContext);
 const notificationsMock = createNotificationsMock(mockContext);
 const agendaMock = createAgendaMock(mockContext);
-const flowMock = createFlowMock(mockContext);
+const flowMock = createFlowMock(mockContext, () => mockServer);
 const retroMock = createRetroMock(mockContext);
 const pokerMock = createPokerMock(mockContext);
 const liveMock = createLiveMock(mockContext);

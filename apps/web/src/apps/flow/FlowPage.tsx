@@ -363,8 +363,8 @@ function Schedule({
           onChange={(v) => set({ finishAfterDays: Number(v) || 0 })}
         />
         <MultiSelect
-          label="Avisar também quando alguém responder"
-          description="Quem criou o fluxo sempre é avisado."
+          label="Avisar no Zunogrid quando alguém responder"
+          description="Pessoas da org que recebem o aviso no sino e por push (celular/computador), com a resposta. Quem criou o fluxo sempre recebe."
           data={people.map((p) => ({ value: p.email, label: p.name }))}
           value={draft.notify}
           onChange={(notify) => onChange({ ...draft, notify })}
@@ -646,6 +646,11 @@ function Importer({ flowId, email, onDone }: { flowId: string; email: boolean; o
           { value: 'CRM', label: 'CRM', disabled: !sources?.crmStages },
         ]}
       />
+      {sources && (!sources.contactTags || !sources.crmStages) && (
+        <Text size="xs" c="dimmed" mb="xs">
+          {[!sources.contactTags && 'Contatos', !sources.crmStages && 'CRM'].filter(Boolean).join(' e ')}: instale o app na loja (ou peça acesso a ele) para puxar o público de lá.
+        </Text>
+      )}
       {kind === 'LIST' && (
         <Textarea
           label="Uma pessoa por linha"
@@ -659,7 +664,14 @@ function Importer({ flowId, email, onDone }: { flowId: string; email: boolean; o
         />
       )}
       {kind === 'CONTACT' && (
-        <MultiSelect label="Contatos com os marcadores" data={(sources?.contactTags ?? []).map((t) => ({ value: t.id, label: t.name }))} value={tags} onChange={setTags} searchable />
+        <MultiSelect
+          label="Contatos com os marcadores"
+          description={sources?.contactTags?.length ? 'Entram os contatos com qualquer um dos marcadores escolhidos.' : 'Nenhum marcador ainda: crie no app Contatos (na ficha do contato).'}
+          data={(sources?.contactTags ?? []).map((t) => ({ value: t.id, label: t.name }))}
+          value={tags}
+          onChange={setTags}
+          searchable
+        />
       )}
       {kind === 'CRM' && (
         <Stack gap="xs">
