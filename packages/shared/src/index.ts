@@ -773,6 +773,8 @@ export interface ServerApi {
   addChatMembers(token: string, conversationId: string, emails: string[]): ChatConversation;
   removeChatMember(token: string, conversationId: string, email: string): ChatConversation;
   archiveChatChannel(token: string, conversationId: string, archived: boolean): ChatConversation;
+  /** Exclui o canal de vez (quem criou ou o Administrador do app). */
+  deleteChatChannel(token: string, conversationId: string): void;
   setChatNotify(token: string, conversationId: string, notify: ChatNotify): ChatConversation;
   /** Mensagens depois de `since` (−1 = as últimas páginas). */
   pullChat(token: string, conversationId: string, since: number): ChatSync;

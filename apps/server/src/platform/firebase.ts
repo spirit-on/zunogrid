@@ -2,6 +2,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import type { AuthAdmin, ConfigKey, FileStore, Mailer, Platform, Pusher, Store, StoredDoc } from './types';
 import { liveKitServer } from './livekit';
+import { recordStoreOp } from './context';
 
 /**
  * Plataforma de produção: Firestore, Firebase Auth, Cloud Storage e Resend. ÚNICO arquivo do servidor que conhece o
@@ -29,9 +30,9 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
   // conferir o token, e "já existe algum app" faria pular o initializeApp() (erro app/no-app no getFirestore).
   if (!getApps().some((app) => app.name === '[DEFAULT]')) initializeApp();
   const db = getFirestore();
-  // REST em vez de gRPC: a primeira chamada de uma instância nova não precisa montar o canal gRPC (subida mais
-  // rápida). O servidor não escuta documentos, que é o que só o gRPC faz.
-  db.settings({ preferRest: true });
+  // gRPC (o padrão): um canal HTTP/2 aberto e reaproveitado por todas as chamadas da instância. Com `preferRest`, cada
+  // operação levava ~350 ms em produção (log das chamadas lentas), e uma chamada faz de 5 a 20 delas.
+
   const doc = (snap: FirebaseFirestore.DocumentSnapshot): StoredDoc => ({ id: snap.id, data: asStrings(snap.data() ?? {}) });
 
   const store: Store = {
@@ -269,5 +270,19 @@ export function firebasePlatform(env: () => Partial<Record<ConfigKey, string>>):
 
   const meet = liveKitServer(() => ({ url: config('LIVEKIT_URL'), apiKey: config('LIVEKIT_API_KEY'), apiSecret: config('LIVEKIT_API_SECRET') }));
 
-  return { store, auth, mailer, files, push, meet, config };
+  // Mede cada operação no banco (o log das chamadas lentas diz quantas e quanto tempo foi do banco).
+  const timed = Object.fromEntries(
+    Object.entries(store).map(([name, fn]) => [
+      name,
+      async (...args: unknown[]) => {
+        const started = Date.now();
+        try {
+          return await (fn as (...a: unknown[]) => Promise<unknown>)(...args);
+        } finally {
+          recordStoreOp(Date.now() - started);
+        }
+      },
+    ]),
+  ) as unknown as Store;
+  return { store: timed, auth, mailer, files, push, meet, config };
 }

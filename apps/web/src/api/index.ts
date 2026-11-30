@@ -378,6 +378,7 @@ export const api: AsyncApi = {
   addChatMembers: (token, id, emails) => call('addChatMembers', token, id, emails),
   removeChatMember: (token, id, email) => call('removeChatMember', token, id, email),
   archiveChatChannel: (token, id, archived) => call('archiveChatChannel', token, id, archived),
+  deleteChatChannel: (token, id) => call('deleteChatChannel', token, id),
   setChatNotify: (token, id, notify) => call('setChatNotify', token, id, notify),
   pullChat: (token, id, since) => call('pullChat', token, id, since),
   loadChatHistory: (token, id, page) => call('loadChatHistory', token, id, page),

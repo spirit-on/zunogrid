@@ -12,7 +12,7 @@
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { handlers, identityOf, PublicError, renderMeetLink, runCall, runChatTasks, runPurge } from './index';
+import { callStats, handlers, identityOf, PublicError, renderMeetLink, runCall, runChatTasks, runPurge } from './index';
 import { firebasePlatform } from './platform/firebase';
 import type { Platform } from './platform/types';
 
@@ -65,11 +65,28 @@ export const api = onCall(
       const forwarded = request.rawRequest?.headers['x-forwarded-for'];
       const ip = (typeof forwarded === 'string' ? forwarded.split(',').pop()!.trim() : '') || request.rawRequest?.ip || undefined;
       const started = Date.now();
+      let stats: ReturnType<typeof callStats> = null;
       try {
-        return await runCall(getPlatform(), email, () => fn(...args), authTime, ip);
+        return await runCall(
+          getPlatform(),
+          email,
+          async () => {
+            try {
+              return await fn(...args);
+            } finally {
+              stats = callStats();
+            }
+          },
+          authTime,
+          ip,
+        );
       } finally {
         const ms = Date.now() - started;
-        if (ms > 1000) console.warn(`[api:${name}] lenta: ${ms} ms`); // para achar onde a tela espera
+        if (ms > 1000) {
+          // Para achar onde a tela espera: quantas operações no banco, quanto tempo nelas e a mais lenta.
+          const s = stats as ReturnType<typeof callStats>;
+          console.warn(`[api:${name}] lenta: ${ms} ms${s ? ` (banco: ${s.ops} ops, ${s.ms} ms, maior ${s.slowest} ms)` : ''}`);
+        }
       }
     } catch (error) {
       if (error instanceof PublicError) throw new HttpsError('failed-precondition', error.message);

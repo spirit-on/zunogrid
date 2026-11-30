@@ -15,6 +15,7 @@ import {
   IconPin,
   IconSettings,
   IconUsers,
+  IconTrash,
 } from '@tabler/icons-react';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -309,6 +310,22 @@ function ChatRoom({ conversationId }: { conversationId: string }) {
                     {c.canManage && (
                       <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => void run(async () => room.setConversation(await api.archiveChatChannel(token, c.id, !c.archived)))}>
                         {c.archived ? 'Desarquivar canal' : 'Arquivar canal'}
+                      </Menu.Item>
+                    )}
+                    {c.canManage && (
+                      <Menu.Item
+                        color="red"
+                        leftSection={<IconTrash size={16} />}
+                        onClick={() => {
+                          if (!window.confirm(`Excluir o canal #${c.name} de vez? Todas as mensagens e arquivos dele somem para todo mundo. Não dá para desfazer.`)) return;
+                          void run(async () => {
+                            await api.deleteChatChannel(token, c.id);
+                            chat.remove(c.id);
+                            navigate(`/o/${org.key}/conversas`);
+                          });
+                        }}
+                      >
+                        Excluir canal
                       </Menu.Item>
                     )}
                     <Menu.Item

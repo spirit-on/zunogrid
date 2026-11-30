@@ -1,5 +1,5 @@
 import { CHAT_LIMITS, type AuthSession, type ChatChannelInput, type ChatConversation, type ChatNotify } from '@smarthub/shared';
-import { chatConversations, chatMembers, isUserActive, listUserRows, type ChatConversationRow, type ChatMemberRow } from '../db';
+import { chatConversations, chatMembers, chatMessages, chatNotices, chatUploads, isUserActive, listUserRows, type ChatConversationRow, type ChatMemberRow } from '../db';
 import { PublicError } from '../lib/errors';
 import { uuid } from '../lib/ids';
 import { withScriptLock } from '../lib/lock';
@@ -376,6 +376,32 @@ export async function archiveChatChannel(session: AuthSession, id: string, archi
     await chatConversations.update(row, { arquivada: archived ? 'SIM' : '' });
     return { inboxes: chatMembersOf(row) };
   });
+}
+
+/**
+ * Exclui o canal de vez (quem criou ou o Administrador do app): mensagens, vínculos, envios pendentes, avisos, arquivos
+ * (`anexos/<org>/conversas/<id>/`) e o canal ao vivo. Quem estava nele vê o canal sumir da lista. Conversa direta não.
+ */
+export async function deleteChatChannel(session: AuthSession, id: string): Promise<void> {
+  const ctx = await requireConversation(session, id);
+  requireManager(ctx);
+  const orgId = ctx.row.data.org_id;
+  const members = chatMembersOf(ctx.row);
+  await withScriptLock(async () => {
+    const row = await chatConversations.byId(id);
+    if (!row) return;
+    const [messages, links, uploads, notices] = await Promise.all([
+      chatMessages.listWhere(orgId, { conversa_id: id }),
+      chatMembers.listWhere(orgId, { conversa_id: id }),
+      chatUploads.listWhere(orgId, { conversa_id: id }),
+      chatNotices.listWhere(orgId, { conversa_id: id }),
+    ]);
+    await Promise.all([chatMessages.remove(messages), chatMembers.remove(links), chatUploads.remove(uploads), chatNotices.remove(notices)]);
+    await platform().files.removePrefix(`anexos/${orgId}/conversas/${id}/`);
+    await chatConversations.remove([row]);
+    await platform().store.removeLive([chatLiveKey(id)]);
+  }, conversationLock(id));
+  await bumpInboxes(orgId, members);
 }
 
 export async function setChatNotify(session: AuthSession, id: string, notify: ChatNotify): Promise<ChatConversation> {

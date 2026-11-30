@@ -22,6 +22,8 @@ export interface CallContext {
   lockScope?: string | null;
   /** Travas que esta chamada já tem (pedir de novo a mesma não espera por si mesma). */
   heldLocks?: Set<string>;
+  /** Operações no banco desta chamada (log das chamadas lentas: banco lento ou muitas idas?). */
+  stats?: { ops: number; ms: number; slowest: number };
 }
 
 const storage = new AsyncLocalStorage<CallContext>();
@@ -45,6 +47,18 @@ export function context(): CallContext {
 }
 
 export const platform = () => context().platform;
+
+/** Conta uma operação no banco na chamada atual (ver `stats`). */
+export function recordStoreOp(ms: number) {
+  const ctx = storage.getStore();
+  if (!ctx) return;
+  const s = (ctx.stats ??= { ops: 0, ms: 0, slowest: 0 });
+  s.ops++;
+  s.ms += ms;
+  if (ms > s.slowest) s.slowest = ms;
+}
+
+export const callStats = () => storage.getStore()?.stats ?? null;
 export const callerEmail = () => context().email;
 export const callerAuthTime = () => context().authTime;
 export const callerIp = () => context().ip ?? 'desconhecido';

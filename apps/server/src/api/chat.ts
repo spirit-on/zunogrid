@@ -79,6 +79,7 @@ type ChatApi = Pick<
   | 'addChatMembers'
   | 'removeChatMember'
   | 'archiveChatChannel'
+  | 'deleteChatChannel'
   | 'setChatNotify'
   | 'pullChat'
   | 'loadChatHistory'
@@ -127,6 +128,7 @@ export const chatApi: ChatApi = {
   leaveChatChannel: expose('leaveChatChannel', async (token, cid) => service.leaveChatChannel(await requireSession(token), id(cid))),
   addChatMembers: expose('addChatMembers', async (token, cid, list) => service.addChatMembers(await requireSession(token), id(cid), emails(list))),
   removeChatMember: expose('removeChatMember', async (token, cid, email) => service.removeChatMember(await requireSession(token), id(cid), str(email, 254))),
+  deleteChatChannel: expose('deleteChatChannel', async (token, cid) => service.deleteChatChannel(await requireSession(token), id(cid))),
   archiveChatChannel: expose('archiveChatChannel', async (token, cid, archived) => service.archiveChatChannel(await requireSession(token), id(cid), archived === true)),
   setChatNotify: expose('setChatNotify', async (token, cid, mode) => {
     if (!NOTIFY.includes(mode as ChatNotify)) throw new PublicError('Requisição inválida.');

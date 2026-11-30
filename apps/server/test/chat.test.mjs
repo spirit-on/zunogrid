@@ -505,3 +505,19 @@ describe('conversas: feed', () => {
     assert.equal(after.commentCount, 3, 'as respostas saem junto');
   });
 });
+
+describe('conversas: excluir canal', () => {
+  test('só quem criou ou o Administrador do app; some tudo do canal; direta não', async () => {
+    const { env, org, t } = await setup();
+    const channel = await env.gs.createChatChannel(t(ANA), org.id, { name: 'temporario', description: '', private: false, members: [BIA] });
+    await env.gs.sendChatMessage(t(ANA), channel.id, { text: 'oi', replyTo: null, mentions: [], attachments: [] }, -1);
+    await assert.rejects(() => env.gs.deleteChatChannel(t(BIA), channel.id), /permissão/);
+    await env.gs.deleteChatChannel(t(ANA), channel.id);
+    for (const name of ['chat_conversas', 'chat_mensagens', 'chat_membros']) {
+      assert.ok(![...(env.mem.collections.get(name)?.values() ?? [])].some((d) => d.conversa_id === channel.id || d.id === channel.id), name);
+    }
+    assert.equal(env.state.live.has(`chat.${channel.id}`), false);
+    const direct = await env.gs.openDirectChat(t(ANA), org.id, [BIA]);
+    await assert.rejects(() => env.gs.deleteChatChannel(t(ANA), direct.id), /só vale para canais/);
+  });
+});

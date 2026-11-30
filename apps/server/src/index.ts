@@ -51,7 +51,7 @@ export const handlers: ServerImpl = {
   ...liveApi,
 };
 
-export { runCall, setPlatform } from './platform/context';
+export { callStats, runCall, setPlatform } from './platform/context';
 export { declaredTables } from './db';
 export { PublicError } from './lib/errors';
 export { runPurge } from './orgs/purge'; // functions.ts (limpeza agendada) e testes

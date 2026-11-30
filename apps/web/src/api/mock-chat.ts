@@ -84,6 +84,7 @@ type ChatMock = Pick<
   | 'addChatMembers'
   | 'removeChatMember'
   | 'archiveChatChannel'
+  | 'deleteChatChannel'
   | 'setChatNotify'
   | 'pullChat'
   | 'loadChatHistory'
@@ -415,6 +416,13 @@ export function createChatMock(ctx: MockContext): ChatMock {
       c.archived = archived;
       save(state, bumpInbox(state, c.orgId, c.members));
       return toConversation(c, me);
+    },
+    deleteChatChannel(token, id) {
+      const { state, c, me } = find(token, id);
+      if (c.kind !== 'CHANNEL') throw new Error('Isso só vale para canais.');
+      if (c.createdBy !== me && ctx.requireOrg(token, c.orgId).org.appRoles.conversas !== 'ADMIN') throw new Error('Você não tem permissão para fazer isso.');
+      state.conversations = state.conversations.filter((x) => x.id !== c.id);
+      save(state, bumpInbox(state, c.orgId, c.members));
     },
     setChatNotify(token, id, notify) {
       const { state, c, me } = find(token, id);
