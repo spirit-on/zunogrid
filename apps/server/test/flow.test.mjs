@@ -58,6 +58,12 @@ describe('flow', () => {
     const input = { id: null, kind: 'WHATSAPP_UAZAPI', name: 'Comercial', serverUrl: 'https://spiriton.uazapi.com/qualquer', token: 'tok-instancia-123' };
     await assert.rejects(() => env.gs.saveFlowChannel(t(ANA), org.id, input), /Administrador/);
     await assert.rejects(() => env.gs.saveFlowChannel(t(OWNER), org.id, { ...input, serverUrl: 'http://10.0.0.1' }), /Endereço do servidor inválido/);
+    // Token errado: explica o que conferir e não cria o canal.
+    const handler = env.state.http.handler;
+    env.state.http.handler = () => ({ status: 401, body: { error: 'Invalid token' } });
+    await assert.rejects(() => env.gs.saveFlowChannel(t(OWNER), org.id, input), /recusou o token \(a uazapi disse: "Invalid token"\)\. Confira/);
+    assert.equal((await env.gs.getFlowHome(t(OWNER), org.id)).channels.length, 0, 'não cria o canal');
+    env.state.http.handler = handler;
     const channel = await env.gs.saveFlowChannel(t(OWNER), org.id, input);
     assert.equal(channel.status, 'CONNECTED');
     assert.equal(channel.phone, '5511900000000');

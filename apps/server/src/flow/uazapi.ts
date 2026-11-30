@@ -48,7 +48,7 @@ export function uazapi(serverUrl: string, token: string): WhatsAppProvider {
         timeoutMs: 25_000,
       });
     } catch (error) {
-      throw new ProviderError(`Sem resposta da uazapi (${error instanceof Error ? error.message : 'rede'}).`, true);
+      throw new ProviderError(`Não conseguimos falar com ${serverUrl}: confira o endereço do servidor (é o mesmo que aparece no painel da uazapi).`, true);
     }
     let data: unknown = null;
     try {
@@ -57,8 +57,16 @@ export function uazapi(serverUrl: string, token: string): WhatsAppProvider {
       data = null;
     }
     if (res.status >= 200 && res.status < 300) return data;
-    const message = String((data as { error?: unknown } | null)?.error ?? `HTTP ${res.status}`).slice(0, 300);
-    if (res.status === 401) throw new ProviderError(`Token recusado pela uazapi: ${message}`, false, true);
+    const said = (data as { error?: unknown; message?: unknown } | null)?.error ?? (data as { message?: unknown } | null)?.message;
+    const message = String(said ?? `HTTP ${res.status}`).slice(0, 300);
+    const detail = said ? ` (a uazapi disse: "${message}")` : '';
+    if (res.status === 401)
+      throw new ProviderError(
+        `A uazapi recusou o token${detail}. Confira: 1) é o token da instância (abra a instância no painel e copie o "token" dela), não o admintoken do servidor; 2) o endereço do servidor é o da sua conta, o mesmo do painel (ex.: https://suaempresa.uazapi.com); 3) a instância não foi excluída nem trocou de token.`,
+        false,
+        true,
+      );
+    if (res.status === 404) throw new ProviderError(`Endereço não encontrado na uazapi${detail}: use só o endereço do servidor (ex.: https://suaempresa.uazapi.com), sem caminho depois.`, false, true);
     if (res.status === 429 || res.status >= 500) {
       const disconnected = /not connected|no active session|disconnected/i.test(message);
       throw new ProviderError(`uazapi: ${message}`, !disconnected, disconnected);

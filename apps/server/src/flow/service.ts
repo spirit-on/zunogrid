@@ -161,32 +161,25 @@ export async function saveFlowChannel(session: AuthSession, orgId: string, input
     if (!token) throw new PublicError('Informe o token da instância.');
   }
   const id = current?.data.id ?? uuid();
-  if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind });
-  else
-    await flowChannels.insert({
-      id,
-      org_id: orgId,
-      tipo: kind,
-      nome: name,
-      servidor: server,
-      token,
-      segredo: randomBytes(24).toString('hex'),
-      status: 'UNKNOWN',
-      telefone: '',
-      perfil: '',
-      verificado_em: '',
-      webhook: '',
-      criado_em: now(),
-      criado_por: ctx.email,
-    });
-  const row = (await flowChannels.byId(id))!;
-  try {
-    return toChannel(await refreshChannel(row));
-  } catch (error) {
-    // Gravado mesmo assim: a tela mostra "desconectado" com o motivo.
-    if (error instanceof PublicError) throw new PublicError(`Canal salvo, mas a conexão falhou. ${error.message}`);
-    throw error;
+  const secret = current?.data.segredo || randomBytes(24).toString('hex');
+  // WhatsApp: confere a conexão e aponta o webhook ANTES de gravar; se falhar, nada muda (nem é criado).
+  const conn = { status: 'CONNECTED', telefone: '', perfil: '', verificado_em: now(), webhook: '' };
+  if (kind === 'WHATSAPP_UAZAPI') {
+    const provider = uazapi(server, token);
+    try {
+      const status = await provider.status();
+      if (!status.connected) throw new PublicError('O token e o servidor estão certos, mas o WhatsApp dessa instância não está conectado: no painel da uazapi, conecte a instância (QR code) e tente de novo.');
+      await provider.setWebhook(`${appUrl()}/hook/flow/${id}/${secret}`);
+      Object.assign(conn, { telefone: status.phone, perfil: status.profileName, webhook: 'SIM' });
+    } catch (error) {
+      if (error instanceof ProviderError) throw new PublicError(error.message);
+      throw error;
+    }
   }
+  if (current) await flowChannels.update(current, { nome: name, servidor: server, token, tipo: kind, segredo: secret, ...conn });
+  else
+    await flowChannels.insert({ id, org_id: orgId, tipo: kind, nome: name, servidor: server, token, segredo: secret, ...conn, criado_em: now(), criado_por: ctx.email });
+  return toChannel((await flowChannels.byId(id))!);
 }
 
 export async function checkFlowChannel(session: AuthSession, channelId: string): Promise<FlowChannel> {
