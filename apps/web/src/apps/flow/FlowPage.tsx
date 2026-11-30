@@ -22,11 +22,12 @@ import {
   TextInput,
   Textarea,
   Timeline,
+  Tooltip,
   UnstyledButton,
 } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconPlayerPause, IconPlayerPlay, IconPlus, IconSend, IconTrash, IconX } from '@tabler/icons-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconSend, IconTrash, IconX } from '@tabler/icons-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   FLOW_LEAD_STATES,
@@ -85,13 +86,19 @@ function FlowArea() {
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<string | null>('journey');
 
+  const flowRef = useRef<FlowDefinition | null>(null);
+  flowRef.current = flow;
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const load = useCallback(async () => {
     try {
       const [f, home] = await Promise.all([api.getFlow(token, flowId), api.getFlowHome(token, org.id)]);
+      // Edição ainda não salva fica (atualizar só traz os números e o estado).
+      setDraft((prev) => (prev && flowRef.current && JSON.stringify(inputOf(flowRef.current)) !== JSON.stringify(prev) ? prev : inputOf(f)));
       setFlow(f);
-      setDraft(inputOf(f));
       setChannels(home.channels);
       setPeople(home.people);
+      setRefreshKey((k) => k + 1);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -99,6 +106,18 @@ function FlowArea() {
   useEffect(() => {
     void load();
   }, [load]);
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+  // Rodando: atualiza sozinho a cada 30 s com a aba visível (as mensagens saem aos poucos).
+  const isRunning = flow?.status === 'RUNNING';
+  useEffect(() => {
+    if (!isRunning) return;
+    const id = window.setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
+    return () => window.clearInterval(id);
+  }, [isRunning, load]);
 
   const dirty = useMemo(() => !!flow && !!draft && JSON.stringify(inputOf(flow)) !== JSON.stringify(draft), [flow, draft]);
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -150,6 +169,11 @@ function FlowArea() {
               {channelIcon(channel?.kind ?? null, 16)}
               <Text size="sm">{channel?.name ?? 'sem canal'}</Text>
             </Group>
+            <Tooltip label={running ? 'Atualizar (rodando: atualiza sozinho a cada 30 s)' : 'Atualizar'}>
+              <ActionIcon variant="subtle" className="touch-target" aria-label="Atualizar" loading={refreshing} onClick={() => void refresh()}>
+                <IconRefresh size={18} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
           {flow.canEdit && (
             <Group gap="xs">
@@ -226,7 +250,7 @@ function FlowArea() {
             </Tabs.Panel>
           </fieldset>
           <Tabs.Panel value="people">
-            <People flow={flow} email={email} onChange={load} />
+            <People flow={flow} email={email} onChange={load} refreshKey={refreshKey} />
           </Tabs.Panel>
         </Tabs>
         {flow.canEdit && dirty && tab !== 'people' && (
@@ -546,7 +570,7 @@ function CrmSettings({ draft, onChange }: { draft: FlowInput; onChange(d: FlowIn
   );
 }
 
-function People({ flow, email, onChange }: { flow: FlowDefinition; email: boolean; onChange(): Promise<void> }) {
+function People({ flow, email, onChange, refreshKey }: { flow: FlowDefinition; email: boolean; onChange(): Promise<void>; refreshKey: number }) {
   const { token } = useSession();
   const [params, setParams] = useSearchParams();
   const [state, setState] = useState<FlowLeadState | 'ALL'>('ALL');
@@ -567,7 +591,8 @@ function People({ flow, email, onChange }: { flow: FlowDefinition; email: boolea
     [token, flow.id, state],
   );
   // Recarrega quando o fluxo muda (iniciar, pausar, gente nova): os números do topo mudam junto.
-  const changed = `${flow.status}.${JSON.stringify(flow.stats)}`;
+  // `refreshKey`: o botão Atualizar (e o automático) também trazem a lista de novo.
+  const changed = `${flow.status}.${JSON.stringify(flow.stats)}.${refreshKey}`;
   useEffect(() => {
     void load();
   }, [load, changed]);

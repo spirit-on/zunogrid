@@ -47,6 +47,12 @@ function FlowHome() {
   useEffect(() => {
     void load();
   }, [load]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
 
   return (
     <GridPage left={<HeaderTitle back={{ to: `/o/${org.key}`, label: org.name }} icon={<AppIcon app="flow" size={28} />} title="Flow" />}>
@@ -65,6 +71,9 @@ function FlowHome() {
             <Tabs.Tab value="flows">Fluxos</Tabs.Tab>
             <Tabs.Tab value="channels">Canais</Tabs.Tab>
             <Tabs.Tab value="blocks">Não contatar</Tabs.Tab>
+            <ActionIcon variant="subtle" className="touch-target" ml="auto" style={{ alignSelf: 'center' }} aria-label="Atualizar" title="Atualizar" loading={refreshing} onClick={() => void refresh()}>
+              <IconRefresh size={18} />
+            </ActionIcon>
           </Tabs.List>
           <Tabs.Panel value="flows">
             <Stack gap="md">
