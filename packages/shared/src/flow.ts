@@ -285,14 +285,17 @@ export const FLOW_PLACEHOLDERS = [
 export function renderFlowText(template: string, lead: { name: string; company: string }, random: () => number = Math.random): string {
   const name = lead.name.trim();
   const first = name.split(/\s+/)[0] ?? '';
-  let text = template.replace(/\{([^{}|]*(?:\|[^{}|]*)+)\}/g, (_, options: string) => {
+  // Os campos viram marcas sem chaves antes do sorteio: assim `{Oi|Falo com a {{empresa}}?}` também sorteia.
+  const mark = (key: string) => `\u0000${key}\u0000`;
+  let text = template.replace(/\{\{\s*(primeiro_nome|nome|empresa)\s*\}\}/gi, (_, key: string) => mark(key.toLowerCase()));
+  text = text.replace(/\{([^{}|]*(?:\|[^{}|]*)+)\}/g, (_, options: string) => {
     const list = options.split('|');
     return list[Math.floor(random() * list.length)] ?? '';
   });
   text = text
-    .replace(/[ ,]*\{\{\s*primeiro_nome\s*\}\}/gi, (m) => (first ? m.replace(/\{\{\s*primeiro_nome\s*\}\}/i, first) : ''))
-    .replace(/[ ,]*\{\{\s*nome\s*\}\}/gi, (m) => (name ? m.replace(/\{\{\s*nome\s*\}\}/i, name) : ''))
-    .replace(/\{\{\s*empresa\s*\}\}/gi, lead.company.trim());
+    .replace(/[ ,]*\u0000primeiro_nome\u0000/g, (m) => (first ? m.replace(mark('primeiro_nome'), first) : ''))
+    .replace(/[ ,]*\u0000nome\u0000/g, (m) => (name ? m.replace(mark('nome'), name) : ''))
+    .replace(/\u0000empresa\u0000/g, lead.company.trim());
   return text.replace(/[ \t]+\n/g, '\n').trim();
 }
 

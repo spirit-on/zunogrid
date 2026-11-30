@@ -192,7 +192,7 @@ describe('flow', () => {
     const hookPath = new URL(env.state.http.requests.find((r) => r.url.endsWith('/webhook')).body.url).pathname;
     const long = 'x'.repeat(400);
     const steps = [
-      { id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}!'], subject: '' },
+      { id: 'a', waitDays: 0, variants: ['Oi {{primeiro_nome}}! {Falo com quem cuida da {{empresa}}?|Você é da {{empresa}}?}'], subject: '' },
       { id: 'b', waitDays: 1, variants: [long], subject: '' },
     ];
     const flow = await env.gs.saveFlow(t(ANA), org.id, { id: null, name: 'Zap', channelId: channel.id, steps, schedule: ALWAYS, notify: [] });
@@ -209,8 +209,11 @@ describe('flow', () => {
         ['5511922222222', 'Clínica Sol'],
       ],
     );
-    // Texto curto: o mínimo (4 s) mais a pausa de quem acabou de salvar o contato (2–4 s).
-    assert.ok(sent[0].delay >= 6000 && sent[0].delay <= 8000, `delay ${sent[0].delay}`);
+    // Sorteio com campo dentro da opção.
+    assert.match(sent[0].text, /^Oi Maria! (Falo com quem cuida da Clínica Bem Estar\?|Você é da Clínica Bem Estar\?)$/);
+    // Texto curto: ~150–220 ms por caractere (mínimo 4 s) mais a pausa de quem acabou de salvar o contato (2–4 s).
+    const typing = Math.max(4000, sent[0].text.length * 150);
+    assert.ok(sent[0].delay >= typing + 2000 && sent[0].delay <= Math.max(4000, sent[0].text.length * 220) + 4000, `delay ${sent[0].delay}`);
     assert.deepEqual(business.chats['5511911111111'], ['Prospecção']);
     assert.equal(business.labels.filter((l) => l.name === 'Prospecção').length, 1, 'cria a etiqueta uma vez só');
 
